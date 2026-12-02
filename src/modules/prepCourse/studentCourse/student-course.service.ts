@@ -71,6 +71,7 @@ import {
   GetEnrolledDtoOutput,
   StudentsDtoOutput,
 } from './dtos/get-enrolled.dto.output';
+import { OwnRegistrationDetailsDtoOutput } from './dtos/own-registration-details.dto.output';
 import { RegistrationMonitoringDtoOutput } from './dtos/registrion-monitoring.dto.output';
 import { ScheduleEnrolledDtoInput } from './dtos/schedule-enrolled.dto.input';
 import { VerifyDeclaredInterestDtoOutput } from './dtos/verify-declared-interest.dto.out';
@@ -2306,6 +2307,62 @@ export class StudentCourseService extends BaseService<StudentCourse> {
       photo: student.photo,
       areas_de_interesse: student.areaInterest,
       cursos_selecionados: student.selectedCourses,
+    });
+  }
+
+  /**
+   * A inscrição vista pelo próprio estudante (tickets/065-02).
+   *
+   * ⚠️ Só o dono lê. Qualquer outro usuário — inclusive colaborador do mesmo
+   * cursinho, que tem o `getStudentDetails` — recebe 404, para não confirmar
+   * que o id existe. Os dados são os que ele mesmo informou, por isso sem
+   * máscara; CPF e RG do responsável seguem mascarados, como no resto da api.
+   */
+  async getOwnRegistrationDetails(
+    studentId: string,
+    userId: string,
+  ): Promise<OwnRegistrationDetailsDtoOutput> {
+    const student = await this.repository.findOneWithFullDetails(studentId);
+    if (!student || student.userId !== userId) {
+      throw new HttpException('Inscrição não encontrada', HttpStatus.NOT_FOUND);
+    }
+
+    return Object.assign(new OwnRegistrationDetailsDtoOutput(), {
+      id: student.id,
+      cadastrado_em: student.createdAt,
+      status: student.applicationStatus,
+      email: student.user.email,
+      cpf: student.cpf,
+      uf: student.uf,
+      telefone_emergencia: student.urgencyPhone,
+      socioeconomic: student.socioeconomic,
+      whatsapp: student.whatsapp,
+      nome: student.user.firstName,
+      sobrenome: student.user.lastName,
+      nome_social: student.user.socialName,
+      usar_nome_social: student.user.useSocialName,
+      data_nascimento: student.user.birthday,
+      genero:
+        student.user.gender === Gender.Male
+          ? 'Masculino'
+          : student.user.gender === Gender.Female
+            ? 'Feminino'
+            : 'Outro',
+      telefone: student.user.phone,
+      bairro: student.user.neighborhood,
+      rua: student.user.street,
+      numero: student.user.number,
+      complemento: student.user.complement,
+      CEP: student.user.postalCode,
+      cidade: student.user.city,
+      estado: student.user.state,
+      nome_guardiao_legal: student.legalGuardian?.fullName || '',
+      telefone_guardiao_legal: student.legalGuardian?.phone || '',
+      rg_guardiao_legal: maskRg(student.legalGuardian?.rg) || '',
+      uf_guardiao_legal: student.legalGuardian?.uf || '',
+      cpf_guardiao_legal: maskCpf(student.legalGuardian?.cpf) || '',
+      parentesco_guardiao_legal:
+        student.legalGuardian?.family_relationship || '',
     });
   }
 

@@ -3556,6 +3556,94 @@ describe('StudentCourse (e2e)', () => {
       .expect(404);
   }, 100000);
 
+  describe('detalhes da própria inscrição (tickets/065-02)', () => {
+    /*
+      O card do estudante em /acompanhamento usava o `:id/details`, que desde a
+      correção de segurança de setembro é só do gestor — o estudante levava 403.
+      Rota própria: só o dono da inscrição lê, e mais ninguém.
+    */
+    const propria = (studentId: string, token?: string) => {
+      const req = request(app.getHttpServer()).get(
+        `/student-course/registration-monitoring/${studentId}`,
+      );
+      return token ? req.set({ Authorization: `Bearer ${token}` }) : req;
+    };
+
+    async function inscrever() {
+      const { representative, inscription } = await createPartnerPrepCourse();
+      const { id } = await createStudent(inscription.id);
+      const student = await studentCourseService.findOneBy({ id });
+      const token = await jwtService.signAsync({
+        user: { id: student.userId },
+      });
+      return { id, token, representative, inscription };
+    }
+
+    it('o estudante lê a própria inscrição, com os dados dele em claro', async () => {
+      const { id, token } = await inscrever();
+
+      const res = await propria(id, token).expect(200);
+
+      expect(res.body.id).toBe(id);
+      expect(res.body.email).not.toContain('*');
+      expect(res.body.cpf).not.toContain('*');
+      expect(res.body.whatsapp).not.toContain('*');
+      expect(res.body.nome).toBeTruthy();
+      expect(res.body.cadastrado_em).toBeTruthy();
+      expect(typeof res.body.socioeconomic).toBe('string');
+    }, 100000);
+
+    it('não devolve o que é só do gestor', async () => {
+      const { id, token } = await inscrever();
+
+      const res = await propria(id, token).expect(200);
+
+      for (const campo of [
+        'isento',
+        'convocar',
+        'data_convocacao',
+        'data_limite_convocacao',
+        'lista_de_espera',
+        'logs',
+        'documents',
+        'photo',
+      ]) {
+        expect(res.body).not.toHaveProperty(campo);
+      }
+    }, 100000);
+
+    it('⚠️ outro estudante com o id da inscrição alheia: 404', async () => {
+      const { id } = await inscrever();
+      const outro = await inscrever();
+
+      await propria(id, outro.token).expect(404);
+    }, 100000);
+
+    it('⚠️ colaborador do próprio cursinho: 404 — a rota dele é o `details`', async () => {
+      const { id, representative } = await inscrever();
+      const tokenGestor = await jwtService.signAsync({
+        user: { id: representative.id },
+      });
+
+      await propria(id, tokenGestor).expect(404);
+      // o gestor continua lendo pela rota dele
+      await request(app.getHttpServer())
+        .get(`/student-course/${id}/details`)
+        .set({ Authorization: `Bearer ${tokenGestor}` })
+        .expect(200);
+    }, 100000);
+
+    it('inscrição que não existe: 404', async () => {
+      const { token } = await inscrever();
+      await propria('00000000-0000-0000-0000-000000000000', token).expect(404);
+    }, 100000);
+
+    it('sem login: 401', async () => {
+      const { id } = await inscrever();
+      await propria(id).expect(401);
+    }, 100000);
+  });
+
   describe('⚠️ isolamento entre cursinhos — leitura de dado pessoal (card 01, PR 1)', () => {
     /*
       A permissão é de colaborador de cursinho; sem escopo, ela valia em todos.
