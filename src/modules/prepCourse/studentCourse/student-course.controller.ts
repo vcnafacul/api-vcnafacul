@@ -44,6 +44,7 @@ import { ConfirmDeclarationDtoInput } from './dtos/confirm-declaration.dto.input
 import { SubmitSurveyDtoInput } from './dtos/submit-survey.dto.input';
 import { StudentCourseService } from './student-course.service';
 import { GetSubscribersDtoOutput } from '../InscriptionCourse/dtos/get-subscribers.dto.output';
+import { OwnRegistrationDetailsDtoOutput } from './dtos/own-registration-details.dto.output';
 import { AggregatePeriodDtoInput } from 'src/shared/dtos/aggregate-period.dto.input';
 
 @ApiTags('StudentCourse')
@@ -462,6 +463,28 @@ export class StudentCourseController {
   @UseGuards(JwtAuthGuard)
   async getRegistrationMonitoring(@Req() req: Request) {
     return await this.service.getRegistrationMonitoring((req.user as User).id);
+  }
+
+  /**
+   * Os detalhes de uma inscrição do próprio estudante (tickets/065-02) — o
+   * "Ver detalhes" de /acompanhamento. Só `JwtAuthGuard`: quem pode ler é
+   * decidido no service (o dono da inscrição, e mais ninguém).
+   */
+  @Get('registration-monitoring/:studentId')
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @ApiResponse({
+    status: 200,
+    description: 'Retorna os detalhes da inscrição do próprio estudante',
+  })
+  async getOwnRegistrationDetails(
+    @Param('studentId') studentId: string,
+    @Req() req: Request,
+  ): Promise<OwnRegistrationDetailsDtoOutput> {
+    return await this.service.getOwnRegistrationDetails(
+      studentId,
+      (req.user as User).id,
+    );
   }
 
   @Get('enrollment-certificate/:studentId')
