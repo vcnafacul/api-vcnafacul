@@ -2,6 +2,11 @@ export interface SocioeconomicAnswer {
   questionId: string;
   question: string;
   answer: string | string[] | number | number[] | boolean;
+  /**
+   * Formato da pergunta de número, enviado pelo client junto da resposta
+   * (tickets/065, card 04c). Ausente nas respostas antigas.
+   */
+  format?: 'integer' | 'decimal' | 'currency';
 }
 
 export interface StudentCourseFull {

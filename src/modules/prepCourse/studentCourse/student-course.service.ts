@@ -92,6 +92,7 @@ import { StudentCourseRepository } from './student-course.repository';
 import { EnrollmentCertificate } from './types/enrollment-certificate';
 import { SocioeconomicAnswer } from './types/student-course-full';
 import { createEnrollmentCertificate } from './utils/create-enrollment-certificate';
+import { respostaComoTexto } from './utils/resposta-como-texto';
 import { AggregatePeriodDtoInput } from 'src/shared/dtos/aggregate-period.dto.input';
 import { AggregateStudentCoursePeriodDtoOutput } from './dtos/aggregate-student-course-period.dto.output';
 import { PropositoDoToken } from 'src/shared/auth/token-de-email';
@@ -2025,10 +2026,7 @@ export class StudentCourseService extends BaseService<StudentCourse> {
       // Se a pergunta tiver uma resposta, coloca-a na coluna, senão deixa vazio
       if (!socioItem) flattenedItem[question] = '';
       else {
-        const answer =
-          typeof socioItem.answer === 'object'
-            ? socioItem.answer.join(', ')
-            : socioItem.answer;
+        const answer = respostaComoTexto(socioItem);
         flattenedItem[question] = flattenedItem[question]
           ? `${flattenedItem[question]}, ${answer}`
           : answer;
