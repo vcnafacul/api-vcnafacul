@@ -469,8 +469,8 @@ export class EmailService {
       const chunk = emailChunks[i];
 
       const mailOptions = {
-        from: this.envService.get('SMTP_USERNAME'),
-        to: this.envService.get('SMTP_USERNAME'), // destinatário "falso" para enviar via BCC
+        from: this.envService.get('MAIL_USERNAME'), // alias do SMTP_USERNAME
+        to: this.envService.get('MAIL_USERNAME'), // destinatário "falso" para enviar via BCC
         bcc: chunk,
         subject: `Você na Facul - ${subject}`,
         context: {
