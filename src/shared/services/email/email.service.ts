@@ -120,7 +120,7 @@ export class EmailService {
       'FRONT_URL',
     )}/reset?token=${token}`;
     const mailOptions = {
-      from: this.envService.get('SMTP_USERNAME'),
+      from: this.envService.get('MAIL_USERNAME'),
       to: email,
       subject: 'Esqueci a Senha - Você na Facul',
       context: {
@@ -134,7 +134,7 @@ export class EmailService {
 
   async sendEmailGeo({ geo, emails }: { geo: Geolocation; emails: string[] }) {
     const mailOptions = {
-      from: this.envService.get('SMTP_USERNAME'),
+      from: this.envService.get('MAIL_USERNAME'),
       bcc: emails,
       subject: 'Cadastro de Cursinho - Você na Facul',
       context: {
@@ -150,7 +150,7 @@ export class EmailService {
       'FRONT_URL',
     )}/confirmEmail?token=${token}`;
     const mailOptions = {
-      from: this.envService.get('SMTP_USERNAME'),
+      from: this.envService.get('MAIL_USERNAME'),
       to: user.email,
       subject: 'Confirmação de Email - Você na Facul',
       context: {
@@ -174,7 +174,7 @@ export class EmailService {
       ? nomeCursinho
       : `Cursinho ${nomeCursinho}`;
     const mailOptions = {
-      from: this.envService.get('SMTP_USERNAME'),
+      from: this.envService.get('MAIL_USERNAME'),
       to: studentEmail,
       subject: 'Confirmação de Incrição Cursinho - Você na Facul',
       template: 'confirmation-student-register',
@@ -206,7 +206,7 @@ export class EmailService {
     await sendEmailConviteColaborador({
       transporter: this.transporter,
       options: {
-        from: this.envService.get('SMTP_USERNAME'),
+        from: this.envService.get('MAIL_USERNAME'),
         to: dados.email,
         subject: `Convite para o ${nomeCursinho} - Você na Facul`,
         context: {
@@ -251,8 +251,8 @@ export class EmailService {
       const chunk = emailChunks[i];
 
       const mailOptions = {
-        from: this.envService.get('SMTP_USERNAME'),
-        to: this.envService.get('SMTP_USERNAME'),
+        from: this.envService.get('MAIL_USERNAME'),
+        to: this.envService.get('MAIL_USERNAME'),
         bcc: chunk,
         subject: `Atualização Lista de Espera ${prepCourseName} - Você na Facul`,
         context: {
@@ -295,7 +295,7 @@ export class EmailService {
       'FRONT_URL',
     )}/declarar-interesse/${inscriptionId}`;
     const mailOptions = {
-      from: this.envService.get('SMTP_USERNAME'),
+      from: this.envService.get('MAIL_USERNAME'),
       to: students_email,
       bcc: 'cursinho.ufscar@vcnafacul.com.br',
       subject: `Declaração de Interesse ${prepCourseName} - Vocé na Facul`,
@@ -341,8 +341,8 @@ export class EmailService {
       const chunk = emailChunks[i];
 
       const mailOptions = {
-        from: this.envService.get('SMTP_USERNAME'),
-        to: this.envService.get('SMTP_USERNAME'),
+        from: this.envService.get('MAIL_USERNAME'),
+        to: this.envService.get('MAIL_USERNAME'),
         bcc: chunk,
         subject: `Declaração de Interesse ${prepCourseName} - Você na Facul`,
         context: {
@@ -399,8 +399,8 @@ export class EmailService {
       const chunk = emailChunks[i];
 
       const mailOptions = {
-        from: this.envService.get('SMTP_USERNAME'),
-        to: this.envService.get('SMTP_USERNAME'), // destinatário "falso" para enviar via BCC
+        from: this.envService.get('MAIL_USERNAME'),
+        to: this.envService.get('MAIL_USERNAME'), // destinatário "falso" para enviar via BCC
         bcc: chunk,
         subject: `Você na Facul - ${subject}`,
         context: {
@@ -473,7 +473,7 @@ export class EmailService {
   ): Promise<void> {
     try {
       const options = {
-        from: `Voce na Facul <${this.envService.get('SMTP_USERNAME')}>`,
+        from: `Voce na Facul <${this.envService.get('MAIL_USERNAME')}>`,
         to: studentEmail,
         subject: `Sua redacao foi revisada — ${context.themeTitle}`,
         context,
