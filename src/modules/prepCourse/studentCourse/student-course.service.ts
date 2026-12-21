@@ -2289,6 +2289,12 @@ export class StudentCourseService extends BaseService<StudentCourse> {
     );
     if (dto.birthday !== undefined) {
       const nascimento = new Date(dto.birthday);
+      if (Number.isNaN(nascimento.getTime())) {
+        throw new HttpException(
+          'Data de nascimento inválida',
+          HttpStatus.BAD_REQUEST,
+        );
+      }
       if (nascimento.getTime() >= Date.now()) {
         throw new HttpException(
           'A data de nascimento precisa estar no passado',
@@ -2314,7 +2320,12 @@ export class StudentCourseService extends BaseService<StudentCourse> {
     const responsavel = student.legalGuardian;
     const guardianPatch: Partial<LegalGuardian> = {};
     let novoResponsavel: Partial<LegalGuardian> | null = null;
-    const menorDepois = this.isMinor(patch.birthday ?? student.birthday);
+    // Exige/cria o responsável só quando a data NOVA torna o estudante menor
+    // (o card); um menor que já está sem responsável continua corrigível.
+    const passaASerMenor =
+      patch.birthday !== undefined &&
+      !this.isMinor(student.birthday) &&
+      this.isMinor(patch.birthday);
     if (responsavel) {
       const nome = dto.legalGuardian?.fullName?.trim();
       if (nome !== undefined && nome !== responsavel.fullName) {
@@ -2334,7 +2345,7 @@ export class StudentCourseService extends BaseService<StudentCourse> {
         };
         guardianPatch.cpf = cpf;
       }
-    } else if (menorDepois) {
+    } else if (passaASerMenor) {
       const g = dto.legalGuardian;
       if (!g?.fullName || !g.cpf || !g.phone || !g.family_relationship) {
         throw new HttpException(
@@ -2393,6 +2404,9 @@ export class StudentCourseService extends BaseService<StudentCourse> {
       );
     });
 
+    // A tela da turma guarda nome, nascimento e logs em cache.
+    await this.invalidateClassCache(student.class?.id);
+
     return this.getStudentDetails(student.id, colaboradorUserId);
   }
 
@@ -2442,6 +2456,13 @@ export class StudentCourseService extends BaseService<StudentCourse> {
     return Object.assign(new GetSubscribersDtoOutput(), {
       id: student.id,
       alteracoes_cadastrais: alteracoes,
+      // Só o que a aba Logs mostra: sem IP e navegador do estudante.
+      logs: (student.logs ?? []).map((l) => ({
+        id: l.id,
+        createdAt: l.createdAt,
+        applicationStatus: l.applicationStatus,
+        description: l.description,
+      })),
       cadastrado_em: student.createdAt,
       isento: student.isFree ? 'Sim' : 'Não',
       convocar: student.selectEnrolled ? 'Sim' : 'Não',

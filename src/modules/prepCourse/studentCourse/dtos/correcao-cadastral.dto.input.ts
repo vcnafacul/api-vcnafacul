@@ -6,6 +6,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  Matches,
   MinLength,
   ValidateNested,
 } from 'class-validator';
@@ -14,6 +15,7 @@ import { CPF } from 'src/shared/validator/cpf.validator';
 /** Responsável legal na correção (tickets/068 04). */
 export class CorrecaoResponsavelDtoInput {
   @ApiProperty({ required: false })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsOptional()
   @IsString()
   @IsNotEmpty()
@@ -43,12 +45,14 @@ export class CorrecaoResponsavelDtoInput {
  */
 export class CorrecaoCadastralDtoInput {
   @ApiProperty({ required: false })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsOptional()
   @IsString()
   @IsNotEmpty()
   firstName?: string;
 
   @ApiProperty({ required: false })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsOptional()
   @IsString()
   @IsNotEmpty()
@@ -56,7 +60,8 @@ export class CorrecaoCadastralDtoInput {
 
   @ApiProperty({ required: false, example: '2008-05-01' })
   @IsOptional()
-  @IsDateString()
+  @IsDateString({ strict: true })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'birthday deve ser AAAA-MM-DD' })
   birthday?: string;
 
   @ApiProperty({ required: false })

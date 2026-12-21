@@ -1050,6 +1050,9 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
       .leftJoin('entity.partnerPrepCourse', 'partnerPrepCourse')
       .addSelect(['partnerPrepCourse.id'])
       .leftJoinAndSelect('entity.legalGuardian', 'legalGuardian')
+      // só o id: a correção cadastral (068/04) limpa o cache da turma
+      .leftJoin('entity.class', 'class')
+      .addSelect(['class.id'])
       .leftJoinAndSelect('entity.logs', 'logs')
       .leftJoinAndSelect('entity.documents', 'documents')
       .orderBy('logs.created_at', 'DESC')
