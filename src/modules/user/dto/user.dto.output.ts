@@ -72,4 +72,7 @@ export class UserDtoOutput {
   collaboratorFrentes?: string[] = undefined;
   afinidades?: AfinidadeDto[] = undefined;
   profiles?: string[] = undefined;
+
+  /** tickets/068 07: com matrícula ativa, "Meu perfil" não edita o cadastro. */
+  cadastroBloqueado?: boolean = undefined;
 }

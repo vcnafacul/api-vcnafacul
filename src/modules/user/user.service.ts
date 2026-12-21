@@ -1,5 +1,6 @@
 import { PushService } from '../push/push.service';
 import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
+import { Profile } from './enums/profile.enum';
 import { JwtService } from '@nestjs/jwt';
 import { AggregatePeriodDtoInput } from 'src/shared/dtos/aggregate-period.dto.input';
 import { GetAllDtoOutput } from 'src/shared/dtos/get-all.dto.output';
@@ -245,6 +246,15 @@ export class UserService extends BaseService<User> {
   }
 
   async update(updateUser: UpdateUserDTOInput, id: string) {
+    // tickets/068 07: com matrícula ativa, quem corrige o cadastro é o cursinho
+    // (a matrícula é a fonte do que ele mostra). Senha e notificações têm rotas
+    // próprias e seguem livres.
+    if (await this.studentCourseRepository.findEnrolledByUserId(id)) {
+      throw new HttpException(
+        'Seus dados cadastrais ficam com o cursinho enquanto a matrícula estiver ativa.',
+        HttpStatus.FORBIDDEN,
+      );
+    }
     const user = await this.userRepository.findOneBy({ id });
 
     const originalUser = JSON.parse(JSON.stringify(user));
@@ -318,6 +328,9 @@ export class UserService extends BaseService<User> {
       userDto.afinidades = afinidades;
     }
     userDto.profiles = await this.profileDetector.detect(userId);
+    // tickets/068 07: "Meu perfil" não edita o cadastro com matrícula ativa
+    // (Profile.Student = matriculado, a mesma regra do PUT /user).
+    userDto.cadastroBloqueado = userDto.profiles.includes(Profile.Student);
     return userDto;
   }
 
