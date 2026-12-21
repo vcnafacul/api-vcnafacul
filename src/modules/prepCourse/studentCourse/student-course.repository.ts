@@ -1000,6 +1000,48 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
     return count > 0;
   }
 
+  /**
+   * Correções cadastrais da matrícula (tickets/068 04), da mais recente para a
+   * mais antiga, com o nome de quem corrigiu. O `changes` do `audit_logs` traz
+   * `{ justificativa, campos: { campo: { antes, depois } } }`.
+   */
+  async alteracoesCadastrais(studentId: string): Promise<
+    {
+      data: Date;
+      por: string | null;
+      justificativa: string;
+      campos: Record<string, { antes: unknown; depois: unknown }>;
+    }[]
+  > {
+    const linhas: { data: Date; por: string | null; changes: unknown }[] =
+      await this._entityManager.query(
+        `SELECT a.created_at AS data,
+                CONCAT(u.firstName, ' ', u.lastName) AS por,
+                a.changes AS changes
+           FROM audit_logs a
+           LEFT JOIN users u ON u.id = a.updated_by
+          WHERE a.entity_type = 'StudentCourse' AND a.entity_id = ?
+          ORDER BY a.created_at DESC`,
+        [studentId],
+      );
+    return linhas.map((l) => {
+      // gravado com JSON.stringify numa coluna json: o driver pode devolver
+      // texto (às vezes duas vezes codificado) ou objeto
+      let c: unknown = l.changes;
+      while (typeof c === 'string') c = JSON.parse(c);
+      const changes = (c ?? {}) as {
+        justificativa?: string;
+        campos?: Record<string, { antes: unknown; depois: unknown }>;
+      };
+      return {
+        data: l.data,
+        por: l.por,
+        justificativa: changes.justificativa ?? '',
+        campos: changes.campos ?? {},
+      };
+    });
+  }
+
   async findOneWithFullDetails(id: string): Promise<StudentCourse> {
     return await this.repository
       .createQueryBuilder('entity')
