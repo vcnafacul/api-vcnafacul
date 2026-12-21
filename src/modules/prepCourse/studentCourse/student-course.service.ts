@@ -174,11 +174,6 @@ export class StudentCourseService extends BaseService<StudentCourse> {
       inscriptionId: inscriptionCourse.id,
       userId: user.id,
       studentId: studentCourse.id,
-      name: user.useSocialName
-        ? user.socialName + ' ' + user.lastName
-        : user.firstName + ' ' + user.lastName,
-      email: user.email,
-      birthday: dto.birthday,
       answers: dto.socioeconomic,
     };
 
