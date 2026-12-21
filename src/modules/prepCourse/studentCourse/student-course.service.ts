@@ -25,6 +25,7 @@ import { Status } from 'src/modules/simulado/enum/status.enum';
 import { CreateUserDtoInput } from 'src/modules/user/dto/create.dto.input';
 import { CreateFlow } from 'src/modules/user/enum/create-flow';
 import { Gender } from 'src/modules/user/enum/gender';
+import { User } from 'src/modules/user/user.entity';
 import { UserRepository } from 'src/modules/user/user.repository';
 import { UserService } from 'src/modules/user/user.service';
 import { CreateSubmissionDtoInput } from 'src/modules/vcnafacul-form/submission/dto/create-submission.dto.input';
@@ -166,6 +167,7 @@ export class StudentCourseService extends BaseService<StudentCourse> {
 
     const studentCourse = await this.createStudentCourse(
       dto,
+      user,
       inscriptionCourse.partnerPrepCourse,
       inscriptionCourse,
     );
@@ -1887,11 +1889,19 @@ export class StudentCourseService extends BaseService<StudentCourse> {
 
   private async createStudentCourse(
     dto: CreateStudentCourseInput,
+    user: User,
     partnerPrepCourse: PartnerPrepCourse,
     inscriptionCourse: InscriptionCourse,
   ): Promise<StudentCourse> {
     const studentCourse: StudentCourse = Object.assign(new StudentCourse(), {
       userId: dto.userId,
+      // Valores finais da inscrição: os mesmos que `updateUserInformation`
+      // põe no usuário, e a mesma regra do `useSocialName` do `create()`.
+      firstName: user.firstName,
+      lastName: user.lastName,
+      birthday: user.birthday,
+      socialName: user.socialName,
+      useSocialName: !!dto.socialName,
       rg: dto.rg,
       uf: dto.uf || '',
       cpf: dto.cpf,
