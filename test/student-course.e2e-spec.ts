@@ -327,6 +327,16 @@ describe('StudentCourse (e2e)', () => {
       .expect(201)
       .expect((res) => {
         expect(res.body.id).not.toBeNull();
+        // 068/02: nome, e-mail e nascimento não vão mais ao form.
+        const enviado = (
+          submissionService.createSubmission as jest.Mock
+        ).mock.calls.at(-1)[0];
+        expect(enviado).toEqual({
+          inscriptionId: inscription.id,
+          userId: user.id,
+          studentId: res.body.id,
+          answers: dto.socioeconomic,
+        });
       });
   }, 30000);
 
