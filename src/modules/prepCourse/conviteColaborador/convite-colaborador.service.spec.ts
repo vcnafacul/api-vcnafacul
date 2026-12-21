@@ -46,7 +46,14 @@ const montar = (
             id: where.id,
             firstName: 'Carla',
             lastName: 'Admin',
-            roles: [{ gerenciarPermissoesCursinho: !!opcoes.quemPedeEhAdmin }],
+            roles: [
+              // tickets/066: a flag no SEGUNDO perfil (o principal é o comum)
+              { name: 'A-comum', gerenciarPermissoesCursinho: false },
+              {
+                name: 'Z-flag',
+                gerenciarPermissoesCursinho: !!opcoes.quemPedeEhAdmin,
+              },
+            ],
           }
         : (opcoes.usuario ?? null),
     ),

@@ -5,11 +5,18 @@ import { PartnerPrepCourseService } from './partner-prep-course.service';
  * A troca de função no cursinho (card 02 de `convite-de-colaborador`) — o
  * service monta a situação e só escreve quando as regras deixam.
  */
+/**
+ * tickets/066: todo mundo com dois perfis — o comum vem primeiro (é o
+ * principal) e a flag fica no segundo. Ler só o principal dá errado.
+ */
 const usuario = (id: string, gerenciarPermissoesCursinho = false) => ({
   id,
   firstName: id,
   lastName: 'Silva',
-  roles: [{ gerenciarPermissoesCursinho }],
+  roles: [
+    { name: 'A-comum', gerenciarPermissoesCursinho: false },
+    { name: 'Z-flag', gerenciarPermissoesCursinho },
+  ],
 });
 
 const montar = (opcoes: {
@@ -18,6 +25,7 @@ const montar = (opcoes: {
   alvoAtivo?: boolean;
   funcaoCursinho?: string | null;
   funcaoDeAdmin?: boolean;
+  alvoEhAdmin?: boolean;
 }) => {
   const {
     quemPedeEhAdmin = false,
@@ -25,13 +33,16 @@ const montar = (opcoes: {
     alvoAtivo = true,
     funcaoCursinho = 'c1',
     funcaoDeAdmin = false,
+    alvoEhAdmin = false,
   } = opcoes;
   const repository = {
     findOneByUserId: jest.fn().mockResolvedValue({ id: 'c1' }),
   };
   const userService = {
     findOneBy: jest.fn(async ({ id }: { id: string }) =>
-      id === 'gestor' ? usuario('gestor', quemPedeEhAdmin) : usuario(id),
+      id === 'gestor'
+        ? usuario('gestor', quemPedeEhAdmin)
+        : usuario(id, alvoEhAdmin),
     ),
     updateRole: jest.fn().mockResolvedValue(undefined),
   };
@@ -148,5 +159,22 @@ describe('PartnerPrepCourseService.getRolesAtribuiveis', () => {
     const roles = await service.getRolesAtribuiveis('gestor');
 
     expect(roles.map((r) => r.id)).toEqual(['r-admin', 'r-prof']);
+  });
+
+  it('⚠️ alvo com o perfil de admin no SEGUNDO perfil: quem não é admin não troca a função (066/02b)', async () => {
+    const { service, userService } = montar({ alvoEhAdmin: true });
+    await expect(
+      service.atribuirFuncao('gestor', 'alvo', 'r1'),
+    ).rejects.toBeInstanceOf(HttpException);
+    expect(userService.updateRole).not.toHaveBeenCalled();
+  });
+
+  it('quem pede com o perfil de admin no SEGUNDO perfil: troca a função de um admin (066/02b)', async () => {
+    const { service, userService } = montar({
+      quemPedeEhAdmin: true,
+      alvoEhAdmin: true,
+    });
+    await service.atribuirFuncao('gestor', 'alvo', 'r1');
+    expect(userService.updateRole).toHaveBeenCalled();
   });
 });
