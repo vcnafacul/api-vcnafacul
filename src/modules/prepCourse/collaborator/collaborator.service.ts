@@ -36,6 +36,10 @@ import {
   TEXTO_DO_MOTIVO_DE_ATIVACAO,
   TEXTO_DO_MOTIVO_DE_EXCLUSAO,
 } from '../partnerPrepCourse/atribuicao-de-funcao';
+import { tem } from 'src/modules/role/permissoes-efetivas';
+import { perfilPrincipal } from 'src/modules/user/perfis';
+import { Permissions } from 'src/modules/role/permissions/permissions';
+import { Role } from 'src/modules/role/role.entity';
 
 /** Resposta de `PATCH collaborator/:id/excluir`. */
 export type ResultadoDaExclusao = {
@@ -105,10 +109,8 @@ export class CollaboratorService extends BaseService<Collaborator> {
           : `${c.user.firstName} ${c.user.lastName}`,
         email: c.user.email,
         phone: c.user.phone,
-        role: {
-          id: c.user.role.id,
-          name: c.user.role.name,
-        },
+        // tickets/066: até o 08a a lista mostra um perfil — o principal.
+        role: paraSaida(perfilPrincipal(c.user.roles)),
         lastAccess: c.user.lastAccess,
       },
     }));
@@ -255,16 +257,24 @@ export class CollaboratorService extends BaseService<Collaborator> {
     }
     const ativar = actived ?? !collaborator.actived;
     const user = collaborator.user;
-    const funcaoEmJogo = ativar ? collaborator.roleBeforeInactive : user.role;
+    // tickets/066: o que se guarda ao inativar ainda é um perfil (a lista é do
+    // 07c); a escalada já olha todos: o alvo é admin se ALGUM perfil é.
+    const funcaoAtual = perfilPrincipal(user.roles) ?? null;
+    const alvoEhAdmin = ativar
+      ? !!collaborator.roleBeforeInactive?.gerenciarPermissoesCursinho
+      : tem(user.roles, Permissions.gerenciarPermissoesCursinho);
 
     const motivos = motivosParaNaoAtivar({
       quemPedeId,
-      quemPedeEhAdmin: !!quemPede?.role?.gerenciarPermissoesCursinho,
+      quemPedeEhAdmin: tem(
+        quemPede?.roles,
+        Permissions.gerenciarPermissoesCursinho,
+      ),
       cursinhoId: cursinho.id,
       alvo: {
         userId: user.id,
         cursinhoId: collaborator.partnerPrepCourse?.id ?? null,
-        ehAdmin: !!funcaoEmJogo?.gerenciarPermissoesCursinho,
+        ehAdmin: alvoEhAdmin,
       },
     });
     if (motivos.length > 0) {
@@ -280,20 +290,21 @@ export class CollaboratorService extends BaseService<Collaborator> {
 
     let funcaoRestaurada = false;
     if (!ativar) {
-      collaborator.roleBeforeInactive = user.role ?? null;
+      collaborator.roleBeforeInactive = funcaoAtual;
       collaborator.actived = false;
       await this.repository.update(collaborator);
       // tickets/066 01b: grava pela gravação dupla; em memória só para a saída.
-      user.role = await this.roleRepository.findOneBy({ name: 'aluno' });
+      const aluno = await this.roleRepository.findOneBy({ name: 'aluno' });
+      user.roles = aluno ? [aluno] : [];
       await this.userRepository.definirPerfis(
         user.id,
-        user.role ? [user.role.id] : [],
+        user.roles.map((r) => r.id),
       );
     } else {
       const anterior = collaborator.roleBeforeInactive;
       // Só função do próprio cursinho volta: uma da plataforma não é dele dar.
       if (anterior && anterior.partnerPrepCourse?.id === cursinho.id) {
-        user.role = anterior;
+        user.roles = [anterior];
         await this.userRepository.definirPerfis(user.id, [anterior.id]);
         funcaoRestaurada = true;
       }
@@ -308,7 +319,7 @@ export class CollaboratorService extends BaseService<Collaborator> {
     log.description = !ativar
       ? `Colaborador ${nome} inativado`
       : funcaoRestaurada
-        ? `Colaborador ${nome} reativado com a função "${user.role.name}"`
+        ? `Colaborador ${nome} reativado com a função "${perfilPrincipal(user.roles)?.name ?? ''}"`
         : `Colaborador ${nome} reativado sem função anterior para devolver`;
     await this.logPartnerRepository.create(log);
 
@@ -347,17 +358,23 @@ export class CollaboratorService extends BaseService<Collaborator> {
     const user = collaborator.user;
     // Inativo já perdeu a função: a que vale é a de antes da inativação.
     const funcaoAnterior = collaborator.actived
-      ? user.role
+      ? (perfilPrincipal(user.roles) ?? null)
       : collaborator.roleBeforeInactive;
 
     const motivos = motivosParaNaoAtivar({
       quemPedeId,
-      quemPedeEhAdmin: !!quemPede?.role?.gerenciarPermissoesCursinho,
+      quemPedeEhAdmin: tem(
+        quemPede?.roles,
+        Permissions.gerenciarPermissoesCursinho,
+      ),
       cursinhoId: cursinho.id,
       alvo: {
         userId: user.id,
         cursinhoId: cursinho.id,
-        ehAdmin: !!funcaoAnterior?.gerenciarPermissoesCursinho,
+        // tickets/066: ativo é admin se ALGUM perfil é; inativo, pelo guardado
+        ehAdmin: collaborator.actived
+          ? tem(user.roles, Permissions.gerenciarPermissoesCursinho)
+          : !!collaborator.roleBeforeInactive?.gerenciarPermissoesCursinho,
       },
     }).map((m) => TEXTO_DO_MOTIVO_DE_EXCLUSAO[m]);
     if (
@@ -448,7 +465,7 @@ export class CollaboratorService extends BaseService<Collaborator> {
     return {
       id: c.id,
       actived: c.actived,
-      role: c.user.role ? { id: c.user.role.id, name: c.user.role.name } : null,
+      role: paraSaida(perfilPrincipal(c.user.roles)),
       funcaoRestaurada,
     };
   }
@@ -669,4 +686,9 @@ export class CollaboratorService extends BaseService<Collaborator> {
       };
     });
   }
+}
+
+/** O perfil na forma das saídas antigas (`{ id, name }`), ou `null`. */
+function paraSaida(role?: Role | null): { id: string; name: string } | null {
+  return role ? { id: role.id, name: role.name } : null;
 }

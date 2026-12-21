@@ -101,6 +101,7 @@ import { respostaComoTexto } from './utils/resposta-como-texto';
 import { AggregatePeriodDtoInput } from 'src/shared/dtos/aggregate-period.dto.input';
 import { AggregateStudentCoursePeriodDtoOutput } from './dtos/aggregate-student-course-period.dto.output';
 import { PropositoDoToken } from 'src/shared/auth/token-de-email';
+import { tem } from 'src/modules/role/permissoes-efetivas';
 
 @Injectable()
 export class StudentCourseService extends BaseService<StudentCourse> {
@@ -1322,9 +1323,9 @@ export class StudentCourseService extends BaseService<StudentCourse> {
 
     // Antes da consulta: a busca só olha o email de quem o vê sem máscara.
     const user = await this.userService.findUserById(userId);
-    const role = await this.roleService.findOneById(user.role.id);
-    const manager = role.gerenciarEstudantes;
-    const admin = role.gerenciarProcessoSeletivo;
+    // tickets/066: vale se algum perfil dá a permissão.
+    const manager = tem(user.roles, Permissions.gerenciarEstudantes);
+    const admin = tem(user.roles, Permissions.gerenciarProcessoSeletivo);
 
     const result = await this.repository.findAllBy({
       where,
@@ -1415,10 +1416,10 @@ export class StudentCourseService extends BaseService<StudentCourse> {
 
   private async resolveExportPermissions(userId: string) {
     const user = await this.userService.findUserById(userId);
-    const role = await this.roleService.findOneById(user.role.id);
+    // tickets/066: vale se algum perfil dá a permissão.
     return {
-      manager: role.gerenciarEstudantes,
-      admin: role.gerenciarProcessoSeletivo,
+      manager: tem(user.roles, Permissions.gerenciarEstudantes),
+      admin: tem(user.roles, Permissions.gerenciarProcessoSeletivo),
     };
   }
 
@@ -2111,7 +2112,7 @@ export class StudentCourseService extends BaseService<StudentCourse> {
 
       const isCollaboratorWithPermission =
         collaborator &&
-        user?.role?.gerenciarEstudantes &&
+        tem(user?.roles, Permissions.gerenciarEstudantes) &&
         collaborator.partnerPrepCourse?.id === student.partnerPrepCourse?.id;
 
       if (!isCollaboratorWithPermission) {
@@ -2482,9 +2483,9 @@ export class StudentCourseService extends BaseService<StudentCourse> {
     }
 
     const user = await this.userService.findUserById(userId);
-    const role = await this.roleService.findOneById(user.role.id);
-    const manager = role.gerenciarEstudantes;
-    const admin = role.gerenciarProcessoSeletivo;
+    // tickets/066: vale se algum perfil dá a permissão.
+    const manager = tem(user.roles, Permissions.gerenciarEstudantes);
+    const admin = tem(user.roles, Permissions.gerenciarProcessoSeletivo);
 
     // tickets/068 04: correções cadastrais, com o CPF (do estudante e do
     // responsável, antes e depois) mascarado pela mesma regra do `cpf` abaixo.

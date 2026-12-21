@@ -59,7 +59,7 @@ describe('CollaboratorService — photo handling', () => {
     userRepository = {
       findOneBy: jest.fn().mockResolvedValue({
         id: 'gestor',
-        role: { gerenciarPermissoesCursinho: true },
+        roles: [{ gerenciarPermissoesCursinho: true }],
       }),
       update: jest.fn(),
       definirPerfis: jest.fn(),
@@ -341,7 +341,7 @@ describe('CollaboratorService — photo handling', () => {
         actived: false,
         partnerPrepCourse: { id: 'cursinho-A' },
         roleBeforeInactive: null,
-        user: { id: 'u', role: null },
+        user: { id: 'u', roles: [] },
       });
       await service.changeActive('c-1', 'gestor');
       expect(repository.cursinhoDoColaborador).toHaveBeenCalledWith('c-1');
@@ -406,14 +406,14 @@ describe('CollaboratorService — photo handling', () => {
         id: 'u-1',
         firstName: 'Ana',
         lastName: 'Lima',
-        role: funcaoProfessor,
+        roles: [funcaoProfessor],
       },
       ...over,
     });
     const quemPedeNaoAdmin = () =>
       userRepository.findOneBy.mockResolvedValue({
         id: 'gestor',
-        role: { gerenciarPermissoesCursinho: false },
+        roles: [{ gerenciarPermissoesCursinho: false }],
       });
     const erro = async (p: Promise<unknown>) => {
       try {
@@ -431,7 +431,7 @@ describe('CollaboratorService — photo handling', () => {
       const r = await service.changeActive('c-1', 'gestor', false);
 
       expect(c.roleBeforeInactive).toBe(funcaoProfessor);
-      expect(c.user.role).toEqual({ id: 'r-aluno', name: 'aluno' });
+      expect(c.user.roles).toEqual([{ id: 'r-aluno', name: 'aluno' }]);
       expect(repository.update).toHaveBeenCalledWith(c);
       expect(userRepository.definirPerfis).toHaveBeenCalledWith('u-1', [
         'r-aluno',
@@ -458,14 +458,14 @@ describe('CollaboratorService — photo handling', () => {
           id: 'u-1',
           firstName: 'Ana',
           lastName: 'Lima',
-          role: { id: 'r-aluno', name: 'aluno' },
+          roles: [{ id: 'r-aluno', name: 'aluno' }],
         },
       });
       repository.findOneParaAtivacao.mockResolvedValue(c);
 
       const r = await service.changeActive('c-1', 'gestor', true);
 
-      expect(c.user.role).toBe(funcaoProfessor);
+      expect(c.user.roles).toEqual([funcaoProfessor]);
       expect(c.roleBeforeInactive).toBeNull();
       expect(r).toMatchObject({
         actived: true,
@@ -481,7 +481,7 @@ describe('CollaboratorService — photo handling', () => {
           id: 'u-1',
           firstName: 'Ana',
           lastName: 'Lima',
-          role: { id: 'r-aluno', name: 'aluno' },
+          roles: [{ id: 'r-aluno', name: 'aluno' }],
         },
       });
       repository.findOneParaAtivacao.mockResolvedValue(c);
@@ -501,7 +501,7 @@ describe('CollaboratorService — photo handling', () => {
           id: 'u-1',
           firstName: 'Ana',
           lastName: 'Lima',
-          role: { id: 'r-aluno', name: 'aluno' },
+          roles: [{ id: 'r-aluno', name: 'aluno' }],
         },
       });
       repository.findOneParaAtivacao.mockResolvedValue(c);
@@ -550,7 +550,7 @@ describe('CollaboratorService — photo handling', () => {
             id: 'gestor',
             firstName: 'G',
             lastName: 'G',
-            role: funcaoAdmin,
+            roles: [funcaoAdmin],
           },
         }),
       );
@@ -563,7 +563,12 @@ describe('CollaboratorService — photo handling', () => {
       quemPedeNaoAdmin();
       repository.findOneParaAtivacao.mockResolvedValue(
         colaborador({
-          user: { id: 'u-1', firstName: 'A', lastName: 'L', role: funcaoAdmin },
+          user: {
+            id: 'u-1',
+            firstName: 'A',
+            lastName: 'L',
+            roles: [funcaoAdmin],
+          },
         }),
       );
       const e = await erro(service.changeActive('c-1', 'gestor', false));
@@ -583,7 +588,7 @@ describe('CollaboratorService — photo handling', () => {
             id: 'u-1',
             firstName: 'A',
             lastName: 'L',
-            role: { id: 'r-aluno', name: 'aluno' },
+            roles: [{ id: 'r-aluno', name: 'aluno' }],
           },
         }),
       );
@@ -598,7 +603,7 @@ describe('CollaboratorService — photo handling', () => {
       await service.changeActive('c-1', 'gestor', false);
       const r = await service.changeActive('c-1', 'gestor', true);
       expect(r).toMatchObject({ actived: true, funcaoRestaurada: true });
-      expect(c.user.role).toBe(funcaoProfessor);
+      expect(c.user.roles).toEqual([funcaoProfessor]);
     });
 
     it('descrição de colaborador de outro cursinho → 404, sem gravar', async () => {
@@ -630,7 +635,7 @@ describe('CollaboratorService — photo handling', () => {
         id: 'u-1',
         firstName: 'Ana',
         lastName: 'Lima',
-        role: funcaoProfessor,
+        roles: [funcaoProfessor],
       },
       ...over,
     });
@@ -696,7 +701,7 @@ describe('CollaboratorService — photo handling', () => {
             id: 'u-1',
             firstName: 'A',
             lastName: 'L',
-            role: { id: 'r-aluno' },
+            roles: [{ id: 'r-aluno' }],
           },
         }),
       );
@@ -714,12 +719,12 @@ describe('CollaboratorService — photo handling', () => {
       ],
       [
         'a si mesmo → 403',
-        { user: { id: 'gestor', role: funcaoProfessor } },
+        { user: { id: 'gestor', roles: [funcaoProfessor] } },
         403,
       ],
       [
         'o representante → 403',
-        { user: { id: 'rep', role: funcaoProfessor } },
+        { user: { id: 'rep', roles: [funcaoProfessor] } },
         403,
       ],
     ])('%s', async (_, over, esperado) => {
@@ -735,11 +740,11 @@ describe('CollaboratorService — photo handling', () => {
 
     it('admin do cursinho só sai por outro admin', async () => {
       repository.findOneParaAtivacao.mockResolvedValue(
-        colaborador({ user: { id: 'u-1', role: funcaoAdmin } }),
+        colaborador({ user: { id: 'u-1', roles: [funcaoAdmin] } }),
       );
       userRepository.findOneBy.mockResolvedValue({
         id: 'gestor',
-        role: { gerenciarPermissoesCursinho: false },
+        roles: [{ gerenciarPermissoesCursinho: false }],
       });
       expect(await status(service.excluir('c-1', 'gestor'))).toBe(403);
     });

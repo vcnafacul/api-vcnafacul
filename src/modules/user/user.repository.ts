@@ -13,6 +13,7 @@ import { buildFullSeriesLastAccess } from './handler/build-full-series-last-acce
 import { User } from './user.entity';
 import { palavrasDaBusca } from './busca-de-usuario';
 import { gravarPerfis } from './perfis';
+import { Permissions } from '../role/permissions/permissions';
 
 /**
  * tickets/066 01b: o `save` genérico não grava perfil — só o `gravarPerfis`.
@@ -22,7 +23,10 @@ import { gravarPerfis } from './perfis';
  * `undefined`, ele não toca a FK.
  */
 function semPerfis(user: User): User {
-  return Object.assign(new User(), user, { role: undefined, roles: undefined });
+  return Object.assign(new User(), user, {
+    perfilLegado: undefined,
+    roles: undefined,
+  });
 }
 
 @Injectable()
@@ -67,7 +71,7 @@ export class UserRepository extends BaseRepository<User> {
       where,
       // tickets/066: `roles` é de onde saem as permissões (02a); `role` fica até
       // as leituras antigas serem trocadas (02b).
-      relations: ['role', 'roles'],
+      relations: ['roles'],
       cache: false,
     });
   }
@@ -81,7 +85,8 @@ export class UserRepository extends BaseRepository<User> {
   }: GetUserDtoInput): Promise<GetAllOutput<User>> {
     const query = this.repository
       .createQueryBuilder('entity')
-      .innerJoinAndSelect('entity.role', 'role')
+      // tickets/066: os perfis da pessoa (o LEFT JOIN de quem não tem é do 03)
+      .innerJoinAndSelect('entity.roles', 'role')
       .orderBy('entity.createdAt', 'DESC')
       .skip((page - 1) * limit)
       .take(limit);
@@ -109,7 +114,11 @@ export class UserRepository extends BaseRepository<User> {
     });
 
     if (roleId) {
-      query.andWhere('role.id = :roleId', { roleId });
+      // EXISTS: filtra quem TEM o perfil sem esconder os outros perfis dela
+      query.andWhere(
+        'EXISTS (SELECT 1 FROM users_roles ur_f WHERE ur_f.user_id = entity.id AND ur_f.role_id = :roleId)',
+        { roleId },
+      );
     }
 
     // ⚠️ `INNER JOIN`: com o cursinho, só quem é colaborador dele — e o
@@ -150,10 +159,12 @@ export class UserRepository extends BaseRepository<User> {
   async getValidatorGeo() {
     return await this.repository
       .createQueryBuilder('user')
-      .innerJoinAndSelect('user.role', 'role')
-      .where('role.validarCursinho = :validarCursinho', {
-        validarCursinho: true,
-      })
+      // tickets/066: algum perfil valida cursinho — EXISTS, sem repetir a pessoa
+      .where(
+        `EXISTS (SELECT 1 FROM users_roles ur JOIN roles r ON r.id = ur.role_id
+                 WHERE ur.user_id = user.id AND r.${Permissions.validarCursinho} = :sim)`,
+        { sim: true },
+      )
       .select(['user.email'])
       .getMany();
   }
@@ -165,9 +176,13 @@ export class UserRepository extends BaseRepository<User> {
   async idsDoSuporteDoProjeto(): Promise<string[]> {
     const linhas = await this.repository
       .createQueryBuilder('user')
-      .innerJoin('user.role', 'role')
       .select('user.id', 'id')
-      .where('role.supportAgent = :sim', { sim: true })
+      // tickets/066: algum perfil é do suporte — EXISTS, sem repetir a pessoa
+      .where(
+        `EXISTS (SELECT 1 FROM users_roles ur JOIN roles r ON r.id = ur.role_id
+                 WHERE ur.user_id = user.id AND r.${Permissions.supportAgent} = :sim)`,
+        { sim: true },
+      )
       .andWhere('user.deletedAt IS NULL')
       .getRawMany<{ id: string }>();
     return linhas.map((l) => l.id);
@@ -227,7 +242,9 @@ export class UserRepository extends BaseRepository<User> {
   ): Promise<AggregateUsersByRoleDtoOutput[]> {
     const qb = this.repository
       .createQueryBuilder('u')
-      .innerJoin('u.role', 'r')
+      // tickets/066: N:N — cada perfil conta quem o tem (a soma pode passar do
+      // total de usuários; "Sem perfil" é do card 03)
+      .innerJoin('u.roles', 'r')
       .select('r.name', 'name')
       .addSelect('COUNT(*)', 'total');
 

@@ -54,7 +54,8 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
           'user.useSocialName',
           'user.lastAccess',
         ])
-        .innerJoinAndSelect('user.role', 'role')
+        // tickets/066: os perfis da pessoa (o LEFT JOIN do inativo é do 03)
+        .innerJoinAndSelect('user.roles', 'role')
         .getMany(),
       this.repository
         .createQueryBuilder('entity')
@@ -85,7 +86,7 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
     return await this.repository
       .createQueryBuilder('entity')
       .leftJoinAndSelect('entity.user', 'user')
-      .leftJoinAndSelect('user.role', 'role')
+      .leftJoinAndSelect('user.roles', 'role')
       .leftJoinAndSelect('entity.partnerPrepCourse', 'prep')
       .leftJoinAndSelect('entity.roleBeforeInactive', 'anterior')
       .leftJoinAndSelect('anterior.partnerPrepCourse', 'anteriorPrep')
@@ -272,9 +273,13 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
     const linhas = await this.repository
       .createQueryBuilder('collaborator')
       .innerJoin('collaborator.user', 'user')
-      .innerJoin('user.role', 'role')
       .select('user.id', 'id')
-      .where('role.partnerPrepSupportAgent = :sim', { sim: true })
+      // tickets/066: algum perfil é do suporte do cursinho — sem repetir a pessoa
+      .where(
+        `EXISTS (SELECT 1 FROM users_roles ur JOIN roles r ON r.id = ur.role_id
+                 WHERE ur.user_id = user.id AND r.${Permissions.partnerPrepSupportAgent} = :sim)`,
+        { sim: true },
+      )
       .andWhere('collaborator.partner_prep_course_id = :prepCourseId', {
         prepCourseId,
       })
@@ -290,8 +295,13 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
     return await this.repository
       .createQueryBuilder('collaborator')
       .innerJoinAndSelect('collaborator.user', 'user')
-      .innerJoinAndSelect('user.role', 'role') // Agora podemos acessar a Role
-      .where(`role.${permission} = :value`, { value: true })
+      // tickets/066: algum perfil tem a permissão — EXISTS, para o colaborador
+      // não vir duas vezes (e-mail de nova inscrição em dobro)
+      .where(
+        `EXISTS (SELECT 1 FROM users_roles ur JOIN roles r ON r.id = ur.role_id
+                 WHERE ur.user_id = user.id AND r.${permission} = :value)`,
+        { value: true },
+      )
       .andWhere('collaborator.partner_prep_course_id = :prepCourseId', {
         prepCourseId,
       })

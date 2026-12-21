@@ -50,7 +50,7 @@ describe('PATCH /geo — motivo da rejeição (e2e)', () => {
     };
     await userService.create(dto);
     const u = await userRepository.findOneBy({ email: dto.email });
-    u.role = await dataSource
+    u.perfilLegado = await dataSource
       .getRepository(Role)
       .save({ name: `geo-${randomUUID().slice(0, 8)}`, validarCursinho: true });
     await atualizarComPerfil(userRepository, u);

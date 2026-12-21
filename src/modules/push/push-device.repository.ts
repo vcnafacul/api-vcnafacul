@@ -62,9 +62,11 @@ export class PushDeviceRepository extends BaseRepository<PushDevice> {
       }
       case 'roles':
         if (!publico.roleIds.length) return [];
-        qb.innerJoin('user.role', 'role').andWhere('role.id IN (:...ids)', {
-          ids: publico.roleIds,
-        });
+        // tickets/066: EXISTS — com dois perfis do público, a pessoa vem uma vez
+        qb.andWhere(
+          'EXISTS (SELECT 1 FROM users_roles ur WHERE ur.user_id = user.id AND ur.role_id IN (:...ids))',
+          { ids: publico.roleIds },
+        );
         break;
     }
 

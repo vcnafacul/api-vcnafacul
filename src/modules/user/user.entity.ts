@@ -3,6 +3,7 @@ import {
   BeforeInsert,
   Column,
   Entity,
+  JoinColumn,
   JoinTable,
   ManyToMany,
   ManyToOne,
@@ -80,8 +81,14 @@ export class User extends BaseEntity {
   })
   public emailConfirmSended?: Date;
 
+  /**
+   * tickets/066: o perfil **único** de antes (coluna `roleId`). Só o
+   * `gravarPerfis` grava aqui (gravação dupla) até o card 09 apagar a coluna.
+   * ⚠️ Não leia para decidir nada: use `roles` (`permissoes-efetivas`).
+   */
   @ManyToOne(() => Role, (role) => role.users)
-  role: Role;
+  @JoinColumn({ name: 'roleId' })
+  perfilLegado: Role;
 
   /**
    * tickets/066: perfis do usuário (N:N). Na fase 1 é sempre igual a `role`

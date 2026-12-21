@@ -178,7 +178,7 @@ describe('AttendanceRecord (e2e)', () => {
       email: userRepresentativeDto.email,
     });
     const admin = await roleService.findOneBy({ name: 'admin' });
-    userRepresentative.role = admin;
+    userRepresentative.perfilLegado = admin;
     await atualizarComPerfil(userRepository, userRepresentative);
 
     return userRepresentative;
@@ -862,7 +862,7 @@ describe('AttendanceRecord (e2e)', () => {
         const dto = CreateUserDtoInputFaker();
         await userService.create(dto);
         const user = await userRepository.findOneBy({ email: dto.email });
-        user.role = funcao as any;
+        user.perfilLegado = funcao as any;
         await atualizarComPerfil(userRepository, user);
         await db.getRepository(Collaborator).save(
           Object.assign(new Collaborator(), {

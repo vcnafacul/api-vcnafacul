@@ -43,6 +43,8 @@ import {
   ehPerfilBaseDaPlataforma,
   textoDePermissaoDeProjeto,
 } from './permissoes-do-cursinho';
+import { tem } from 'src/modules/role/permissoes-efetivas';
+import { Permissions } from 'src/modules/role/permissions/permissions';
 
 @Injectable()
 export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
@@ -471,7 +473,8 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
   async getRolesAtribuiveis(quemPedeId: string): Promise<Role[]> {
     const roles = await this.getRoles(quemPedeId);
     const quemPede = await this.userService.findOneBy({ id: quemPedeId });
-    if (quemPede?.role?.gerenciarPermissoesCursinho) return roles;
+    if (tem(quemPede?.roles, Permissions.gerenciarPermissoesCursinho))
+      return roles;
     return roles.filter((r) => !r.gerenciarPermissoesCursinho);
   }
 
@@ -504,7 +507,10 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
 
     const motivos = motivosParaNaoAtribuir({
       quemPedeId,
-      quemPedeEhAdmin: !!quemPede?.role?.gerenciarPermissoesCursinho,
+      quemPedeEhAdmin: tem(
+        quemPede?.roles,
+        Permissions.gerenciarPermissoesCursinho,
+      ),
       cursinhoId: cursinho.id,
       alvo:
         colaborador && alvo
@@ -512,7 +518,7 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
               userId: alvoUserId,
               cursinhoId: colaborador.partnerPrepCourse?.id ?? null,
               ativo: colaborador.actived,
-              ehAdmin: !!alvo.role?.gerenciarPermissoesCursinho,
+              ehAdmin: tem(alvo.roles, Permissions.gerenciarPermissoesCursinho),
             }
           : null,
       funcao: {

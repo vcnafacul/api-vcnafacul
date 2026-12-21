@@ -135,7 +135,7 @@ describe('PushService (e2e)', () => {
       enviarNotificacao: true,
     } as CreateRoleDtoInput);
     const u = await novoUsuario();
-    u.role = role;
+    u.perfilLegado = role;
     await atualizarComPerfil(userRepository, u);
     return u;
   };
@@ -184,12 +184,27 @@ describe('PushService (e2e)', () => {
   it('roles: quem tem a função', async () => {
     const role = await novaRole();
     const [dentro, fora] = await Promise.all([novoUsuario(), novoUsuario()]);
-    dentro.role = role;
+    dentro.perfilLegado = role;
     await atualizarComPerfil(userRepository, dentro);
     const d = await novoAparelho(dentro.id);
     await novoAparelho(fora.id);
 
     expect(await tokensDe({ type: 'roles', roleIds: [role.id] })).toEqual([
+      d.token,
+    ]);
+  });
+
+  it('⚠️ roles: com dois perfis do público, o aparelho vem uma vez (066/02c)', async () => {
+    const [r1, r2] = await Promise.all([novaRole(), novaRole()]);
+    const u = await novoUsuario();
+    await userRepository.definirPerfis(u.id, [r1.id, r2.id]);
+    const d = await novoAparelho(u.id);
+
+    expect(await tokensDe({ type: 'roles', roleIds: [r1.id, r2.id] })).toEqual([
+      d.token,
+    ]);
+    // só o segundo perfil no público também alcança a pessoa
+    expect(await tokensDe({ type: 'roles', roleIds: [r2.id] })).toEqual([
       d.token,
     ]);
   });
@@ -598,8 +613,8 @@ describe('PushService (e2e)', () => {
         novaRole(),
       ]);
       const [a, b] = await Promise.all([novoUsuario(), novoUsuario()]);
-      a.role = roleAdmin;
-      b.role = roleComum;
+      a.perfilLegado = roleAdmin;
+      b.perfilLegado = roleComum;
       await Promise.all([
         atualizarComPerfil(userRepository, a),
         atualizarComPerfil(userRepository, b),
@@ -723,8 +738,8 @@ describe('PushService (e2e)', () => {
     it('⚠️ preview devolve os mesmos números que o envio efetivo', async () => {
       const role = await novaRole();
       const [x, y] = await Promise.all([novoUsuario(), novoUsuario()]);
-      x.role = role;
-      y.role = role;
+      x.perfilLegado = role;
+      y.perfilLegado = role;
       await Promise.all([
         atualizarComPerfil(userRepository, x),
         atualizarComPerfil(userRepository, y),
@@ -813,7 +828,7 @@ describe('PushService (e2e)', () => {
           novoUsuario(),
         ]);
         for (const u of [comPush, semPush, apagado]) {
-          u.role = role;
+          u.perfilLegado = role;
           await atualizarComPerfil(userRepository, u);
         }
         await novoAparelho(comPush.id);

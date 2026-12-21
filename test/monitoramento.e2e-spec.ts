@@ -337,10 +337,11 @@ describe('Monitoramento por cursinho (e2e)', () => {
       for (let i = 0; i < 2; i++) {
         const u = await usuario();
         await db.query(`UPDATE users SET roleId = ? WHERE id = ?`, [roleA, u]);
-        await db.query(`UPDATE users_roles SET role_id = ? WHERE user_id = ?`, [
-          roleA,
-          u,
-        ]);
+        await db.query(`DELETE FROM users_roles WHERE user_id = ?`, [u]);
+        await db.query(
+          `INSERT INTO users_roles (user_id, role_id) VALUES (?, ?)`,
+          [u, roleA],
+        );
       }
       const res = await get(
         `/monitoramento/usuarios-por-perfil?cursinhoId=${A}`,

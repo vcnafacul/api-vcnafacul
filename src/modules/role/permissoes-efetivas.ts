@@ -4,7 +4,7 @@ import { Role } from './role.entity';
 /**
  * tickets/066: as permissões de quem tem vários perfis são a **união** (OR).
  * Nenhuma permissão tira acesso, então somar perfis nunca dá menos do que um
- * deles nem mais do que o concedido. Ninguém lê `user.perfilLegado` para
+ * deles nem mais do que o concedido. Ninguém lê a coluna antiga (`users.roleId`) para
  * decidir permissão: é sempre por aqui.
  */
 

@@ -30,6 +30,7 @@ import { DataSource, EntityManager } from 'typeorm';
 import { CreateGeoDTOInputFaker } from './faker/create-geo.dto.input.faker';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import { createNestAppTest } from './utils/createNestAppTest';
+import { perfilPrincipal } from 'src/modules/user/perfis';
 
 jest.mock('src/shared/services/email/email.service');
 jest.mock('src/shared/services/blob/blob-service.ts');
@@ -118,7 +119,7 @@ describe('Convite de colaborador (e2e)', () => {
     const dto = CreateUserDtoInputFaker();
     await userService.create(dto);
     const admin = await userRepository.findOneBy({ email: dto.email });
-    admin.role = await roleService.findOneBy({ name: 'admin' });
+    admin.perfilLegado = await roleService.findOneBy({ name: 'admin' });
     await atualizarComPerfil(userRepository, admin);
 
     const geo = await geoService.create(CreateGeoDTOInputFaker());
@@ -307,7 +308,7 @@ describe('Convite de colaborador (e2e)', () => {
     await aceitar(tokenDeLogin, tokenDoConvite).expect(201);
 
     const usuario = await userRepository.findOneBy({ id: convidada.id });
-    expect(usuario.role.id).toBe(funcao.id);
+    expect(perfilPrincipal(usuario.roles)?.id).toBe(funcao.id);
     await esperarGravacaoDupla(dataSource, convidada.id, funcao.id);
     const colaborador = await dataSource.getRepository('Collaborator').findOne({
       where: { user: { id: convidada.id } },
@@ -323,7 +324,11 @@ describe('Convite de colaborador (e2e)', () => {
     const { tokenDeLogin, tokenDoConvite, convidada } =
       await convidarQuemTemConta();
     const antes = await userRepository.findOneBy({ id: convidada.id });
-    await esperarGravacaoDupla(dataSource, convidada.id, antes.role.id);
+    await esperarGravacaoDupla(
+      dataSource,
+      convidada.id,
+      perfilPrincipal(antes.roles)?.id,
+    );
 
     // o último passo do aceite (INSERT na users_roles) falha
     const query = EntityManager.prototype.query;
@@ -341,7 +346,11 @@ describe('Convite de colaborador (e2e)', () => {
       falha.mockRestore();
     }
 
-    await esperarGravacaoDupla(dataSource, convidada.id, antes.role.id);
+    await esperarGravacaoDupla(
+      dataSource,
+      convidada.id,
+      perfilPrincipal(antes.roles)?.id,
+    );
     const colaborador = await dataSource
       .getRepository('Collaborator')
       .findOne({ where: { user: { id: convidada.id } } });
@@ -442,7 +451,7 @@ describe('Convite de colaborador (e2e)', () => {
     const usuario = await userRepository.findOneBy({
       email: dados.email.toLowerCase(),
     });
-    expect(usuario.role.id).toBe(funcao.id);
+    expect(perfilPrincipal(usuario.roles)?.id).toBe(funcao.id);
     // 066/01b: só a função — o aluno do cadastro não sobra na users_roles
     await esperarGravacaoDupla(dataSource, usuario.id, funcao.id);
     const colaborador: any = await dataSource
@@ -582,7 +591,7 @@ describe('Convite de colaborador (e2e)', () => {
     });
     expect(usuario.googleId).toMatch(/^g-/);
     expect(usuario.emailConfirmSended).toBeNull();
-    expect(usuario.role.id).toBe(funcao.id);
+    expect(perfilPrincipal(usuario.roles)?.id).toBe(funcao.id);
     await esperarGravacaoDupla(dataSource, usuario.id, funcao.id);
     const [{ password }] = await dataSource.query(
       'SELECT password FROM users WHERE id = ?',
@@ -645,7 +654,7 @@ describe('Convite de colaborador (e2e)', () => {
     const usuario = await userRepository.findOneBy({
       email: dados.email.toLowerCase(),
     });
-    expect(usuario.role.name).toBe('aluno');
+    expect(perfilPrincipal(usuario.roles)?.name).toBe('aluno');
   }, 30000);
 
   it('cadastro pendente que não veio de convite: 400', async () => {

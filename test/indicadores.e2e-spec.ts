@@ -156,7 +156,7 @@ describe('Indicadores do cursinho (e2e)', () => {
     const userDto = CreateUserDtoInputFaker();
     await userService.create(userDto);
     const user = await userRepository.findOneBy({ email: userDto.email });
-    user.role = await papel(permissoes);
+    user.perfilLegado = await papel(permissoes);
     await atualizarComPerfil(userRepository, user);
     const cursinho = await partnerService.create(
       { geoId: geo.id, representative: user.id },
@@ -979,7 +979,7 @@ describe('Indicadores do cursinho (e2e)', () => {
       const userDto = CreateUserDtoInputFaker();
       await userService.create(userDto);
       const solto = await userRepository.findOneBy({ email: userDto.email });
-      solto.role = await papel({ visualizarEstudantes: true });
+      solto.perfilLegado = await papel({ visualizarEstudantes: true });
       await atualizarComPerfil(userRepository, solto);
       const bearer = `Bearer ${await jwt.signAsync({ user: { id: solto.id } }, { expiresIn: '1h' })}`;
       const semCursinho = await http()
@@ -1008,7 +1008,7 @@ describe('Indicadores do cursinho (e2e)', () => {
       const userDto = CreateUserDtoInputFaker();
       await userService.create(userDto);
       const admin = await userRepository.findOneBy({ email: userDto.email });
-      admin.role = await papel({ alterarPermissao: true, ...extra });
+      admin.perfilLegado = await papel({ alterarPermissao: true, ...extra });
       await atualizarComPerfil(userRepository, admin);
       return {
         id: admin.id,
@@ -1264,7 +1264,7 @@ describe('Indicadores do cursinho (e2e)', () => {
       const userDto = CreateUserDtoInputFaker();
       await userService.create(userDto);
       const admin = await userRepository.findOneBy({ email: userDto.email });
-      admin.role = await papel({ alterarPermissao: true });
+      admin.perfilLegado = await papel({ alterarPermissao: true });
       await atualizarComPerfil(userRepository, admin);
       const bearer = `Bearer ${await jwt.signAsync({ user: { id: admin.id } }, { expiresIn: '1h' })}`;
       const [comoCursinho, comoAdmin] = await Promise.all([
