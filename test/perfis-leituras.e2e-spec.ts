@@ -27,6 +27,9 @@ import { UserService } from 'src/modules/user/user.service';
 import { FormService } from 'src/modules/vcnafacul-form/form/form.service';
 import { EmailService } from 'src/shared/services/email/email.service';
 import { DiscordWebhook } from 'src/shared/services/webhooks/discord';
+import * as request from 'supertest';
+import { CollaboratorService } from 'src/modules/prepCourse/collaborator/collaborator.service';
+import { ResumoDoUsuarioService } from 'src/modules/user/resumo/resumo-do-usuario.service';
 import { DataSource } from 'typeorm';
 import { CreateGeoDTOInputFaker } from './faker/create-geo.dto.input.faker';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
@@ -116,8 +119,12 @@ describe('Leituras de perfil com dois perfis (066/02b + 02c)', () => {
     return u as User;
   }
 
+  /** Último representante criado — quem lê a lista de colaboradores. */
+  let representanteId = '';
+
   async function cursinhoComColaborador(userId: string) {
     const representante = await soComum();
+    representanteId = representante.id;
     const geo = await app.get(GeoService).create(CreateGeoDTOInputFaker());
     const { id } = await app
       .get(PartnerPrepCourseService)
@@ -324,22 +331,60 @@ describe('Leituras de perfil com dois perfis (066/02b + 02c)', () => {
       });
     });
 
-    it('colaborador sem perfil aparece na lista do cursinho', async () => {
+    it('colaborador sem perfil aparece na lista do cursinho, com role null e roles []', async () => {
       const u = await semPerfil();
-      const cursinho = await cursinhoComColaborador(u.id);
-      const { data } = await collaboratorRepository.findAllBy({
-        page: 1,
-        limit: 50,
-        where: { partnerPrepCourse: { id: cursinho } },
-      } as any);
-      expect(data.map((c) => c.user.id)).toContain(u.id);
+      await cursinhoComColaborador(u.id);
+      const { data } = await app
+        .get(CollaboratorService)
+        .getCollaborator({
+          page: 1,
+          limit: 50,
+          userId: representanteId,
+        } as any);
+      const linha = data.find((c) => c.user.id === u.id);
+      expect(linha?.user).toMatchObject({ role: null, roles: [] });
     });
 
-    it('rota com PermissionsGuard → false (403), sem erro', async () => {
+    it('⚠️ rota com PermissionsGuard (HTTP de verdade) → 403, não 500', async () => {
+      const u = await semPerfil();
+      const token = await app.get(JwtService).signAsync({ user: { id: u.id } });
+      await request(app.getHttpServer())
+        .get('/role')
+        .set({ Authorization: `Bearer ${token}` })
+        .expect(403);
+    });
+
+    it('⚠️ chat: sem perfil é estudante, não 401', async () => {
       const u = await semPerfil();
       await expect(
-        userService.checkUserPermission(u.id, 'alterarPermissao'),
-      ).resolves.toBe(false);
+        app.get(ChatService).resolveActor(u.id),
+      ).resolves.toMatchObject({ actorType: 'student' });
+    });
+
+    it('saídas com dois perfis: roles na listagem e funcoes no resumo, o primeiro é o principal', async () => {
+      const { u, a, z } = await comDoisPerfis({});
+      const lista = await userService.findAllByWithRoleName({
+        page: 1,
+        limit: 10,
+        name: u.email,
+        roleId: '',
+      } as any);
+      expect(lista.data[0]).toMatchObject({
+        roleId: a.id,
+        roleName: a.name,
+        roles: [
+          { id: a.id, name: a.name },
+          { id: z.id, name: z.name },
+        ],
+      });
+      const resumo = await app.get(ResumoDoUsuarioService).resumo(u.id);
+      expect(resumo.conta).toMatchObject({
+        funcao: { id: a.id, nome: a.name },
+        funcoes: [
+          { id: a.id, nome: a.name },
+          { id: z.id, nome: z.name },
+        ],
+      });
     });
   });
 });
