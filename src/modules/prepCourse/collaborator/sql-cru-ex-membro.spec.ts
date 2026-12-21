@@ -38,7 +38,7 @@ describe('SQL cru em collaborators ignora ex-membro', () => {
   it('redações do colaborador e acesso ao cursinho', async () => {
     const query = jest
       .fn()
-      .mockResolvedValueOnce([{ base: false, name: 'x' }])
+      .mockResolvedValueOnce([] /* tickets/066: sem perfil de admin */)
       .mockResolvedValue([]);
     const service = Object.create(EssayService.prototype);
     service.entityManager = { query };
@@ -54,7 +54,7 @@ describe('SQL cru em collaborators ignora ex-membro', () => {
   it('revisor de redação é do cursinho do estudante', async () => {
     const query = jest
       .fn()
-      .mockResolvedValueOnce([{ base: false, name: 'x' }])
+      .mockResolvedValueOnce([] /* tickets/066: sem perfil de admin */)
       .mockResolvedValueOnce([{ partner_prep_course_id: 'p1' }])
       .mockResolvedValue([]);
     const service = Object.create(EssayService.prototype);

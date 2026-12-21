@@ -543,7 +543,7 @@ describe('EssayService', () => {
 
   describe('validateReviewerScope', () => {
     it('should pass for admin user', async () => {
-      entityManager.query.mockResolvedValue([{ base: true, name: 'admin' }]);
+      entityManager.query.mockResolvedValue([{ sim: 1 }]);
       await expect(
         service.validateReviewerScope('essay-1', 'admin-user'),
       ).resolves.toBeUndefined();
@@ -551,7 +551,7 @@ describe('EssayService', () => {
 
     it('should pass for collaborator of same prep course', async () => {
       entityManager.query
-        .mockResolvedValueOnce([{ base: false, name: 'role' }])
+        .mockResolvedValueOnce([] /* tickets/066: sem perfil de admin */)
         .mockResolvedValueOnce([{ partner_prep_course_id: 'pc-1' }])
         .mockResolvedValueOnce([{ id: 'c1' }]);
       essayRepo.findEssayById.mockResolvedValue(mockEssay);
@@ -563,7 +563,7 @@ describe('EssayService', () => {
 
     it('should throw ForbiddenException when student has no prep course', async () => {
       entityManager.query
-        .mockResolvedValueOnce([{ base: false, name: 'role' }])
+        .mockResolvedValueOnce([] /* tickets/066: sem perfil de admin */)
         .mockResolvedValueOnce([]);
       essayRepo.findEssayById.mockResolvedValue(mockEssay);
 
@@ -574,7 +574,7 @@ describe('EssayService', () => {
 
     it('should throw ForbiddenException when reviewer is not collaborator', async () => {
       entityManager.query
-        .mockResolvedValueOnce([{ base: false, name: 'role' }])
+        .mockResolvedValueOnce([] /* tickets/066: sem perfil de admin */)
         .mockResolvedValueOnce([{ partner_prep_course_id: 'pc-1' }])
         .mockResolvedValueOnce([]);
       essayRepo.findEssayById.mockResolvedValue(mockEssay);
@@ -589,7 +589,7 @@ describe('EssayService', () => {
 
   describe('validatePrepCourseAccess', () => {
     it('should pass for admin user', async () => {
-      entityManager.query.mockResolvedValue([{ base: true, name: 'admin' }]);
+      entityManager.query.mockResolvedValue([{ sim: 1 }]);
       await expect(
         service.validatePrepCourseAccess('pc-1', 'admin-user'),
       ).resolves.toBeUndefined();
@@ -597,7 +597,7 @@ describe('EssayService', () => {
 
     it('should pass for collaborator', async () => {
       entityManager.query
-        .mockResolvedValueOnce([{ base: false, name: 'role' }])
+        .mockResolvedValueOnce([] /* tickets/066: sem perfil de admin */)
         .mockResolvedValueOnce([{ id: 'c1' }]);
 
       await expect(
@@ -607,7 +607,7 @@ describe('EssayService', () => {
 
     it('should throw ForbiddenException when not collaborator', async () => {
       entityManager.query
-        .mockResolvedValueOnce([{ base: false, name: 'role' }])
+        .mockResolvedValueOnce([] /* tickets/066: sem perfil de admin */)
         .mockResolvedValueOnce([]);
 
       await expect(

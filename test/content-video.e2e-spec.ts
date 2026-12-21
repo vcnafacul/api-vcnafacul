@@ -60,7 +60,7 @@ describe('Conteúdos em vídeo (e2e)', () => {
     };
     await userService.create(dto);
     const u = await userRepository.findOneBy({ email: dto.email });
-    u.role = await dataSource
+    u.perfilLegado = await dataSource
       .getRepository(Role)
       .save({ name: `v02-${randomUUID().slice(0, 8)}`, ...permissoes });
     await atualizarComPerfil(userRepository, u);

@@ -46,7 +46,7 @@ const montar = (
             id: where.id,
             firstName: 'Carla',
             lastName: 'Admin',
-            role: { gerenciarPermissoesCursinho: !!opcoes.quemPedeEhAdmin },
+            roles: [{ gerenciarPermissoesCursinho: !!opcoes.quemPedeEhAdmin }],
           }
         : (opcoes.usuario ?? null),
     ),

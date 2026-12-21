@@ -51,7 +51,7 @@ describe('GET /geo — filtros do dash (e2e)', () => {
     };
     await userService.create(dto);
     const u = await userRepository.findOneBy({ email: dto.email });
-    u.role = await dataSource
+    u.perfilLegado = await dataSource
       .getRepository(Role)
       .save({ name: `geo-${marca}`, validarCursinho: true });
     await atualizarComPerfil(userRepository, u);

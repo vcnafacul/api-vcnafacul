@@ -6,6 +6,8 @@ import { DataSource } from 'typeorm';
 import { User } from '../user.entity';
 import { ResumoDoUsuarioDtoOutput } from './resumo-do-usuario.output.dto';
 import { separarInscricoes } from './resumo-do-usuario.regras';
+import { Role } from 'src/modules/role/role.entity';
+import { perfilPrincipal } from 'src/modules/user/perfis';
 
 /**
  * O resumo de um usuário (card 04 de `tela-de-usuarios`).
@@ -26,7 +28,7 @@ export class ResumoDoUsuarioService {
     const [usuario, colaborador, inscricoes] = await Promise.all([
       this.dataSource.getRepository(User).findOne({
         where: { id: userId },
-        relations: ['role'],
+        relations: ['roles'],
       }),
       this.dataSource
         .getRepository(Collaborator)
@@ -67,9 +69,8 @@ export class ResumoDoUsuarioService {
         ultimoAcesso: usuario.lastAccess ?? null,
         emailConfirmado: usuario.emailConfirmSended == null,
         desativada: usuario.deletedAt != null,
-        funcao: usuario.role
-          ? { id: usuario.role.id, nome: usuario.role.name }
-          : null,
+        // tickets/066: até o 08a o resumo mostra um perfil — o principal.
+        funcao: funcaoPrincipal(usuario.roles),
       },
       colaborador: colaborador
         ? {
@@ -91,4 +92,9 @@ export class ResumoDoUsuarioService {
       ),
     };
   }
+}
+
+function funcaoPrincipal(roles: Role[] | undefined) {
+  const principal = perfilPrincipal(roles);
+  return principal ? { id: principal.id, nome: principal.name } : null;
 }

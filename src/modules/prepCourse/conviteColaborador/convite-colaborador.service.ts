@@ -32,6 +32,8 @@ import { CreateUserDtoInput } from '../../user/dto/create.dto.input';
 import { LoginTokenDTO } from '../../user/dto/login-token.dto.input';
 import { CadastroPeloGoogleDtoInput } from '../../user/google/cadastro-pelo-google.dto.input';
 import { GoogleAuthService } from '../../user/google/google-auth.service';
+import { tem } from 'src/modules/role/permissoes-efetivas';
+import { Permissions } from 'src/modules/role/permissions/permissions';
 
 /**
  * Convites de colaborador gravados, já com a função (card 03 de
@@ -541,7 +543,7 @@ export class ConviteColaboradorService {
   private async semEscalada(quemPedeId: string, role: Role | undefined) {
     if (!role?.gerenciarPermissoesCursinho) return;
     const quemPede = await this.userService.findOneBy({ id: quemPedeId });
-    if (quemPede?.role?.gerenciarPermissoesCursinho) return;
+    if (tem(quemPede?.roles, Permissions.gerenciarPermissoesCursinho)) return;
     throw new HttpException(
       'Só o administrador do cursinho pode convidar para uma função de administração.',
       HttpStatus.FORBIDDEN,

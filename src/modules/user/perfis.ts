@@ -43,7 +43,7 @@ export async function gravarPerfis(
     .getRepository(User)
     .update(
       { id: userId },
-      { role: (perfilPrincipal(roles) ?? null) as Role | null },
+      { perfilLegado: (perfilPrincipal(roles) ?? null) as Role | null },
     );
   // ⚠️ Só apaga se houver linha. Na conta nova, um DELETE que não acha nada
   // trava o intervalo do índice (REPEATABLE READ) e dois cadastros ao mesmo

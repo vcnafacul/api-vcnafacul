@@ -75,7 +75,7 @@ describe('GET /user e GET /user/:id — permissão (e2e)', () => {
     await userService.create(dto);
     const u = await userRepository.findOneBy({ email: dto.email });
     if (comoAdmin) {
-      u.role = await roleService.findOneBy({ name: 'admin' });
+      u.perfilLegado = await roleService.findOneBy({ name: 'admin' });
       await atualizarComPerfil(userRepository, u);
     }
     const token = await jwtService.signAsync({ user: { id: u.id } });
@@ -393,7 +393,7 @@ describe('GET /user e GET /user/:id — permissão (e2e)', () => {
 
       const admin = await roleService.findOneBy({ name: 'admin' });
       const bia = await userRepository.findOneBy({ id: pessoas.bia.id });
-      bia.role = admin; // função diferente da dos outros, para o teste com roleId
+      bia.perfilLegado = admin; // função diferente da dos outros, para o teste com roleId
       await atualizarComPerfil(userRepository, bia);
     }, 60000);
 

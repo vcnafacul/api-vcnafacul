@@ -170,7 +170,7 @@ describe('Class (e2e)', () => {
     await userService.create(userDto);
     const user = await userRepository.findOneBy({ email: userDto.email });
 
-    user.role = role;
+    user.perfilLegado = role;
     await atualizarComPerfil(userRepository, user);
 
     const dto: PartnerPrepCourseDtoInput = {
@@ -758,7 +758,7 @@ describe('Class (e2e)', () => {
     papelGerente.name = `class_gerente_${Date.now()}`;
     papelGerente.gerenciarTurmas = true;
     papelGerente.gerenciarEstudantes = true;
-    user.role = await roleService.create(papelGerente);
+    user.perfilLegado = await roleService.create(papelGerente);
     await atualizarComPerfil(userRepository, user);
 
     const tokenGerente = await jwtService.signAsync(
@@ -772,7 +772,7 @@ describe('Class (e2e)', () => {
     const papelRestrito = new CreateRoleDtoInput();
     papelRestrito.name = `class_restrito_${Date.now()}`;
     papelRestrito.gerenciarTurmas = true;
-    user.role = await roleService.create(papelRestrito);
+    user.perfilLegado = await roleService.create(papelRestrito);
     await atualizarComPerfil(userRepository, user);
 
     const tokenRestrito = await jwtService.signAsync(

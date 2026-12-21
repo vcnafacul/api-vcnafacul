@@ -18,6 +18,9 @@ import { ConversationMetadata, SenderType } from './chat.types';
 import { OpenConversationDto } from './dtos/open-conversation.dto';
 import { FirebaseService } from 'src/shared/modules/firebase/firebase.service';
 import { PushService } from 'src/modules/push/push.service';
+import { tem } from 'src/modules/role/permissoes-efetivas';
+import { Permissions } from 'src/modules/role/permissions/permissions';
+import { perfilPrincipal } from 'src/modules/user/perfis';
 
 const COOLDOWN_MS = 15 * 60 * 1000;
 const MAX_CONTENT = 1000;
@@ -99,7 +102,9 @@ export class ChatService {
     userId: string,
   ): Promise<{ global: boolean; partnerPrepId: string | null }> {
     const user = await this.userRepository.findOneBy({ id: userId });
-    if (user?.role?.supportAgent) return { global: true, partnerPrepId: null };
+    // tickets/066: com o suporte global e o do cursinho, o global ganha.
+    if (tem(user?.roles, Permissions.supportAgent))
+      return { global: true, partnerPrepId: null };
     const collaborator =
       await this.collaboratorRepository.findOneByUserId(userId);
     return {
@@ -245,8 +250,11 @@ export class ChatService {
       name: fullName,
       socialName,
       role: {
-        supportAgent: user.role?.supportAgent === true,
-        partnerPrepSupportAgent: user.role?.partnerPrepSupportAgent === true,
+        supportAgent: tem(user.roles, Permissions.supportAgent),
+        partnerPrepSupportAgent: tem(
+          user.roles,
+          Permissions.partnerPrepSupportAgent,
+        ),
       },
     });
   }
@@ -367,7 +375,8 @@ export class ChatService {
     if (!target) {
       throw new NotFoundException('Estudante não encontrado');
     }
-    const roleName = target.role?.name?.toLowerCase();
+    // tickets/066: nesta fase, pelo perfil principal (a regra nova é do 05a).
+    const roleName = perfilPrincipal(target.roles)?.name?.toLowerCase();
     if (roleName !== 'aluno' && roleName !== 'estudante') {
       throw new UnprocessableEntityException(
         'Apenas estudantes podem ser contatados',
@@ -724,23 +733,25 @@ export class ChatService {
     userId: string,
   ): Promise<{ actorType: SenderType; senderName: string }> {
     const user = await this.userRepository.findOneBy({ id: userId });
-    if (!user || !user.role) {
+    if (!user || !user.roles?.length) {
       throw new UnauthorizedException('Usuário não autenticado');
     }
     const actorType: SenderType =
-      user.role.supportAgent || user.role.partnerPrepSupportAgent
+      tem(user.roles, Permissions.supportAgent) ||
+      tem(user.roles, Permissions.partnerPrepSupportAgent)
         ? 'support'
         : 'student';
     const baseName =
       user.useSocialName && user.socialName
         ? `${user.socialName} ${user.lastName}`
         : `${user.firstName} ${user.lastName}`;
-    const senderName = await this.buildSenderName(
-      userId,
-      baseName,
-      actorType,
-      user.role,
-    );
+    const senderName = await this.buildSenderName(userId, baseName, actorType, {
+      supportAgent: tem(user.roles, Permissions.supportAgent),
+      partnerPrepSupportAgent: tem(
+        user.roles,
+        Permissions.partnerPrepSupportAgent,
+      ),
+    });
     return { actorType, senderName };
   }
 
@@ -752,11 +763,12 @@ export class ChatService {
     userId: string,
   ): Promise<{ actorType: SenderType; displayName: string }> {
     const user = await this.userRepository.findOneBy({ id: userId });
-    if (!user || !user.role) {
+    if (!user || !user.roles?.length) {
       throw new UnauthorizedException('Usuário não autenticado');
     }
     const actorType: SenderType =
-      user.role.supportAgent || user.role.partnerPrepSupportAgent
+      tem(user.roles, Permissions.supportAgent) ||
+      tem(user.roles, Permissions.partnerPrepSupportAgent)
         ? 'support'
         : 'student';
     const displayName =

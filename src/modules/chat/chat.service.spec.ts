@@ -53,7 +53,7 @@ describe('ChatService', () => {
         firstName: 'Ana',
         lastName: 'Souza',
         socialName: 'Aninha',
-        role: { name: 'aluno', supportAgent: false },
+        roles: [{ name: 'aluno', supportAgent: false }],
       });
       mockAuth.createCustomToken.mockResolvedValue('tk');
 
@@ -75,7 +75,7 @@ describe('ChatService', () => {
         firstName: 'Bruno',
         lastName: 'Lima',
         socialName: null,
-        role: { name: 'admin', supportAgent: true },
+        roles: [{ name: 'admin', supportAgent: true }],
       });
       mockAuth.createCustomToken.mockResolvedValue('tk2');
 
@@ -95,7 +95,7 @@ describe('ChatService', () => {
         firstName: 'Carla',
         lastName: 'Reis',
         socialName: null,
-        role: { name: 'aluno', supportAgent: true },
+        roles: [{ name: 'aluno', supportAgent: true }],
       });
       mockAuth.createCustomToken.mockResolvedValue('tk3');
 
@@ -113,7 +113,7 @@ describe('ChatService', () => {
         firstName: 'Diego',
         lastName: 'Pires',
         socialName: null,
-        role: { name: 'admin', supportAgent: false },
+        roles: [{ name: 'admin', supportAgent: false }],
       });
       mockAuth.createCustomToken.mockResolvedValue('tk4');
 
@@ -492,7 +492,7 @@ describe('ChatService', () => {
 
     it('support sender increments unreadCountStudent', async () => {
       mockUserRepo.findOneBy.mockResolvedValue({
-        role: { supportAgent: true },
+        roles: [{ supportAgent: true }],
       });
       convDocRef.get.mockResolvedValue({
         exists: true,
@@ -554,7 +554,7 @@ describe('ChatService', () => {
 
     it('closes conversation when support closes (suporte do projeto: qualquer conv)', async () => {
       mockUserRepo.findOneBy.mockResolvedValue({
-        role: { supportAgent: true },
+        roles: [{ supportAgent: true }],
       });
       convDocRef.get.mockResolvedValue({
         exists: true,
@@ -610,7 +610,7 @@ describe('ChatService', () => {
 
     it('resets support unread counter', async () => {
       mockUserRepo.findOneBy.mockResolvedValue({
-        role: { supportAgent: true },
+        roles: [{ supportAgent: true }],
       });
       await service.markRead('c1', 'agent-1', 'support');
       expect(convDocRef.update).toHaveBeenCalledWith({ unreadCountSupport: 0 });
@@ -640,7 +640,7 @@ describe('ChatService', () => {
     it("returns 'support' when user.role.supportAgent === true", async () => {
       mockUserRepo.findOneBy.mockResolvedValue({
         id: 'u1',
-        role: { supportAgent: true },
+        roles: [{ supportAgent: true }],
       });
       const t = await service.resolveActorType('u1');
       expect(t).toBe('support');
@@ -649,7 +649,7 @@ describe('ChatService', () => {
     it("returns 'student' when supportAgent === false", async () => {
       mockUserRepo.findOneBy.mockResolvedValue({
         id: 'u2',
-        role: { supportAgent: false },
+        roles: [{ supportAgent: false }],
       });
       expect(await service.resolveActorType('u2')).toBe('student');
     });
@@ -662,7 +662,7 @@ describe('ChatService', () => {
     });
 
     it('throws Unauthorized when user has no role', async () => {
-      mockUserRepo.findOneBy.mockResolvedValue({ id: 'u3', role: null });
+      mockUserRepo.findOneBy.mockResolvedValue({ id: 'u3', roles: [] });
       await expect(service.resolveActorType('u3')).rejects.toThrow(
         UnauthorizedException,
       );
@@ -713,7 +713,7 @@ describe('ChatService', () => {
         lastName: 'Souza',
         socialName: null,
         useSocialName: false,
-        role: { name: 'estudante', supportAgent: false },
+        roles: [{ name: 'estudante', supportAgent: false }],
       });
       mockConvsCol.get.mockResolvedValue({ empty: true, docs: [] });
 
@@ -740,7 +740,7 @@ describe('ChatService', () => {
         lastName: 'Souza',
         socialName: null,
         useSocialName: false,
-        role: { name: 'estudante', supportAgent: false },
+        roles: [{ name: 'estudante', supportAgent: false }],
       });
       mockConvsCol.get.mockResolvedValue({ empty: true, docs: [] });
 
@@ -763,7 +763,7 @@ describe('ChatService', () => {
         lastName: 'Souza',
         socialName: null,
         useSocialName: false,
-        role: { name: 'aluno', supportAgent: false },
+        roles: [{ name: 'aluno', supportAgent: false }],
       });
       const existingRef = { id: 'existingConv' };
       mockConvsCol.get.mockResolvedValue({
@@ -789,7 +789,7 @@ describe('ChatService', () => {
         id: 'admin1',
         firstName: 'X',
         lastName: 'Y',
-        role: { name: 'admin', supportAgent: false },
+        roles: [{ name: 'admin', supportAgent: false }],
       });
 
       await expect(
@@ -992,7 +992,7 @@ describe('ChatService', () => {
 
     it('suporte do projeto age em conversa de qualquer cursinho', async () => {
       mockUserRepo.findOneBy.mockResolvedValue({
-        role: { supportAgent: true },
+        roles: [{ supportAgent: true }],
       });
       conversaDo('B');
       await expect(enviar()).resolves.toEqual({ id: 'm1' });
@@ -1046,7 +1046,7 @@ describe('ChatService', () => {
       txOps.update.mockClear();
       mockPush.sendToUsers.mockReset().mockResolvedValue(undefined);
       mockUserRepo.findOneBy.mockResolvedValue({
-        role: { supportAgent: true },
+        roles: [{ supportAgent: true }],
       });
       convDocRef = { get: jest.fn(), update: jest.fn() };
       mockFirebase.firestore = () => ({

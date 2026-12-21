@@ -28,6 +28,7 @@ import { DataSource, Repository } from 'typeorm';
 import { CreateGeoDTOInputFaker } from './faker/create-geo.dto.input.faker';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import { createNestAppTest } from './utils/createNestAppTest';
+import { perfilPrincipal } from 'src/modules/user/perfis';
 
 jest.mock('src/shared/services/email/email.service');
 jest.mock('src/shared/services/blob/blob-service.ts');
@@ -104,7 +105,7 @@ describe('Ativar e inativar colaborador (e2e)', () => {
   /** Um cursinho com as funções Coordenação (admin), Gestão e Professor. */
   async function cursinho() {
     const representante = await novoUsuario();
-    representante.role = await roleService.findOneBy({ name: 'admin' });
+    representante.perfilLegado = await roleService.findOneBy({ name: 'admin' });
     await atualizarComPerfil(userRepository, representante);
     const geo = await geoService.create(CreateGeoDTOInputFaker());
     const { id } = await partnerPrepCourseService.create(
@@ -134,7 +135,7 @@ describe('Ativar e inativar colaborador (e2e)', () => {
   /** Colaborador ativo do cursinho, com a função dada, e o token dele. */
   async function membro(cursinhoId: string, funcao: Role) {
     const user = await novoUsuario();
-    user.role = funcao;
+    user.perfilLegado = funcao;
     await atualizarComPerfil(userRepository, user);
     const colab = await dataSource.getRepository(Collaborator).save(
       Object.assign(new Collaborator(), {
@@ -163,7 +164,7 @@ describe('Ativar e inativar colaborador (e2e)', () => {
     return {
       actived: !!Number(c.actived),
       guardada: c.guardada,
-      role: u.role.name,
+      role: perfilPrincipal(u.roles)?.name,
     };
   };
 
@@ -246,6 +247,30 @@ describe('Ativar e inativar colaborador (e2e)', () => {
     }
 
     await esperarGravacaoDupla(dataSource, prof.userId, c.professor.id);
+  });
+
+  it('⚠️ escalada com dois perfis: o segundo é de admin → a gestão não inativa (066/02b)', async () => {
+    const c = await cursinho();
+    const gestor = await membro(c.id, c.gestao);
+    const alvo = await membro(c.id, c.professor);
+    await userRepository.definirPerfis(alvo.userId, [
+      c.professor.id,
+      c.coordenacao.id,
+    ]);
+
+    await ativo(gestor.token, alvo.colabId, { actived: false }).expect(403);
+  });
+
+  it('dois perfis, só o segundo gerencia colaboradores: inativa (066/02b)', async () => {
+    const c = await cursinho();
+    const gestor = await membro(c.id, c.professor);
+    await userRepository.definirPerfis(gestor.userId, [
+      c.professor.id,
+      c.gestao.id,
+    ]);
+    const alvo = await membro(c.id, c.professor);
+
+    await ativo(gestor.token, alvo.colabId, { actived: false }).expect(200);
   });
 
   it('sem corpo alterna, como o client antigo', async () => {

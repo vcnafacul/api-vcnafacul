@@ -116,7 +116,7 @@ describe('Caderno Template (e2e)', () => {
     const userDto = CreateUserDtoInputFaker();
     await userService.create(userDto);
     const user = await userRepository.findOneBy({ email: userDto.email });
-    user.role = role;
+    user.perfilLegado = role;
     await atualizarComPerfil(userRepository, user);
     return user;
   };

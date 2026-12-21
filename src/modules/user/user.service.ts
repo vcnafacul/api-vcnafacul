@@ -136,7 +136,6 @@ export class UserService extends BaseService<User> {
           .save(m.getRepository(User).create(newUser));
         await this.userRepository.definirPerfis(novo.id, [role.id], m);
         // quem chama emite a sessão com o perfil (ex.: cadastro pelo Google)
-        novo.role = role;
         novo.roles = [role];
         return novo;
       };
@@ -438,8 +437,9 @@ export class UserService extends BaseService<User> {
         lgpd: user.lgpd,
         lastAccess: user.lastAccess,
       },
-      roleId: user.role.id,
-      roleName: user.role.name,
+      // tickets/066: até o 08a a listagem mostra um perfil — o principal.
+      roleId: perfilPrincipal(user.roles)?.id,
+      roleName: perfilPrincipal(user.roles)?.name,
       // Só com o filtro de cursinho (card 06): o join só existe nele.
       ...(partnerId && user.collaborators?.length
         ? { colaborador: { ativo: user.collaborators[0].actived } }

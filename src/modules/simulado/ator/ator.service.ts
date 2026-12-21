@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { UserService } from 'src/modules/user/user.service';
 import { CursinhoResolverService } from '../prova/cursinho/cursinho-resolver.service';
 import { Ator } from './ator';
+import { tem } from 'src/modules/role/permissoes-efetivas';
+import { Permissions } from 'src/modules/role/permissions/permissions';
 
 @Injectable()
 export class AtorService {
@@ -16,14 +18,17 @@ export class AtorService {
       this.userService.findOneBy({ id: userId }),
       this.cursinhoResolver.resolveCursinhoIdOuNull(userId),
     ]);
-    const role = user?.role;
+    // tickets/066: vale se algum perfil dá a permissão.
+    const roles = user?.roles;
     return {
       userId,
       cursinhoId,
-      admin: !!(role?.criarQuestao || role?.validarQuestao),
-      editorCursinho: !!role?.editarQuestoesCursinho,
-      validadorProjeto: !!role?.validarQuestao,
-      validadorCursinho: !!role?.validarQuestoesCursinho,
+      admin:
+        tem(roles, Permissions.criarQuestao) ||
+        tem(roles, Permissions.validarQuestao),
+      editorCursinho: tem(roles, Permissions.editarQuestoesCursinho),
+      validadorProjeto: tem(roles, Permissions.validarQuestao),
+      validadorCursinho: tem(roles, Permissions.validarQuestoesCursinho),
     };
   }
 }

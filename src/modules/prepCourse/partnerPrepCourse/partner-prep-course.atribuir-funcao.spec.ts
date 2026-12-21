@@ -9,7 +9,7 @@ const usuario = (id: string, gerenciarPermissoesCursinho = false) => ({
   id,
   firstName: id,
   lastName: 'Silva',
-  role: { gerenciarPermissoesCursinho },
+  roles: [{ gerenciarPermissoesCursinho }],
 });
 
 const montar = (opcoes: {

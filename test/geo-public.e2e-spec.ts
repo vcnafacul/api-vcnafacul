@@ -206,7 +206,7 @@ describe('GET /geo/public (e2e)', () => {
   describe('GET /geo (dash) — card 01b', () => {
     const comPermissao = async (validarCursinho: boolean) => {
       const u = await novoUsuario();
-      u.role = await dataSource
+      u.perfilLegado = await dataSource
         .getRepository(Role)
         .save({ name: `geo-${randomUUID().slice(0, 8)}`, validarCursinho });
       await atualizarComPerfil(userRepository, u);

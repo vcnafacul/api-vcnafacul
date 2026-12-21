@@ -25,6 +25,8 @@ import {
 import { CancelledStudentDtoOutput } from './dtos/get-cancelled-students.dto.output';
 import { GetClassByIdDtoOutput } from './dtos/get-class-by-id.dto.output';
 import { UpdateClassDTOInput } from './dtos/update-class.dto.input';
+import { tem } from 'src/modules/role/permissoes-efetivas';
+import { Permissions } from 'src/modules/role/permissions/permissions';
 
 @Injectable()
 export class ClassService extends BaseService<Class> {
@@ -99,8 +101,8 @@ export class ClassService extends BaseService<Class> {
     }
 
     const user = await this.userService.findUserById(userId);
-    const role = await this.roleService.findOneById(user.role.id);
-    const manager = role.gerenciarEstudantes;
+    // tickets/066: vale se algum perfil dá a permissão.
+    const manager = tem(user.roles, Permissions.gerenciarEstudantes);
 
     const cachedData = await this.cache.wrap<GetClassByIdDtoOutput>(
       presenceByClassIdKey(id),
@@ -228,8 +230,8 @@ export class ClassService extends BaseService<Class> {
     }
 
     const user = await this.userService.findUserById(userId);
-    const role = await this.roleService.findOneById(user.role.id);
-    const manager = role.gerenciarEstudantes;
+    // tickets/066: vale se algum perfil dá a permissão.
+    const manager = tem(user.roles, Permissions.gerenciarEstudantes);
 
     // O cache guarda o dado BRUTO, com o email aberto, e a mascara e aplicada
     // na saida. Se a mascara entrasse no cache, o payload gerado por quem tem

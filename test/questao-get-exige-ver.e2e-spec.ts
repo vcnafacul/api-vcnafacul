@@ -66,7 +66,7 @@ describe('GET mssimulado/questoes/:id exige ver o banco (e2e)', () => {
     };
     await userService.create(dto);
     const u = await userRepository.findOneBy({ email: dto.email });
-    u.role = await dataSource
+    u.perfilLegado = await dataSource
       .getRepository(Role)
       .save({ name: `q16-${randomUUID().slice(0, 8)}`, ...permissoes });
     await atualizarComPerfil(userRepository, u);

@@ -222,7 +222,7 @@ describe('ClassEssayAnalytics (e2e)', () => {
     await userService.create(userDto);
     const user = await userRepository.findOneBy({ email: userDto.email });
 
-    user.role = analyticsRole;
+    user.perfilLegado = analyticsRole;
     await atualizarComPerfil(userRepository, user);
 
     const dto: PartnerPrepCourseDtoInput = {

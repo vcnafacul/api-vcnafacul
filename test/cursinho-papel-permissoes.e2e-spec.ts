@@ -106,7 +106,7 @@ describe('Papel de cursinho só recebe permissões de cursinho (e2e)', () => {
     const dto = CreateUserDtoInputFaker();
     await userService.create(dto);
     const gestor = await userRepository.findOneBy({ email: dto.email });
-    gestor.role = await roleService.findOneBy({ name: 'admin' });
+    gestor.perfilLegado = await roleService.findOneBy({ name: 'admin' });
     await atualizarComPerfil(userRepository, gestor);
     const geo = await geoService.create(CreateGeoDTOInputFaker());
     await partnerPrepCourseService.create(

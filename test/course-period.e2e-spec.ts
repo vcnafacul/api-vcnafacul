@@ -151,7 +151,7 @@ describe('CoursePeriod (e2e)', () => {
     const user = await userRepository.findOneBy({ email: userDto.email });
 
     // Assign role to user
-    user.role = role;
+    user.perfilLegado = role;
     await atualizarComPerfil(userRepository, user);
 
     // Create geo location
@@ -387,7 +387,7 @@ describe('CoursePeriod (e2e)', () => {
       .expect(201);
 
     // Antes bastava estar logado para editar e excluir.
-    user.role = semTurmas;
+    user.perfilLegado = semTurmas;
     await atualizarComPerfil(userRepository, user);
 
     await request(app.getHttpServer())

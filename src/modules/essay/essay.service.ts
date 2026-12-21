@@ -442,18 +442,25 @@ export class EssayService {
     );
   }
 
+  /** Algum perfil do usuário é `base` ou se chama `admin` (tickets/066). */
+  private async ehAdminDaRedacao(userId: string): Promise<boolean> {
+    const [linha] = await this.entityManager.query(
+      `SELECT 1 AS sim FROM users_roles ur
+       INNER JOIN roles r ON r.id = ur.role_id
+       WHERE ur.user_id = ? AND (r.base = 1 OR r.name = 'admin')
+       LIMIT 1`,
+      [userId],
+    );
+    return !!linha;
+  }
+
   async validateReviewerScope(
     essayId: string,
     reviewerUserId: string,
   ): Promise<void> {
     // Check if reviewer is admin (role.base or role.name = 'admin')
-    const [reviewerRole] = await this.entityManager.query(
-      `SELECT r.base, r.name FROM users u
-       INNER JOIN roles r ON u.roleId = r.id
-       WHERE u.id = ?`,
-      [reviewerUserId],
-    );
-    if (reviewerRole?.base || reviewerRole?.name === 'admin') return;
+    // tickets/066: algum dos perfis é base ou chamado admin
+    if (await this.ehAdminDaRedacao(reviewerUserId)) return;
 
     const essay = await this.essayRepo.findEssayById(essayId);
     if (!essay) throw new NotFoundException('Redacao nao encontrada');
@@ -489,13 +496,8 @@ export class EssayService {
     userId: string,
   ): Promise<void> {
     // Check if user is admin (role.base or role.name = 'admin')
-    const [userRole] = await this.entityManager.query(
-      `SELECT r.base, r.name FROM users u
-       INNER JOIN roles r ON u.roleId = r.id
-       WHERE u.id = ?`,
-      [userId],
-    );
-    if (userRole?.base || userRole?.name === 'admin') return;
+    // tickets/066: algum dos perfis é base ou chamado admin
+    if (await this.ehAdminDaRedacao(userId)) return;
 
     const [collaborator] = await this.entityManager.query(
       `SELECT c.id FROM collaborators c

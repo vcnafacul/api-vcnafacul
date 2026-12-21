@@ -136,7 +136,7 @@ describe('InscriptionCourse', () => {
       email: userRepresentativeDto.email,
     });
     const admin = await roleService.findOneBy({ name: 'admin' });
-    userRepresentative.role = admin;
+    userRepresentative.perfilLegado = admin;
     await atualizarComPerfil(userRepository, userRepresentative);
 
     return userRepresentative;

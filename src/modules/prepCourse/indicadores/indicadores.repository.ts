@@ -143,9 +143,10 @@ export class IndicadoresRepository {
 
   async podeGerenciarEstudantes(userId: string): Promise<boolean> {
     const [linha] = await this.em.query(
-      `SELECT r.gerenciar_estudantes AS pode
-         FROM users u JOIN roles r ON r.id = u.roleId
-        WHERE u.id = ?`,
+      // tickets/066: algum dos perfis dá a permissão
+      `SELECT MAX(r.gerenciar_estudantes) AS pode
+         FROM users_roles ur JOIN roles r ON r.id = ur.role_id
+        WHERE ur.user_id = ?`,
       [userId],
     );
     return !!Number(linha?.pode);

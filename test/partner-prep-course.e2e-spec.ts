@@ -168,7 +168,7 @@ describe('PartnerPrepCourse (e2e)', () => {
       email: userRepresentativeDto.email,
     });
     const admin = await roleService.findOneBy({ name: 'admin' });
-    userRepresentative.role = admin;
+    userRepresentative.perfilLegado = admin;
     await atualizarComPerfil(userRepository, userRepresentative);
 
     return userRepresentative;
@@ -231,7 +231,7 @@ describe('PartnerPrepCourse (e2e)', () => {
       role = await roleService.create(newRole);
     }
 
-    user.role = role;
+    user.perfilLegado = role;
     await atualizarComPerfil(userRepository, user);
 
     const dto: PartnerPrepCourseDtoInput = {

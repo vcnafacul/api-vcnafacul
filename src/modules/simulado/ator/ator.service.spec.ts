@@ -3,7 +3,9 @@ import { HEADER_ATOR, headerDoAtor, semAtor } from './ator';
 
 function make(role: Record<string, boolean> | null, cursinhoId: string | null) {
   const userService = {
-    findOneBy: jest.fn().mockResolvedValue(role ? { id: 'u1', role } : null),
+    findOneBy: jest
+      .fn()
+      .mockResolvedValue(role ? { id: 'u1', roles: [role] } : null),
   };
   const cursinhoResolver = {
     resolveCursinhoIdOuNull: jest.fn().mockResolvedValue(cursinhoId),
@@ -92,5 +94,24 @@ describe('AtorService — validadores (024 · 02)', () => {
       admin: false,
       editorCursinho: false,
     });
+  });
+});
+
+describe('AtorService com vários perfis (066/02b)', () => {
+  it('⚠️ dois perfis, só o segundo valida: vale', async () => {
+    const userService = {
+      findOneBy: jest.fn().mockResolvedValue({
+        id: 'u1',
+        roles: [{ criarQuestao: false }, { validarQuestao: true }],
+      }),
+    };
+    const resolver = {
+      resolveCursinhoIdOuNull: jest.fn().mockResolvedValue(null),
+    };
+    const ator = await new AtorService(
+      userService as any,
+      resolver as any,
+    ).resolver('u1');
+    expect(ator).toMatchObject({ admin: true, validadorProjeto: true });
   });
 });
