@@ -186,7 +186,7 @@ describe('Ativar e inativar colaborador (e2e)', () => {
     // 066/05a: inativado fica sem perfil (era o `aluno`)
     expect(inativou.body).toMatchObject({
       actived: false,
-      role: null,
+      role: { id: null, name: 'Sem perfil' },
       roles: [],
       funcaoRestaurada: false,
     });

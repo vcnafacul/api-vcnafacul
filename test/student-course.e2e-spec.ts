@@ -353,6 +353,44 @@ describe('StudentCourse (e2e)', () => {
       });
   }, 30000);
 
+  it('066/05a: conta nova (sem perfil) se inscreve, vê "Minhas inscrições" e ganha visualizarMinhasInscricoes', async () => {
+    const { representative } = await createPartnerPrepCourse();
+    const inscription = await inscriptionCourseService.create(
+      CreateInscriptionCourseDTOInputFaker(),
+      representative.id,
+    );
+    const userDto = CreateUserDtoInputFaker();
+    await userService.create(userDto);
+    const user = await userRepository.findOneBy({ email: userDto.email });
+    expect(user.roles).toEqual([]);
+    const token = await jwtService.signAsync(
+      { user: { id: user.id } },
+      { expiresIn: '2h' },
+    );
+
+    const dto = createStudentCourseDTOInputFaker(user.id, inscription.id);
+    dto.rg = '45.678.123-4';
+    const { body: criado } = await request(app.getHttpServer())
+      .post('/student-course')
+      .send(dto)
+      .set({ Authorization: `Bearer ${token}` })
+      .expect(201);
+
+    const { body: minhas } = await request(app.getHttpServer())
+      .get('/student-course/registration-monitoring')
+      .set({ Authorization: `Bearer ${token}` })
+      .expect(200);
+    expect(JSON.stringify(minhas)).toContain(criado.id);
+
+    const sessao = await userService.emitirSessao(
+      await userRepository.findOneBy({ id: user.id }),
+    );
+    expect(jwtService.decode(sessao.access_token)).toMatchObject({
+      roles: ['visualizarMinhasInscricoes'],
+      roleId: null,
+    });
+  }, 30000);
+
   // tickets/068 03a — a matrícula guarda os dados da carteirinha e da declaração.
   const dadosDaMatricula = async (id: string) =>
     (

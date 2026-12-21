@@ -331,7 +331,7 @@ describe('Leituras de perfil com dois perfis (066/02b + 02c)', () => {
       });
     });
 
-    it('colaborador sem perfil aparece na lista do cursinho, com role null e roles []', async () => {
+    it('colaborador sem perfil aparece na lista do cursinho, com role "Sem perfil" (nunca null, 05a) e roles []', async () => {
       const u = await semPerfil();
       await cursinhoComColaborador(u.id);
       const { data } = await app.get(CollaboratorService).getCollaborator({
@@ -340,7 +340,10 @@ describe('Leituras de perfil com dois perfis (066/02b + 02c)', () => {
         userId: representanteId,
       } as any);
       const linha = data.find((c) => c.user.id === u.id);
-      expect(linha?.user).toMatchObject({ role: null, roles: [] });
+      expect(linha?.user).toMatchObject({
+        role: { id: null, name: 'Sem perfil' },
+        roles: [],
+      });
     });
 
     it('⚠️ rota com PermissionsGuard (HTTP): sem perfil → 403; com o perfil → 200', async () => {
@@ -355,6 +358,44 @@ describe('Leituras de perfil com dois perfis (066/02b + 02c)', () => {
       const comPermissao = await perfil('Z', { alterarPermissao: true });
       await userRepository.definirPerfis(u.id, [comPermissao.id]);
       await listarPerfis().expect(200);
+    });
+
+    it('066/05a (A3): o suporte contata sem perfil, `aluno` e `estudante`; não quem tem permissão', async () => {
+      const chat = app.get(ChatService);
+      const escopo = jest
+        .spyOn(
+          chat as unknown as { escopoDoSuporte: () => Promise<unknown> },
+          'escopoDoSuporte',
+        )
+        .mockResolvedValue({ global: true, partnerPrepId: null });
+      const comPerfil = async (nome: string, flags: Partial<Role> = {}) => {
+        const u = await soComum();
+        const role =
+          (await dataSource.getRepository(Role).findOneBy({ name: nome })) ??
+          (await dataSource.getRepository(Role).save({ name: nome, ...flags }));
+        await userRepository.definirPerfis(u.id, [role.id]);
+        return u;
+      };
+      // Mensagem vazia: a checagem do alvo vem antes, e assim nada vai ao Firestore.
+      const contatar = (userId: string) =>
+        chat.initiateConversation('suporte', 'Suporte', userId, '   ');
+      try {
+        for (const alvo of [
+          await semPerfil(),
+          await comPerfil('aluno'),
+          await comPerfil('estudante', { visualizarMinhasInscricoes: true }),
+        ]) {
+          await expect(contatar(alvo.id)).rejects.toThrow('Mensagem vazia');
+        }
+        const { u: gestor } = await comDoisPerfis({
+          gerenciarEstudantes: true,
+        });
+        await expect(contatar(gestor.id)).rejects.toThrow(
+          'Apenas estudantes podem ser contatados',
+        );
+      } finally {
+        escopo.mockRestore();
+      }
     });
 
     it('⚠️ chat: sem perfil é estudante, não 401', async () => {

@@ -106,10 +106,12 @@ describe('User e2e', () => {
 
     it('updateRole com perfil que não existe: 404 e nada muda', async () => {
       const user = await criar();
+      const perfil = await admin();
+      await userService.updateRole(user.id, perfil.id);
       await expect(
         userService.updateRole(user.id, randomUUID()),
       ).rejects.toMatchObject({ status: 404 });
-      await esperarGravacaoDupla(dataSource, user.id, null);
+      await esperarGravacaoDupla(dataSource, user.id, perfil.id);
     }, 30000);
 
     it('⚠️ save do usuário lido antes da troca de perfil não volta a coluna ao perfil velho', async () => {

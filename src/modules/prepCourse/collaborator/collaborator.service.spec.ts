@@ -437,7 +437,8 @@ describe('CollaboratorService — photo handling', () => {
       expect(r).toEqual({
         id: 'c-1',
         actived: false,
-        role: null,
+        // nunca `null`: o client lê `role.name` sem `?.`
+        role: { id: null, name: 'Sem perfil' },
         roles: [],
         funcaoRestaurada: false,
       });

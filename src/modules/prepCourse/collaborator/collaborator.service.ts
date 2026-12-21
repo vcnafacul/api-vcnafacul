@@ -413,12 +413,7 @@ export class CollaboratorService extends BaseService<Collaborator> {
       this.logger.warn(`Cache da página não foi limpo: ${err}`);
     }
     // ⚠️ `role` nunca vem `null`: o client monta a mensagem com `role.name`.
-    return {
-      id: collaborator.id,
-      role: role
-        ? { id: role.id, name: role.name }
-        : { id: null, name: SEM_PERFIL_NOME },
-    };
+    return { id: collaborator.id, role: paraSaida(role) };
   }
 
   /** Ex-membros do cursinho de quem pede (tickets/040, card 05). */
@@ -697,7 +692,16 @@ export class CollaboratorService extends BaseService<Collaborator> {
   }
 }
 
-/** O perfil na forma das saídas antigas (`{ id, name }`), ou `null`. */
-function paraSaida(role?: Role | null): { id: string; name: string } | null {
-  return role ? { id: role.id, name: role.name } : null;
+/**
+ * O perfil na forma das saídas antigas (`{ id, name }`). ⚠️ Sem perfil vira
+ * `{ id: null, name: 'Sem perfil' }`, nunca `null`: o client lê
+ * `user.role.id`/`role.name` sem `?.` (tickets/066 05a; sai com o card 06).
+ */
+function paraSaida(role?: Pick<Role, 'id' | 'name'> | null): {
+  id: string | null;
+  name: string;
+} {
+  return role
+    ? { id: role.id, name: role.name }
+    : { id: null, name: SEM_PERFIL_NOME };
 }
