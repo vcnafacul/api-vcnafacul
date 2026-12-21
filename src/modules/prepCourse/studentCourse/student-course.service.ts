@@ -2411,7 +2411,45 @@ export class StudentCourseService extends BaseService<StudentCourse> {
     // A tela da turma guarda nome, nascimento e logs em cache.
     await this.invalidateClassCache(student.class?.id);
 
+    // tickets/068 06: avisa o estudante sem segurar a resposta — a correção
+    // já está gravada; SMTP lento ou fora não pode parecer falha dela.
+    void this.avisarAlteracaoCadastral(
+      student,
+      patch,
+      campos,
+      dto.justificativa,
+      colaboradorUserId,
+    ).catch((error) =>
+      this.logger.error(
+        `E-mail de alteração cadastral não enviado (matrícula ${student.id}): ${
+          (error as Error).message
+        }`,
+      ),
+    );
+
     return this.getStudentDetails(student.id, colaboradorUserId);
+  }
+
+  /** E-mail ao estudante sobre a correção (tickets/068 06), sem o colaborador. */
+  private async avisarAlteracaoCadastral(
+    student: StudentCourse,
+    patch: Partial<StudentCourse>,
+    campos: Record<string, { antes: unknown; depois: unknown }>,
+    justificativa: string,
+    colaboradorUserId: string,
+  ): Promise<void> {
+    const cursinho =
+      await this.partnerPrepCourseService.getByUserId(colaboradorUserId);
+    const usaSocial = patch.useSocialName ?? student.useSocialName;
+    const social = patch.socialName ?? student.socialName;
+    await this.emailService.sendAlteracaoCadastral({
+      email: student.user.email,
+      nome:
+        usaSocial && social ? social : (patch.firstName ?? student.firstName),
+      nomeCursinho: cursinho.geo?.name ?? 'cursinho',
+      campos,
+      justificativa,
+    });
   }
 
   async getStudentDetails(
