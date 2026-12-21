@@ -334,13 +334,11 @@ describe('Leituras de perfil com dois perfis (066/02b + 02c)', () => {
     it('colaborador sem perfil aparece na lista do cursinho, com role null e roles []', async () => {
       const u = await semPerfil();
       await cursinhoComColaborador(u.id);
-      const { data } = await app
-        .get(CollaboratorService)
-        .getCollaborator({
-          page: 1,
-          limit: 50,
-          userId: representanteId,
-        } as any);
+      const { data } = await app.get(CollaboratorService).getCollaborator({
+        page: 1,
+        limit: 50,
+        userId: representanteId,
+      } as any);
       const linha = data.find((c) => c.user.id === u.id);
       expect(linha?.user).toMatchObject({ role: null, roles: [] });
     });
