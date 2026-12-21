@@ -45,7 +45,17 @@ export async function gravarPerfis(
       { id: userId },
       { role: (perfilPrincipal(roles) ?? null) as Role | null },
     );
-  await manager.query('DELETE FROM users_roles WHERE user_id = ?', [userId]);
+  // ⚠️ Só apaga se houver linha. Na conta nova, um DELETE que não acha nada
+  // trava o intervalo do índice (REPEATABLE READ) e dois cadastros ao mesmo
+  // tempo se matam com ER_LOCK_DEADLOCK no INSERT. O SELECT simples é leitura
+  // consistente: não trava nada.
+  const [temLinha] = await manager.query(
+    'SELECT 1 AS existe FROM users_roles WHERE user_id = ? LIMIT 1',
+    [userId],
+  );
+  if (temLinha) {
+    await manager.query('DELETE FROM users_roles WHERE user_id = ?', [userId]);
+  }
   if (ids.length) {
     await manager.query(
       `INSERT INTO users_roles (user_id, role_id) VALUES ${ids

@@ -26,7 +26,7 @@ import {
   atualizarComPerfil,
   esperarGravacaoDupla,
 } from './utils/gravacao-dupla';
-import { DataSource } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 import { CreateGeoDTOInputFaker } from './faker/create-geo.dto.input.faker';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import { createNestAppTest } from './utils/createNestAppTest';
@@ -317,6 +317,35 @@ describe('Convite de colaborador (e2e)', () => {
       admin.id,
     );
     expect((colaborador as any).partnerPrepCourse.id).toBe(cursinhoDoAdmin.id);
+  }, 30000);
+
+  it('⚠️ aceitar que falha ao gravar o perfil desfaz tudo: coluna, users_roles e vínculo (066/01b)', async () => {
+    const { tokenDeLogin, tokenDoConvite, convidada } =
+      await convidarQuemTemConta();
+    const antes = await userRepository.findOneBy({ id: convidada.id });
+    await esperarGravacaoDupla(dataSource, convidada.id, antes.role.id);
+
+    // o último passo do aceite (INSERT na users_roles) falha
+    const query = EntityManager.prototype.query;
+    const falha = jest
+      .spyOn(EntityManager.prototype, 'query')
+      .mockImplementation(function (this: EntityManager, sql, ...resto) {
+        if (String(sql).startsWith('INSERT INTO users_roles')) {
+          return Promise.reject(new Error('falha no meio'));
+        }
+        return query.call(this, sql, ...resto);
+      });
+    try {
+      await aceitar(tokenDeLogin, tokenDoConvite).expect(500);
+    } finally {
+      falha.mockRestore();
+    }
+
+    await esperarGravacaoDupla(dataSource, convidada.id, antes.role.id);
+    const colaborador = await dataSource
+      .getRepository('Collaborator')
+      .findOne({ where: { user: { id: convidada.id } } });
+    expect(colaborador).toBeNull();
   }, 30000);
 
   it('⚠️ o token do convite NÃO autentica — sem login, 401', async () => {
