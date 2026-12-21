@@ -99,6 +99,12 @@ describe('Alerta de risco de evasão (e2e)', () => {
        VALUES (?, ?, 'Ana', 'Teste', 0, '2000-01-01', '11', 'SP', 'SP', 1, ?)`,
       [userId, `${userId}@teste.com`, roleId],
     );
+    // tickets/066: o perfil vem da users_roles (gravação dupla)
+    if (roleId)
+      await db.query(
+        'INSERT INTO users_roles (user_id, role_id) VALUES (?, ?)',
+        [userId, roleId],
+      );
     ids.users.push(userId);
     const colaboradorId = randomUUID();
     await db.query(
