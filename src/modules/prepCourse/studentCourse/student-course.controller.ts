@@ -34,6 +34,7 @@ import { PermissionsGuard } from 'src/shared/guards/permission.guard';
 import { CreateStudentCourseInput } from './dtos/create-student-course.dto.input';
 import { CreateStudentCourseOutput } from './dtos/create-student-course.dto.output';
 import { GetEnrolledDtoOutput } from './dtos/get-enrolled.dto.output';
+import { CorrecaoCadastralDtoInput } from './dtos/correcao-cadastral.dto.input';
 import { GetEnrolleds } from './dtos/get-enrolleds';
 import { ScheduleEnrolledDtoInput } from './dtos/schedule-enrolled.dto.input';
 import { UpdateClassDTOInput } from './dtos/update-class.dto.input';
@@ -604,6 +605,25 @@ export class StudentCourseController {
       (req.user as User).id,
       declarationContext,
     );
+  }
+
+  @Patch(':id/dados-cadastrais')
+  @ApiBearerAuth()
+  @UseGuards(PermissionsGuard)
+  @SetMetadata(PermissionsGuard.name, Permissions.gerenciarEstudantes)
+  @ApiResponse({
+    status: 200,
+    description:
+      'Corrige dados cadastrais da matrícula (tickets/068 04) e devolve os detalhes',
+  })
+  async corrigirDadosCadastrais(
+    @Param('id') id: string,
+    @Body() dto: CorrecaoCadastralDtoInput,
+    @Req() req: Request,
+  ): Promise<GetSubscribersDtoOutput> {
+    const userId = (req.user as User).id;
+    await this.service.garantirDoCursinho(userId, { estudanteId: id });
+    return await this.service.corrigirDadosCadastrais(id, userId, dto);
   }
 
   @Get(':id/details')

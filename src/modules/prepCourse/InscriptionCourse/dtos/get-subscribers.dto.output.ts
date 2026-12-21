@@ -5,6 +5,13 @@ import { LogStudent } from '../../studentCourse/log-student/log-student.entity';
 export class GetSubscribersDtoOutput {
   //pt-br
   id: string;
+  /** tickets/068 04 — só nos detalhes do estudante para o cursinho. */
+  alteracoes_cadastrais?: {
+    data: Date;
+    por: string | null;
+    justificativa: string;
+    campos: Record<string, { antes: unknown; depois: unknown }>;
+  }[];
   userId: string;
   cadastrado_em: Date;
   isento: string;
@@ -42,7 +49,10 @@ export class GetSubscribersDtoOutput {
   parentesco_guardiao_legal: string;
   // Só no detalhe de um estudante (getStudentDetails). A lista de inscritos
   // não traz: logs e documentos vêm de `subscribers/:id/student/:studentId`.
-  logs?: LogStudent[];
+  logs?: Pick<
+    LogStudent,
+    'id' | 'createdAt' | 'applicationStatus' | 'description'
+  >[];
   documents?: DocumentStudentDtoOutput[];
   // Só na lista de inscritos: último "Email de convocação enviado".
   ultimo_email_convocacao?: Date | null;

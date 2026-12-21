@@ -27,6 +27,7 @@ import { UserService } from 'src/modules/user/user.service';
 import { FormService } from 'src/modules/vcnafacul-form/form/form.service';
 import { SubmissionService } from 'src/modules/vcnafacul-form/submission/submission.service';
 import { CacheService } from 'src/shared/modules/cache/cache.service';
+import { presenceByClassIdKey } from 'src/modules/prepCourse/class/class-cache-keys';
 import { BlobService } from 'src/shared/services/blob/blob-service';
 import { EmailService } from 'src/shared/services/email/email.service';
 import { DiscordWebhook } from 'src/shared/services/webhooks/discord';
@@ -38,7 +39,10 @@ import CreateClassDtoInputFaker from './faker/create-class.dto.input.faker';
 import { CreateCoursePeriodDtoInputFaker } from './faker/create-course-period.dto.input.faker';
 import { CreateGeoDTOInputFaker } from './faker/create-geo.dto.input.faker';
 import { CreateInscriptionCourseDTOInputFaker } from './faker/create-inscription-course.dto.faker';
-import { createStudentCourseDTOInputFaker } from './faker/create-student-course.dto.input.faker';
+import {
+  createStudentCourseDTOInputFaker,
+  generateRandomCPF,
+} from './faker/create-student-course.dto.input.faker';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import createFakeDocxBase64 from './utils/createFakeDocxBase64';
 import { copiarDadosPessoais } from 'scripts/matricula-copiar-dados-pessoais';
@@ -4480,4 +4484,410 @@ describe('StudentCourse (e2e)', () => {
       pdf.mockRestore();
     }
   }, 100000);
+
+  describe('correção cadastral (068/04)', () => {
+    const anosAtras = (anos: number) => {
+      const d = new Date();
+      d.setFullYear(d.getFullYear() - anos);
+      return d.toISOString().slice(0, 10);
+    };
+
+    /** Inscreve um estudante no cursinho de um representante novo. */
+    const montar = async (alterar: Record<string, unknown> = {}) => {
+      const { representative, inscription, token } =
+        await createPartnerPrepCourse();
+      const userDto = CreateUserDtoInputFaker();
+      await userService.create(userDto);
+      const user = await userRepository.findOneBy({ email: userDto.email });
+      const dto = {
+        ...createStudentCourseDTOInputFaker(user.id, inscription.id),
+        ...alterar,
+      };
+      const tokenAluno = await jwtService.signAsync({ user: { id: user.id } });
+      const res = await request(app.getHttpServer())
+        .post('/student-course')
+        .send(dto)
+        .set({ Authorization: `Bearer ${tokenAluno}` })
+        .expect(201);
+      return {
+        representative,
+        inscription,
+        token,
+        studentId: res.body.id as string,
+        user,
+      };
+    };
+
+    const corrigir = (token: string, id: string, body: object) =>
+      request(app.getHttpServer())
+        .patch(`/student-course/${id}/dados-cadastrais`)
+        .set({ Authorization: `Bearer ${token}` })
+        .send(body);
+
+    const justificativa = 'Estudante pediu a correção na secretaria';
+
+    it('sem Gerenciar Estudantes → 403; de outro cursinho → 404', async () => {
+      const { representative, studentId } = await montar();
+      const outro = await createPartnerPrepCourse();
+      await corrigir(outro.token, studentId, {
+        firstName: 'Nome',
+        justificativa,
+      }).expect(404);
+
+      const papel = new CreateRoleDtoInput();
+      papel.name = `so_visualiza_${Date.now()}`;
+      papel.visualizarEstudantes = true;
+      representative.role = await roleService.create(papel);
+      await userRepository.update(representative);
+      const token = await jwtService.signAsync({
+        user: { id: representative.id },
+      });
+      await corrigir(token, studentId, {
+        firstName: 'Nome',
+        justificativa,
+      }).expect(403);
+    }, 100000);
+
+    it('justificativa curta, CPF inválido e nada mudou → 400', async () => {
+      const { token, studentId } = await montar();
+      await corrigir(token, studentId, {
+        firstName: 'Nome',
+        justificativa: 'curta',
+      }).expect(400);
+      await corrigir(token, studentId, {
+        firstName: 'Nome',
+        justificativa: '          espaços          ',
+      }).expect(400);
+      await corrigir(token, studentId, {
+        cpf: '111.111.111-11',
+        justificativa,
+      }).expect(400);
+      const [atual] = await dataSource.query(
+        'SELECT first_name FROM student_course WHERE id = ?',
+        [studentId],
+      );
+      const r = await corrigir(token, studentId, {
+        firstName: atual.first_name,
+        justificativa,
+      }).expect(400);
+      expect(r.body.message).toBe('Nenhuma alteração');
+    }, 100000);
+
+    it('corrige os 8 campos na matrícula, com log e auditoria; o User não muda', async () => {
+      const { representative, token, studentId, user } = await montar({
+        birthday: anosAtras(15), // menor: tem responsável
+        socialName: undefined, // começa sem nome social: useSocialName muda
+      });
+      const cpf = generateRandomCPF();
+      const cpfResponsavel = generateRandomCPF();
+      const digitos = (c: string) => c.replace(/\D/g, '');
+      const formatado = (c: string) =>
+        digitos(c).replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
+      const [antes] = await dataSource.query(
+        'SELECT applicationStatus FROM student_course WHERE id = ?',
+        [studentId],
+      );
+      const [matriculaAntes] = await dataSource.query(
+        'SELECT first_name, cpf FROM student_course WHERE id = ?',
+        [studentId],
+      );
+      // o perfil depois da inscrição (ela grava o nome do formulário no User)
+      const perfilAntes = await userRepository.findOneBy({ id: user.id });
+
+      const r = await corrigir(token, studentId, {
+        firstName: 'Corrigido',
+        lastName: 'Da Silva Souza',
+        birthday: anosAtras(16),
+        socialName: 'Social',
+        useSocialName: true,
+        cpf: digitos(cpf), // chega sem pontuação; grava no formato do banco
+        legalGuardian: { fullName: 'Responsável Novo', cpf: cpfResponsavel },
+        justificativa,
+      }).expect(200);
+      expect(r.body.nome).toBe('Corrigido');
+      expect(r.body.alteracoes_cadastrais).toHaveLength(1);
+      // a aba Logs do card 05: o log novo, sem IP/navegador
+      const logNovo = r.body.logs.find(
+        (l: { applicationStatus: string }) =>
+          l.applicationStatus === StatusApplication.AlteracaoCadastral,
+      );
+      expect(logNovo).toEqual({
+        id: expect.any(String),
+        createdAt: expect.any(String),
+        applicationStatus: StatusApplication.AlteracaoCadastral,
+        description: justificativa,
+      });
+
+      const [m] = await dataSource.query(
+        `SELECT first_name, last_name, birthday, social_name, use_social_name,
+                cpf, applicationStatus FROM student_course WHERE id = ?`,
+        [studentId],
+      );
+      expect(m).toMatchObject({
+        first_name: 'Corrigido',
+        last_name: 'Da Silva Souza',
+        social_name: 'Social',
+        cpf: formatado(cpf),
+        applicationStatus: antes.applicationStatus,
+      });
+      expect(Number(m.use_social_name)).toBe(1);
+      expect(new Date(m.birthday).toISOString().slice(0, 10)).toBe(
+        anosAtras(16),
+      );
+      const [g] = await dataSource.query(
+        'SELECT fullName, cpf FROM legal_guardian WHERE student_course_id = ?',
+        [studentId],
+      );
+      expect(g).toEqual({
+        fullName: 'Responsável Novo',
+        cpf: formatado(cpfResponsavel),
+      });
+
+      // o perfil global não muda
+      const u = await userRepository.findOneBy({ id: user.id });
+      expect(u.firstName).toBe(perfilAntes.firstName);
+      expect(u.lastName).toBe(perfilAntes.lastName);
+      expect(u.socialName).toBe(perfilAntes.socialName);
+      expect(u.birthday).toEqual(perfilAntes.birthday);
+
+      const logs = await dataSource.query(
+        'SELECT description FROM log_student WHERE student_id = ? AND applicationStatus = ?',
+        [studentId, StatusApplication.AlteracaoCadastral],
+      );
+      expect(logs).toEqual([{ description: justificativa }]);
+
+      const [audit] = await dataSource.query(
+        `SELECT updated_by, changes FROM audit_logs
+          WHERE entity_type = 'StudentCourse' AND entity_id = ?`,
+        [studentId],
+      );
+      expect(audit.updated_by).toBe(representative.id);
+      let changes = audit.changes;
+      while (typeof changes === 'string') changes = JSON.parse(changes);
+      expect(Object.keys(changes.campos).sort()).toEqual(
+        [
+          'birthday',
+          'cpf',
+          'firstName',
+          'lastName',
+          'legalGuardian.cpf',
+          'legalGuardian.fullName',
+          'socialName',
+          'useSocialName',
+        ].sort(),
+      );
+      expect(changes.campos.cpf.depois).toBe(formatado(cpf));
+      expect(changes.campos.cpf.antes).toBe(formatado(matriculaAntes.cpf));
+      expect(changes.campos.firstName).toEqual({
+        antes: matriculaAntes.first_name,
+        depois: 'Corrigido',
+      });
+      expect(changes.justificativa).toBe(justificativa);
+    }, 100000);
+
+    it('só os campos que mudaram vão para a auditoria', async () => {
+      const { token, studentId } = await montar();
+      await corrigir(token, studentId, {
+        lastName: 'Sobrenome Certo',
+        justificativa,
+      }).expect(200);
+      const [audit] = await dataSource.query(
+        `SELECT changes FROM audit_logs WHERE entity_type = 'StudentCourse' AND entity_id = ?`,
+        [studentId],
+      );
+      let changes = audit.changes;
+      while (typeof changes === 'string') changes = JSON.parse(changes);
+      expect(Object.keys(changes.campos)).toEqual(['lastName']);
+    }, 100000);
+
+    it('usar nome social exige nome social', async () => {
+      const { token, studentId } = await montar({ socialName: undefined });
+      await corrigir(token, studentId, {
+        useSocialName: true,
+        justificativa,
+      }).expect(400);
+    }, 100000);
+
+    it('data nova torna menor sem responsável: sem os 4 campos → 400; com → cria', async () => {
+      const { token, studentId } = await montar({
+        birthday: anosAtras(30),
+        legalGuardian: undefined,
+      });
+      await corrigir(token, studentId, {
+        birthday: anosAtras(16),
+        legalGuardian: { fullName: 'Mãe', cpf: generateRandomCPF() },
+        justificativa,
+      }).expect(400);
+      await corrigir(token, studentId, {
+        birthday: anosAtras(16),
+        legalGuardian: {
+          fullName: 'Mãe',
+          cpf: generateRandomCPF(),
+          phone: '11999999999',
+          family_relationship: 'Mãe',
+        },
+        justificativa,
+      }).expect(200);
+      const responsaveis = await dataSource.query(
+        'SELECT fullName FROM legal_guardian WHERE student_course_id = ?',
+        [studentId],
+      );
+      expect(responsaveis).toEqual([{ fullName: 'Mãe' }]);
+    }, 100000);
+
+    it('detalhes: CPF completo para gerenciarProcessoSeletivo, mascarado para os outros', async () => {
+      const { representative, token, studentId } = await montar({
+        birthday: anosAtras(15),
+      });
+      const cpf = generateRandomCPF();
+      const cpfResponsavel = generateRandomCPF();
+      await corrigir(token, studentId, {
+        cpf,
+        legalGuardian: { cpf: cpfResponsavel },
+        justificativa,
+      }).expect(200);
+
+      const detalhes = async (t: string) =>
+        (
+          await request(app.getHttpServer())
+            .get(`/student-course/${studentId}/details`)
+            .set({ Authorization: `Bearer ${t}` })
+            .expect(200)
+        ).body.alteracoes_cadastrais[0];
+
+      const completo = await detalhes(token);
+      expect(completo.justificativa).toBe(justificativa);
+      expect(completo.por).toBe(
+        `${representative.firstName} ${representative.lastName}`,
+      );
+      expect(completo.campos.cpf.depois.replace(/\D/g, '')).toBe(
+        cpf.replace(/\D/g, ''),
+      );
+      expect(
+        completo.campos['legalGuardian.cpf'].depois.replace(/\D/g, ''),
+      ).toBe(cpfResponsavel.replace(/\D/g, ''));
+      expect(completo.campos['legalGuardian.cpf'].antes).toMatch(
+        /^\d{3}\.\d{3}\.\d{3}-\d{2}$/,
+      );
+
+      const papel = new CreateRoleDtoInput();
+      papel.name = `estudantes_sem_processo_${Date.now()}`;
+      papel.visualizarEstudantes = true;
+      papel.gerenciarEstudantes = true;
+      representative.role = await roleService.create(papel);
+      await userRepository.update(representative);
+      const tokenSemProcesso = await jwtService.signAsync({
+        user: { id: representative.id },
+      });
+      const mascarado = await detalhes(tokenSemProcesso);
+      expect(mascarado.campos.cpf.depois).toMatch(/^\*\*\*\.\*\*\*\./);
+      expect(mascarado.campos.cpf.antes).toMatch(/^\*\*\*\.\*\*\*\./);
+      expect(mascarado.campos['legalGuardian.cpf'].antes).toMatch(
+        /^\*\*\*\.\*\*\*\./,
+      );
+      expect(mascarado.campos['legalGuardian.cpf'].depois).toMatch(
+        /^\*\*\*\.\*\*\*\./,
+      );
+    }, 100000);
+
+    it('nome só com espaços e data fora do formato → 400', async () => {
+      const { token, studentId } = await montar();
+      for (const corpo of [
+        { firstName: '   ' },
+        { lastName: '   ' },
+        { birthday: '20080501' },
+        { birthday: '2008-02-31' },
+      ]) {
+        await corrigir(token, studentId, { ...corpo, justificativa }).expect(
+          400,
+        );
+      }
+    }, 100000);
+
+    it('nascimento no futuro → 400', async () => {
+      const { token, studentId } = await montar();
+      const amanha = new Date(Date.now() + 86_400_000)
+        .toISOString()
+        .slice(0, 10);
+      await corrigir(token, studentId, {
+        birthday: amanha,
+        justificativa,
+      }).expect(400);
+    }, 100000);
+
+    it('menor que vira maior: o responsável continua', async () => {
+      const { token, studentId } = await montar({ birthday: anosAtras(15) });
+      await corrigir(token, studentId, {
+        birthday: anosAtras(30),
+        justificativa,
+      }).expect(200);
+      const responsaveis = await dataSource.query(
+        'SELECT id FROM legal_guardian WHERE student_course_id = ?',
+        [studentId],
+      );
+      expect(responsaveis).toHaveLength(1);
+    }, 100000);
+
+    it('menor já sem responsável: corrige outro campo sem exigir o responsável', async () => {
+      const { token, studentId } = await montar({ birthday: anosAtras(15) });
+      await dataSource.query(
+        'DELETE FROM legal_guardian WHERE student_course_id = ?',
+        [studentId],
+      );
+      await corrigir(token, studentId, {
+        lastName: 'Sobrenome Certo',
+        justificativa,
+      }).expect(200);
+    }, 100000);
+
+    it('estudante cancelado corrigido: status e logs de cancelamento iguais', async () => {
+      const { token, studentId } = await montar();
+      await dataSource.query(
+        'UPDATE student_course SET applicationStatus = ? WHERE id = ?',
+        [StatusApplication.EnrollmentCancelled, studentId],
+      );
+      const contarCancelamentos = async () =>
+        (
+          await dataSource.query(
+            'SELECT COUNT(*) AS n FROM log_student WHERE student_id = ? AND applicationStatus = ?',
+            [studentId, StatusApplication.EnrollmentCancelled],
+          )
+        )[0].n;
+      const antes = await contarCancelamentos();
+      await corrigir(token, studentId, {
+        lastName: 'Sobrenome Certo',
+        justificativa,
+      }).expect(200);
+      const [m] = await dataSource.query(
+        'SELECT applicationStatus FROM student_course WHERE id = ?',
+        [studentId],
+      );
+      expect(m.applicationStatus).toBe(StatusApplication.EnrollmentCancelled);
+      expect(await contarCancelamentos()).toBe(antes);
+    }, 100000);
+
+    it('limpa o cache da turma do estudante', async () => {
+      const { representative, inscription, token } =
+        await createPartnerPrepCourse();
+      const [studentId] = await matricularEstudantes(
+        representative.id,
+        inscription.id,
+        1,
+      );
+      const [{ classId }] = await dataSource.query(
+        'SELECT classId FROM student_course WHERE id = ?',
+        [studentId],
+      );
+      const del = jest.spyOn(cacheService, 'del');
+      try {
+        await corrigir(token, studentId, {
+          lastName: 'Sobrenome Certo',
+          justificativa,
+        }).expect(200);
+        expect(del).toHaveBeenCalledWith(presenceByClassIdKey(classId));
+      } finally {
+        del.mockRestore();
+      }
+    }, 100000);
+  });
 });

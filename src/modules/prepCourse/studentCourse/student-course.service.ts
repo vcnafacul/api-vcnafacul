@@ -93,6 +93,10 @@ import { StudentCourseRepository } from './student-course.repository';
 import { EnrollmentCertificate } from './types/enrollment-certificate';
 import { SocioeconomicAnswer } from './types/student-course-full';
 import { createEnrollmentCertificate } from './utils/create-enrollment-certificate';
+import { CorrecaoCadastralDtoInput } from './dtos/correcao-cadastral.dto.input';
+import { AuditLog } from 'src/modules/audit-log/audit-log.entity';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource } from 'typeorm';
 import { respostaComoTexto } from './utils/resposta-como-texto';
 import { AggregatePeriodDtoInput } from 'src/shared/dtos/aggregate-period.dto.input';
 import { AggregateStudentCoursePeriodDtoOutput } from './dtos/aggregate-student-course-period.dto.output';
@@ -122,6 +126,7 @@ export class StudentCourseService extends BaseService<StudentCourse> {
     private readonly cache: CacheService,
     private readonly submissionService: SubmissionService,
     private readonly pushDaInscricao: PushDaInscricaoService,
+    @InjectDataSource() private readonly dataSource: DataSource,
   ) {
     super(repository);
   }
@@ -2237,6 +2242,174 @@ export class StudentCourseService extends BaseService<StudentCourse> {
    * `getEnrolled`: contatos por `gerenciarEstudantes`, documentos por
    * `gerenciarProcessoSeletivo`.
    */
+  /**
+   * Correção cadastral do estudante pelo cursinho (tickets/068 04).
+   *
+   * Corrige na **matrícula** (não no `User`, que é global): nome, sobrenome,
+   * nascimento, nome social, `useSocialName`, CPF e nome/CPF do responsável.
+   * Tudo numa transação: matrícula, responsável, `log_student` (tipo
+   * `Alteração Cadastral`, com a justificativa) e `audit_logs` (quem, e o
+   * antes/depois só dos campos que mudaram). O status da matrícula não muda.
+   *
+   * ⚠️ O CPF é gravado no formato do banco (`000.000.000-00`): é por ele que o
+   * QR code da declaração confere a matrícula (`verifyEnrollmentStatus`).
+   */
+  async corrigirDadosCadastrais(
+    studentId: string,
+    colaboradorUserId: string,
+    dto: CorrecaoCadastralDtoInput,
+  ): Promise<GetSubscribersDtoOutput> {
+    const student = await this.repository.findOneWithFullDetails(studentId);
+    if (!student) {
+      throw new HttpException('Estudante não encontrado', HttpStatus.NOT_FOUND);
+    }
+
+    const campos: Record<string, { antes: unknown; depois: unknown }> = {};
+    const patch: Partial<StudentCourse> = {};
+    const muda = <K extends keyof StudentCourse>(
+      campo: K,
+      depois: StudentCourse[K] | undefined,
+      comparar: (v: unknown) => unknown = (v) => v ?? null,
+    ) => {
+      if (depois === undefined) return;
+      if (comparar(student[campo]) === comparar(depois)) return;
+      campos[campo as string] = {
+        antes: comparar(student[campo]),
+        depois: comparar(depois),
+      };
+      patch[campo] = depois;
+    };
+
+    muda('firstName', dto.firstName?.trim());
+    muda('lastName', dto.lastName?.trim());
+    muda('socialName', dto.socialName?.trim() || undefined);
+    muda('useSocialName', dto.useSocialName);
+    muda('cpf', dto.cpf ? formatarCpf(dto.cpf) : undefined, (v) =>
+      v ? formatarCpf(String(v)) : null,
+    );
+    if (dto.birthday !== undefined) {
+      const nascimento = new Date(dto.birthday);
+      if (Number.isNaN(nascimento.getTime())) {
+        throw new HttpException(
+          'Data de nascimento inválida',
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+      if (nascimento.getTime() >= Date.now()) {
+        throw new HttpException(
+          'A data de nascimento precisa estar no passado',
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+      muda('birthday', nascimento, (v) =>
+        v ? new Date(v as string).toISOString().slice(0, 10) : null,
+      );
+    }
+
+    const usaSocial = patch.useSocialName ?? student.useSocialName;
+    const social = patch.socialName ?? student.socialName;
+    if (usaSocial && !social) {
+      throw new HttpException(
+        'Para usar o nome social, preencha o nome social',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+
+    // Responsável legal: corrige o que existe; cria só se o estudante passa a
+    // ser menor; nunca apaga (deixar de ser menor não remove o responsável).
+    const responsavel = student.legalGuardian;
+    const guardianPatch: Partial<LegalGuardian> = {};
+    let novoResponsavel: Partial<LegalGuardian> | null = null;
+    // Exige/cria o responsável só quando a data NOVA torna o estudante menor
+    // (o card); um menor que já está sem responsável continua corrigível.
+    const passaASerMenor =
+      patch.birthday !== undefined &&
+      !this.isMinor(student.birthday) &&
+      this.isMinor(patch.birthday);
+    if (responsavel) {
+      const nome = dto.legalGuardian?.fullName?.trim();
+      if (nome !== undefined && nome !== responsavel.fullName) {
+        campos['legalGuardian.fullName'] = {
+          antes: responsavel.fullName,
+          depois: nome,
+        };
+        guardianPatch.fullName = nome;
+      }
+      const cpf = dto.legalGuardian?.cpf
+        ? formatarCpf(dto.legalGuardian.cpf)
+        : undefined;
+      if (cpf !== undefined && cpf !== formatarCpf(responsavel.cpf)) {
+        campos['legalGuardian.cpf'] = {
+          antes: formatarCpf(responsavel.cpf),
+          depois: cpf,
+        };
+        guardianPatch.cpf = cpf;
+      }
+    } else if (passaASerMenor) {
+      const g = dto.legalGuardian;
+      if (!g?.fullName || !g.cpf || !g.phone || !g.family_relationship) {
+        throw new HttpException(
+          'The full Legal guardian information is required for minors',
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+      novoResponsavel = {
+        fullName: g.fullName.trim(),
+        cpf: formatarCpf(g.cpf),
+        phone: g.phone,
+        family_relationship: g.family_relationship,
+      };
+      campos['legalGuardian.fullName'] = {
+        antes: null,
+        depois: novoResponsavel.fullName,
+      };
+      campos['legalGuardian.cpf'] = {
+        antes: null,
+        depois: novoResponsavel.cpf,
+      };
+    }
+
+    if (Object.keys(campos).length === 0) {
+      throw new HttpException('Nenhuma alteração', HttpStatus.BAD_REQUEST);
+    }
+
+    await this.dataSource.transaction(async (m) => {
+      if (Object.keys(patch).length) {
+        await m.update(StudentCourse, { id: student.id }, patch);
+      }
+      if (responsavel && Object.keys(guardianPatch).length) {
+        await m.update(LegalGuardian, { id: responsavel.id }, guardianPatch);
+      }
+      if (novoResponsavel) {
+        await m.save(
+          Object.assign(new LegalGuardian(), novoResponsavel, {
+            studentCourse: { id: student.id },
+          }),
+        );
+      }
+      await m.save(
+        Object.assign(new LogStudent(), {
+          studentId: student.id,
+          applicationStatus: StatusApplication.AlteracaoCadastral,
+          description: dto.justificativa,
+        }),
+      );
+      await m.save(
+        Object.assign(new AuditLog(), {
+          entityType: 'StudentCourse',
+          entityId: student.id,
+          updatedBy: colaboradorUserId,
+          changes: JSON.stringify({ justificativa: dto.justificativa, campos }),
+        }),
+      );
+    });
+
+    // A tela da turma guarda nome, nascimento e logs em cache.
+    await this.invalidateClassCache(student.class?.id);
+
+    return this.getStudentDetails(student.id, colaboradorUserId);
+  }
+
   async getStudentDetails(
     studentId: string,
     userId: string,
@@ -2262,8 +2435,34 @@ export class StudentCourseService extends BaseService<StudentCourse> {
     const manager = role.gerenciarEstudantes;
     const admin = role.gerenciarProcessoSeletivo;
 
+    // tickets/068 04: correções cadastrais, com o CPF (do estudante e do
+    // responsável, antes e depois) mascarado pela mesma regra do `cpf` abaixo.
+    const alteracoes = (
+      await this.repository.alteracoesCadastrais(student.id)
+    ).map((a) => ({
+      data: a.data,
+      por: a.por,
+      justificativa: a.justificativa,
+      campos: Object.fromEntries(
+        Object.entries(a.campos).map(([campo, { antes, depois }]) => {
+          const ehCpf = campo === 'cpf' || campo === 'legalGuardian.cpf';
+          const mascara = (v: unknown) =>
+            ehCpf && v && !admin ? maskCpf(String(v)) : v;
+          return [campo, { antes: mascara(antes), depois: mascara(depois) }];
+        }),
+      ),
+    }));
+
     return Object.assign(new GetSubscribersDtoOutput(), {
       id: student.id,
+      alteracoes_cadastrais: alteracoes,
+      // Só o que a aba Logs mostra: sem IP e navegador do estudante.
+      logs: (student.logs ?? []).map((l) => ({
+        id: l.id,
+        createdAt: l.createdAt,
+        applicationStatus: l.applicationStatus,
+        description: l.description,
+      })),
       cadastrado_em: student.createdAt,
       isento: student.isFree ? 'Sim' : 'Não',
       convocar: student.selectEnrolled ? 'Sim' : 'Não',
@@ -2474,4 +2673,11 @@ export class StudentCourseService extends BaseService<StudentCourse> {
       async () => await this.repository.aggregateStudentCourseByPeriod(groupBy),
     );
   }
+}
+
+/** CPF no formato gravado no banco (`000.000.000-00`), venha como vier. */
+function formatarCpf(cpf: string): string {
+  return cpf
+    .replace(/\D/g, '')
+    .replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4');
 }

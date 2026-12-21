@@ -20,8 +20,11 @@ describe('separarInscricoes (usuários 04)', () => {
   });
 
   it('⚠️ TODO o resto é histórico — inclusive o que ainda está em andamento', () => {
+    // `Alteração Cadastral` só existe no log, nunca como status da matrícula.
     const outros = Object.values(StatusApplication).filter(
-      (s) => s !== StatusApplication.Enrolled,
+      (s) =>
+        s !== StatusApplication.Enrolled &&
+        s !== StatusApplication.AlteracaoCadastral,
     );
 
     const { atual, historico } = separarInscricoes(outros.map(inscricao));

@@ -43,7 +43,7 @@ function generateRandomRG(): string {
   return '45.123.456-7';
 }
 
-function generateRandomCPF(): string {
+export function generateRandomCPF(): string {
   // Função auxiliar para calcular os dígitos verificadores
   function calculateVerifierDigit(cpfArray: number[]): number {
     let sum = 0;
