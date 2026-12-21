@@ -47,9 +47,11 @@ export class CreateStudentCourseInput {
   @ApiProperty()
   birthday: Date;
 
+  /** Ignorado: vale o e-mail da conta (tickets/069). O client ainda manda. */
+  @ApiProperty({ required: false, deprecated: true })
+  @IsOptional()
   @IsString()
-  @ApiProperty()
-  email: string;
+  email?: string;
 
   @IsString()
   @ApiProperty()

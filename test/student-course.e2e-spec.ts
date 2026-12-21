@@ -651,6 +651,35 @@ describe('StudentCourse (e2e)', () => {
       expect(brunoDepois.lastName).toBe(bruno.lastName);
     }, 30000);
 
+    it('⚠️ e-mail de outro no corpo: a inscrição e a confirmação usam o e-mail da conta', async () => {
+      const { inscription, ana, bruno } = await preparar();
+      const dto = createStudentCourseDTOInputFaker(ana.id, inscription.id);
+      dto.email = bruno.email;
+      const enviar = jest
+        .spyOn(
+          studentCourseService['emailService'],
+          'sendConfirmationStudentRegister',
+        )
+        .mockResolvedValue(undefined);
+
+      const res = await request(app.getHttpServer())
+        .post('/student-course')
+        .send(dto)
+        .set({
+          Authorization: `Bearer ${await jwtService.signAsync({ user: { id: ana.id } })}`,
+        })
+        .expect(201);
+
+      const [linha] = await dataSource.query(
+        'SELECT email FROM student_course WHERE id = ?',
+        [res.body.id],
+      );
+      expect(linha.email).toBe(ana.email);
+      expect(enviar).toHaveBeenCalled();
+      expect(enviar.mock.calls.at(-1)[0]).toBe(ana.email);
+      enviar.mockRestore();
+    }, 30000);
+
     it('sem userId no corpo: inscreve o usuário do token', async () => {
       const { inscription, ana } = await preparar();
       const dto = createStudentCourseDTOInputFaker(ana.id, inscription.id);
