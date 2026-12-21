@@ -183,18 +183,19 @@ describe('Ativar e inativar colaborador (e2e)', () => {
     const inativou = await ativo(gestor.token, prof.colabId, {
       actived: false,
     }).expect(200);
+    // 066/05a: inativado fica sem perfil (era o `aluno`)
     expect(inativou.body).toMatchObject({
       actived: false,
-      role: { name: 'aluno' },
+      role: { id: null, name: 'Sem perfil' },
+      roles: [],
       funcaoRestaurada: false,
     });
     expect(await estado(prof.colabId, prof.userId)).toEqual({
       actived: false,
       guardada: c.professor.id,
-      role: 'aluno',
+      role: undefined,
     });
-    const aluno = await roleService.findOneBy({ name: 'aluno' });
-    await esperarGravacaoDupla(dataSource, prof.userId, aluno.id);
+    await esperarGravacaoDupla(dataSource, prof.userId, null);
 
     const reativou = await ativo(gestor.token, prof.colabId, {
       actived: true,
@@ -218,19 +219,25 @@ describe('Ativar e inativar colaborador (e2e)', () => {
     expect(Number(log.n)).toBe(2);
   });
 
-  it('excluir: o perfil depois da saída vai para a coluna e para a users_roles (066/01b)', async () => {
+  it('excluir sem perfil recomendado: sai sem perfil, na coluna e na users_roles (066/05a)', async () => {
     const c = await cursinho();
     const gestor = await membro(c.id, c.gestao);
     const prof = await membro(c.id, c.professor);
 
-    await request(app.getHttpServer())
+    const { body } = await request(app.getHttpServer())
       .patch(`/collaborator/${prof.colabId}/excluir`)
       .set({ Authorization: `Bearer ${gestor.token}` })
       .send({})
       .expect(200);
 
-    const aluno = await roleService.findOneBy({ name: 'aluno' });
-    await esperarGravacaoDupla(dataSource, prof.userId, aluno.id);
+    // o client monta a mensagem com `role.name`: nunca `null`
+    expect(body.role).toEqual({ id: null, name: 'Sem perfil' });
+    await esperarGravacaoDupla(dataSource, prof.userId, null);
+    const [saida] = await dataSource.query(
+      'SELECT role_given_id AS dada FROM collaborators WHERE id = ?',
+      [prof.colabId],
+    );
+    expect(saida.dada).toBeNull();
   });
 
   it('⚠️ excluir que falha depois de gravar o perfil desfaz a coluna e a users_roles (066/01b)', async () => {

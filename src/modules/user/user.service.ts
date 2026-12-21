@@ -15,7 +15,6 @@ import { AfinidadeDto } from '../prepCourse/collaborator/dtos/collaborator-frent
 import { StudentCourseRepository } from '../prepCourse/studentCourse/student-course.repository';
 import { chavesDoToken, tem } from '../role/permissoes-efetivas';
 import { Permissions } from '../role/permissions/permissions';
-import { RoleRepository } from '../role/role.repository';
 import { FrenteProxyService } from '../simulado/frente/frente.service';
 import { MateriaProxyService } from '../simulado/materia/materia.service';
 import { AggregateUserLastAcessDtoOutput } from './dto/aggregate-user-last-acess.dto.output';
@@ -44,7 +43,6 @@ import { EntityManager } from 'typeorm';
 export class UserService extends BaseService<User> {
   constructor(
     private readonly userRepository: UserRepository,
-    private readonly roleRepository: RoleRepository,
     private readonly jwtService: JwtService,
     private readonly emailService: EmailService,
     private readonly collaboratorRepository: CollaboratorRepository,
@@ -118,25 +116,20 @@ export class UserService extends BaseService<User> {
 
       // Criação do usuário
       const newUser = this.convertDtoToDomain(userDto);
-      const role = await this.roleRepository.findOneBy({ name: 'aluno' });
-
-      if (!role) {
-        throw new HttpException('Role não encontrada', HttpStatus.BAD_REQUEST);
-      }
-
       if (userDto.socialName) newUser.useSocialName = true;
       // `null` = confirmado; o default da coluna (agora) é "aguardando".
       if (opcoes.emailConfirmado) newUser.emailConfirmSended = null;
       if (opcoes.googleId) newUser.googleId = opcoes.googleId;
 
-      // tickets/066 01b: o perfil vai pela gravação dupla, na mesma transação.
+      // tickets/066 05a: conta nova nasce **sem perfil** (era o `aluno`).
+      // A gravação dupla zera a coluna antiga na mesma transação.
       const salvar = async (m: EntityManager) => {
         const novo = await m
           .getRepository(User)
           .save(m.getRepository(User).create(newUser));
-        await this.userRepository.definirPerfis(novo.id, [role.id], m);
-        // quem chama emite a sessão com o perfil (ex.: cadastro pelo Google)
-        novo.roles = [role];
+        await this.userRepository.definirPerfis(novo.id, [], m);
+        // quem chama emite a sessão com os perfis (ex.: cadastro pelo Google)
+        novo.roles = [];
         return novo;
       };
       const user = opcoes.manager

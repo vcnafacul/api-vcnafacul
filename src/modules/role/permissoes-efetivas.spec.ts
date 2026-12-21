@@ -1,4 +1,9 @@
-import { chavesDoToken, permissoesEfetivas, tem } from './permissoes-efetivas';
+import {
+  chavesDoToken,
+  permissoesEfetivas,
+  tem,
+  temPermissaoAlemDeAluno,
+} from './permissoes-efetivas';
 import { Permissions } from './permissions/permissions';
 import { Role } from './role.entity';
 
@@ -97,10 +102,10 @@ describe('permissões efetivas (066/02a)', () => {
       }
     });
 
-    it("aluno → ['aluno']", () => {
-      const aluno = perfil({ name: 'aluno' });
-      expect(chavesDoToken([aluno])).toEqual(['aluno']);
-      expect(chavesDoToken([aluno])).toEqual(mapperRoleAntigo(aluno));
+    it('05a: aluno → [] — o mesmo token de quem não tem perfil', () => {
+      const aluno = perfil({ name: 'aluno', isRecommended: true });
+      expect(chavesDoToken([aluno])).toEqual([]);
+      expect(chavesDoToken([aluno])).toEqual(chavesDoToken([]));
     });
 
     it('dois perfis → união sem repetir', () => {
@@ -114,6 +119,36 @@ describe('permissões efetivas (066/02a)', () => {
 
     it('sem perfil → lista vazia', () => {
       expect(chavesDoToken([])).toEqual([]);
+      expect(chavesDoToken(null)).toEqual([]);
+    });
+  });
+
+  describe('temPermissaoAlemDeAluno (05a, A3)', () => {
+    it('sem perfil, aluno, estudante e perfil sem flag → não', () => {
+      expect(temPermissaoAlemDeAluno([])).toBe(false);
+      expect(temPermissaoAlemDeAluno(null)).toBe(false);
+      expect(temPermissaoAlemDeAluno([perfil({ name: 'aluno' })])).toBe(false);
+      expect(
+        temPermissaoAlemDeAluno([
+          perfil({ name: 'estudante', visualizarMinhasInscricoes: true }),
+        ]),
+      ).toBe(false);
+      // base/isRecommended não são permissão
+      expect(
+        temPermissaoAlemDeAluno([perfil({ base: true, isRecommended: true })]),
+      ).toBe(false);
+    });
+
+    it('qualquer permissão de gestão, em qualquer perfil → sim', () => {
+      expect(
+        temPermissaoAlemDeAluno([
+          perfil({ name: 'estudante', visualizarMinhasInscricoes: true }),
+          perfil({ name: 'Z-Professor', gerenciarTurmas: true }),
+        ]),
+      ).toBe(true);
+      expect(temPermissaoAlemDeAluno([perfil({ supportAgent: true })])).toBe(
+        true,
+      );
     });
   });
 });

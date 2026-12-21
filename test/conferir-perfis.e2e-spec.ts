@@ -156,6 +156,8 @@ describe('scripts/conferir-perfis (066/04)', () => {
 
   it('coluna vazia com a tabela preenchida: aparece, e --corrigir --apply esvazia a tabela', async () => {
     const id = await usuario();
+    // 066/05a: conta nova já nasce sem perfil
+    await userRepository.definirPerfis(id, [(await perfil({})).id]);
     await ds.query('UPDATE users SET roleId = NULL WHERE id = ?', [id]);
     const { divergencias } = await conferirPerfis(ds, { userIds: [id] });
     expect(divergencias).toEqual([

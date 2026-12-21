@@ -424,23 +424,22 @@ describe('CollaboratorService — photo handling', () => {
       throw new Error('não lançou');
     };
 
-    it('inativar guarda a função e troca para aluno', async () => {
+    it('066/05a: inativar guarda a função e deixa sem perfil', async () => {
       const c = colaborador();
       repository.findOneParaAtivacao.mockResolvedValue(c);
 
       const r = await service.changeActive('c-1', 'gestor', false);
 
       expect(c.roleBeforeInactive).toBe(funcaoProfessor);
-      expect(c.user.roles).toEqual([{ id: 'r-aluno', name: 'aluno' }]);
+      expect(c.user.roles).toEqual([]);
       expect(repository.update).toHaveBeenCalledWith(c);
-      expect(userRepository.definirPerfis).toHaveBeenCalledWith('u-1', [
-        'r-aluno',
-      ]);
+      expect(userRepository.definirPerfis).toHaveBeenCalledWith('u-1', []);
       expect(r).toEqual({
         id: 'c-1',
         actived: false,
-        role: { id: 'r-aluno', name: 'aluno' },
-        roles: [{ id: 'r-aluno', name: 'aluno' }],
+        // nunca `null`: o client lê `role.name` sem `?.`
+        role: { id: null, name: 'Sem perfil' },
+        roles: [],
         funcaoRestaurada: false,
       });
       expect(logPartnerRepository.create).toHaveBeenCalledWith(
@@ -664,13 +663,14 @@ describe('CollaboratorService — photo handling', () => {
       repository.findOneParaAtivacao.mockResolvedValue(colaborador());
     });
 
-    it('sem perfil: vira aluno, guarda a função atual e quem excluiu', async () => {
+    it('066/05a: sem perfil recomendado: sai sem perfil, guarda a função atual e quem excluiu', async () => {
       const r = await service.excluir('c-1', 'gestor');
-      expect(r.role).toEqual({ id: 'r-aluno', name: 'aluno' });
+      // o client monta a mensagem com `role.name`: nunca `null`
+      expect(r.role).toEqual({ id: null, name: 'Sem perfil' });
       expect(repo().excluir).toHaveBeenCalledWith({
         collaboratorId: 'c-1',
         userId: 'u-1',
-        roleId: 'r-aluno',
+        roleId: null,
         funcaoAnteriorId: 'r-prof',
         excluidoPorId: 'gestor',
       });
