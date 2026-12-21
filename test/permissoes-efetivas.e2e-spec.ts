@@ -121,5 +121,16 @@ describe('Permissões efetivas pela users_roles (066/02a)', () => {
       expect.arrayContaining(['gerenciarEstudantes', 'gerenciarTurmas']),
     );
     expect(claims.roleId).toBe(a.id);
+
+    // o refresh (a cada 15 min) devolve o mesmo
+    const renovada = await userService.refresh(sessao.refresh_token);
+    const renovados = jwtService.decode(renovada.access_token) as {
+      roles: string[];
+      roleId: string;
+    };
+    expect(renovados.roles).toEqual(
+      expect.arrayContaining(['gerenciarEstudantes', 'gerenciarTurmas']),
+    );
+    expect(renovados.roleId).toBe(a.id);
   }, 30000);
 });

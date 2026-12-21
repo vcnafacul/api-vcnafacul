@@ -1,4 +1,5 @@
 import { chavesDoToken, permissoesEfetivas, tem } from './permissoes-efetivas';
+import { Permissions } from './permissions/permissions';
 import { Role } from './role.entity';
 
 /** O `mapperRole` de antes do 066, para comparar com o `chavesDoToken`. */
@@ -28,16 +29,41 @@ const perfil = (campos: Partial<Role>) =>
 
 describe('permissões efetivas (066/02a)', () => {
   describe('tem', () => {
+    it('⚠️ recebe o enum (snake_case da coluna), como o 02b vai chamar', () => {
+      expect(Permissions.gerenciarEstudantes).toBe('gerenciar_estudantes');
+      expect(
+        tem(
+          [perfil({ gerenciarEstudantes: true })],
+          Permissions.gerenciarEstudantes,
+        ),
+      ).toBe(true);
+    });
+
+    it('⚠️ o que não é permissão nunca vale (base, isRecommended, texto solto)', () => {
+      const r = [perfil({ base: true, isRecommended: true })];
+      for (const chave of [
+        'base',
+        'isRecommended',
+        'gerenciarEstudantes',
+        'x',
+      ]) {
+        expect(tem(r, chave as unknown as Permissions)).toBe(false);
+      }
+    });
+
     it('sem perfil → não tem', () => {
-      expect(tem([], 'gerenciarEstudantes')).toBe(false);
-      expect(tem(undefined, 'gerenciarEstudantes')).toBe(false);
+      expect(tem([], Permissions.gerenciarEstudantes)).toBe(false);
+      expect(tem(undefined, Permissions.gerenciarEstudantes)).toBe(false);
     });
 
     it('um perfil com a flag → tem; sem a flag → não tem', () => {
       expect(
-        tem([perfil({ gerenciarEstudantes: true })], 'gerenciarEstudantes'),
+        tem(
+          [perfil({ gerenciarEstudantes: true })],
+          Permissions.gerenciarEstudantes,
+        ),
       ).toBe(true);
-      expect(tem([perfil({})], 'gerenciarEstudantes')).toBe(false);
+      expect(tem([perfil({})], Permissions.gerenciarEstudantes)).toBe(false);
     });
 
     it('⚠️ dois perfis, só o segundo com a flag → tem', () => {
@@ -45,8 +71,8 @@ describe('permissões efetivas (066/02a)', () => {
         perfil({ name: 'A' }),
         perfil({ name: 'B', gerenciarEstudantes: true }),
       ];
-      expect(tem(roles, 'gerenciarEstudantes')).toBe(true);
-      expect(tem(roles, 'gerenciarTurmas')).toBe(false);
+      expect(tem(roles, Permissions.gerenciarEstudantes)).toBe(true);
+      expect(tem(roles, Permissions.gerenciarTurmas)).toBe(false);
     });
   });
 

@@ -14,6 +14,7 @@ import { CollaboratorRepository } from '../prepCourse/collaborator/collaborator.
 import { AfinidadeDto } from '../prepCourse/collaborator/dtos/collaborator-frentes.dto.output';
 import { StudentCourseRepository } from '../prepCourse/studentCourse/student-course.repository';
 import { chavesDoToken, tem } from '../role/permissoes-efetivas';
+import { Permissions } from '../role/permissions/permissions';
 import { RoleRepository } from '../role/role.repository';
 import { FrenteProxyService } from '../simulado/frente/frente.service';
 import { MateriaProxyService } from '../simulado/materia/materia.service';
@@ -395,8 +396,10 @@ export class UserService extends BaseService<User> {
   async checkUserPermission(id: string, roleName: string): Promise<boolean> {
     try {
       const user = await this.userRepository.findOneBy({ id });
-      // tickets/066: a permissão vale se **algum** perfil a dá.
-      return tem(user.roles, roleName);
+      // tickets/066: a permissão vale se **algum** perfil a dá. O guard manda
+      // o nome da propriedade (camelCase); fora do enum, não é permissão.
+      const permissao = Permissions[roleName as keyof typeof Permissions];
+      return !!permissao && tem(user.roles, permissao);
     } catch (error) {
       return false;
     }

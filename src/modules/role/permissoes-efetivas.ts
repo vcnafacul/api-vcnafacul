@@ -1,3 +1,4 @@
+import { Permissions } from './permissions/permissions';
 import { Role } from './role.entity';
 
 /**
@@ -10,9 +11,27 @@ import { Role } from './role.entity';
 /** Chaves do `Role` que não são flags (o resto que for verdadeiro vira permissão). */
 const NAO_SAO_FLAGS = ['id', 'createdAt', 'updatedAt', 'name'];
 
-/** O perfil dá a permissão `chave` (nome da propriedade do `Role`, camelCase)? */
-export function tem(roles: Role[] | undefined | null, chave: string): boolean {
-  return !!roles?.some((r) => !!r?.[chave as keyof Role]);
+/**
+ * Valor do enum (`gerenciar_estudantes`, o nome da coluna) → propriedade do
+ * `Role` (`gerenciarEstudantes`). As chaves do enum são as propriedades.
+ */
+const PROPRIEDADE_DA_PERMISSAO = new Map<string, keyof Role>(
+  Object.entries(Permissions).map(([propriedade, valor]) => [
+    valor,
+    propriedade as keyof Role,
+  ]),
+);
+
+/**
+ * Algum perfil dá a `permissao`? ⚠️ Recebe **só** o enum `Permissions` —
+ * `base`, `isRecommended`, datas e relações não são permissão e nem compilam.
+ */
+export function tem(
+  roles: Role[] | undefined | null,
+  permissao: Permissions,
+): boolean {
+  const propriedade = PROPRIEDADE_DA_PERMISSAO.get(permissao);
+  return !!propriedade && !!roles?.some((r) => r?.[propriedade] === true);
 }
 
 /** Todas as flags verdadeiras em algum dos perfis, como objeto `{ flag: true }`. */
