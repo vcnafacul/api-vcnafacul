@@ -28,7 +28,8 @@
     "chat:backfill:partner-prep-id": "node --require ts-node/register scripts/backfill-chat-partner-prep-id.ts",
     "periodo:recuperar-cancelados": "node --require ts-node/register scripts/recuperar-cancelados-do-fim-de-periodo.ts",
     "indicadores:backfill": "node --require ts-node/register scripts/indicadores-backfill.ts",
-    "matricula:copiar-dados-pessoais": "node --require ts-node/register scripts/matricula-copiar-dados-pessoais.ts"
+    "matricula:copiar-dados-pessoais": "node --require ts-node/register scripts/matricula-copiar-dados-pessoais.ts",
+    "perfis:conferir": "node --require ts-node/register scripts/conferir-perfis.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.80.0",
