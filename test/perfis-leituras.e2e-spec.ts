@@ -19,9 +19,10 @@ import { PartnerPrepCourseService } from 'src/modules/prepCourse/partnerPrepCour
 import { StudentCourseService } from 'src/modules/prepCourse/studentCourse/student-course.service';
 import { CentralRepository } from 'src/modules/push/central/central.repository';
 import { Permissions } from 'src/modules/role/permissions/permissions';
+import { JwtService } from '@nestjs/jwt';
 import { Role } from 'src/modules/role/role.entity';
 import { User } from 'src/modules/user/user.entity';
-import { UserRepository } from 'src/modules/user/user.repository';
+import { SEM_PERFIL, UserRepository } from 'src/modules/user/user.repository';
 import { UserService } from 'src/modules/user/user.service';
 import { FormService } from 'src/modules/vcnafacul-form/form/form.service';
 import { EmailService } from 'src/shared/services/email/email.service';
@@ -259,6 +260,86 @@ describe('Leituras de perfil com dois perfis (066/02b + 02c)', () => {
       await expect(
         essay().validatePrepCourseAccess(cursinhoQualquer, u.id),
       ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+  });
+
+  describe('usuário sem nenhum perfil não quebra nem some (066/03)', () => {
+    async function semPerfil() {
+      const u = await soComum();
+      await userRepository.definirPerfis(u.id, []);
+      return u;
+    }
+
+    it('aparece na listagem admin, no filtro "sem-perfil" e na linha "Sem perfil"', async () => {
+      const u = await semPerfil();
+      const lista = await userService.findAllByWithRoleName({
+        page: 1,
+        limit: 10,
+        name: u.email,
+        roleId: '',
+        partnerId: undefined,
+      } as any);
+      expect(lista.data.map((l) => l.user.id)).toEqual([u.id]);
+      expect(lista.data[0]).toMatchObject({
+        roleId: null,
+        roleName: '',
+        roles: [],
+      });
+
+      const filtrada = await userService.findAllByWithRoleName({
+        page: 1,
+        limit: 10,
+        name: u.email,
+        roleId: SEM_PERFIL,
+      } as any);
+      expect(filtrada.data.map((l) => l.user.id)).toEqual([u.id]);
+      const comPerfil = await soComum();
+      const outra = await userService.findAllByWithRoleName({
+        page: 1,
+        limit: 10,
+        name: comPerfil.email,
+        roleId: SEM_PERFIL,
+      } as any);
+      expect(outra.data).toEqual([]);
+
+      const linhas = await userRepository.aggregateUsersByRole();
+      const linha = linhas.find((l) => l.name === 'Sem perfil');
+      expect(Number(linha?.total)).toBeGreaterThanOrEqual(1);
+    });
+
+    it('loga com roles [] e roleId null, inclusive no refresh', async () => {
+      const u = await semPerfil();
+      const jwt = app.get(JwtService);
+      const sessao = await userService.emitirSessao(
+        await userRepository.findOneBy({ id: u.id }),
+      );
+      expect(jwt.decode(sessao.access_token)).toMatchObject({
+        roles: [],
+        roleId: null,
+      });
+      const renovada = await userService.refresh(sessao.refresh_token);
+      expect(jwt.decode(renovada.access_token)).toMatchObject({
+        roles: [],
+        roleId: null,
+      });
+    });
+
+    it('colaborador sem perfil aparece na lista do cursinho', async () => {
+      const u = await semPerfil();
+      const cursinho = await cursinhoComColaborador(u.id);
+      const { data } = await collaboratorRepository.findAllBy({
+        page: 1,
+        limit: 50,
+        where: { partnerPrepCourse: { id: cursinho } },
+      } as any);
+      expect(data.map((c) => c.user.id)).toContain(u.id);
+    });
+
+    it('rota com PermissionsGuard → false (403), sem erro', async () => {
+      const u = await semPerfil();
+      await expect(
+        userService.checkUserPermission(u.id, 'alterarPermissao'),
+      ).resolves.toBe(false);
     });
   });
 });

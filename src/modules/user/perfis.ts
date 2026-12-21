@@ -21,6 +21,22 @@ export function perfilPrincipal<T extends Pick<Role, 'id' | 'name'>>(
 }
 
 /**
+ * tickets/066 03: os perfis na forma das saídas da api (`{ id, name }`), na
+ * ordem do perfil principal (nome, depois id). Lista vazia = sem perfil.
+ */
+export function perfisParaSaida(
+  roles: Pick<Role, 'id' | 'name'>[] | undefined | null,
+): { id: string; name: string }[] {
+  return [...(roles ?? [])]
+    .sort(
+      (a, b) =>
+        a.name.localeCompare(b.name, 'pt-BR') ||
+        (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    )
+    .map((r) => ({ id: r.id, name: r.name }));
+}
+
+/**
  * tickets/066 01b: **o** jeito de gravar perfis. Substitui as linhas do
  * usuário na `users_roles` e grava `users.roleId` com o perfil principal —
  * as duas no `manager` recebido, para valer a transação de quem chama.

@@ -440,6 +440,7 @@ describe('CollaboratorService — photo handling', () => {
         id: 'c-1',
         actived: false,
         role: { id: 'r-aluno', name: 'aluno' },
+        roles: [{ id: 'r-aluno', name: 'aluno' }],
         funcaoRestaurada: false,
       });
       expect(logPartnerRepository.create).toHaveBeenCalledWith(

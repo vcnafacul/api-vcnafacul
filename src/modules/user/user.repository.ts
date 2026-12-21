@@ -13,6 +13,12 @@ import { buildFullSeriesLastAccess } from './handler/build-full-series-last-acce
 import { User } from './user.entity';
 import { palavrasDaBusca } from './busca-de-usuario';
 import { gravarPerfis } from './perfis';
+
+/** tickets/066 03: valor do filtro `roleId` para "quem não tem nenhum perfil". */
+export const SEM_PERFIL = 'sem-perfil';
+
+/** Nome da linha de quem não tem perfil no agregado por perfil. */
+export const SEM_PERFIL_NOME = 'Sem perfil';
 import { Permissions } from '../role/permissions/permissions';
 
 /**
@@ -85,8 +91,8 @@ export class UserRepository extends BaseRepository<User> {
   }: GetUserDtoInput): Promise<GetAllOutput<User>> {
     const query = this.repository
       .createQueryBuilder('entity')
-      // tickets/066: os perfis da pessoa (o LEFT JOIN de quem não tem é do 03)
-      .innerJoinAndSelect('entity.roles', 'role')
+      // tickets/066: LEFT — quem não tem perfil (aluno, na fase 2) não some
+      .leftJoinAndSelect('entity.roles', 'role')
       .orderBy('entity.createdAt', 'DESC')
       .skip((page - 1) * limit)
       .take(limit);
@@ -113,7 +119,11 @@ export class UserRepository extends BaseRepository<User> {
       );
     });
 
-    if (roleId) {
+    if (roleId === SEM_PERFIL) {
+      query.andWhere(
+        'NOT EXISTS (SELECT 1 FROM users_roles ur_f WHERE ur_f.user_id = entity.id)',
+      );
+    } else if (roleId) {
       // EXISTS: filtra quem TEM o perfil sem esconder os outros perfis dela
       query.andWhere(
         'EXISTS (SELECT 1 FROM users_roles ur_f WHERE ur_f.user_id = entity.id AND ur_f.role_id = :roleId)',
@@ -242,8 +252,8 @@ export class UserRepository extends BaseRepository<User> {
   ): Promise<AggregateUsersByRoleDtoOutput[]> {
     const qb = this.repository
       .createQueryBuilder('u')
-      // tickets/066: N:N — cada perfil conta quem o tem (a soma pode passar do
-      // total de usuários; "Sem perfil" é do card 03)
+      // tickets/066: N:N — cada perfil conta quem o tem; a soma pode passar do
+      // total de usuários (quem tem dois perfis conta nos dois)
       .innerJoin('u.roles', 'r')
       .select('r.name', 'name')
       .addSelect('COUNT(*)', 'total');
@@ -259,11 +269,21 @@ export class UserRepository extends BaseRepository<User> {
       qb.andWhere('r.base = :base', { base: true });
     }
 
-    return (await qb
+    const porPerfil = (await qb
       .groupBy('r.id')
       .addGroupBy('r.name')
       .orderBy('total', 'DESC')
       .getRawMany()) as AggregateUsersByRoleDtoOutput[];
+
+    // tickets/066 03: quem não tem perfil (aluno, na fase 2) vira uma linha —
+    // só na visão geral: sem perfil não é de um cursinho nem é "base".
+    if (partnerId || baseOnly) return porPerfil;
+    const [{ total }] = await this.repository.query(
+      'SELECT COUNT(*) AS total FROM users u WHERE NOT EXISTS (SELECT 1 FROM users_roles ur WHERE ur.user_id = u.id)',
+    );
+    return Number(total) > 0
+      ? [...porPerfil, { name: SEM_PERFIL_NOME, total }]
+      : porPerfil;
   }
 
   async aggregateUsersByLastAcess(

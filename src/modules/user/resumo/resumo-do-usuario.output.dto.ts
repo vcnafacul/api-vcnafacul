@@ -24,7 +24,10 @@ export class ResumoDoUsuarioDtoOutput {
     /** `emailConfirmSended === null` — o default da coluna é "aguardando". */
     emailConfirmado: boolean;
     desativada: boolean;
+    /** Perfil principal (sai no card 09 do tickets/066). */
     funcao: { id: string; nome: string } | null;
+    /** tickets/066: todos os perfis; vazio = sem perfil. */
+    funcoes: { id: string; nome: string }[];
   };
 
   /** `null` para quem não é colaborador (`Collaborator` é 1:1 hoje). */

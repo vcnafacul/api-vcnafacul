@@ -7,7 +7,7 @@ import { User } from '../user.entity';
 import { ResumoDoUsuarioDtoOutput } from './resumo-do-usuario.output.dto';
 import { separarInscricoes } from './resumo-do-usuario.regras';
 import { Role } from 'src/modules/role/role.entity';
-import { perfilPrincipal } from 'src/modules/user/perfis';
+import { perfilPrincipal, perfisParaSaida } from 'src/modules/user/perfis';
 
 /**
  * O resumo de um usuário (card 04 de `tela-de-usuarios`).
@@ -71,6 +71,10 @@ export class ResumoDoUsuarioService {
         desativada: usuario.deletedAt != null,
         // tickets/066: até o 08a o resumo mostra um perfil — o principal.
         funcao: funcaoPrincipal(usuario.roles),
+        funcoes: perfisParaSaida(usuario.roles).map(({ id, name }) => ({
+          id,
+          nome: name,
+        })),
       },
       colaborador: colaborador
         ? {
