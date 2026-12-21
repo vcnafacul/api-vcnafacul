@@ -37,6 +37,7 @@ import { CreateInscriptionCourseDTOInputFaker } from './faker/create-inscription
 import { createStudentCourseDTOInputFaker } from './faker/create-student-course.dto.input.faker';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import { createNestAppTest } from './utils/createNestAppTest';
+import { atualizarComPerfil } from './utils/gravacao-dupla';
 
 // Mock the EmailService globally
 jest.mock('src/shared/services/email/email.service');
@@ -178,7 +179,7 @@ describe('AttendanceRecord (e2e)', () => {
     });
     const admin = await roleService.findOneBy({ name: 'admin' });
     userRepresentative.role = admin;
-    await userRepository.update(userRepresentative);
+    await atualizarComPerfil(userRepository, userRepresentative);
 
     return userRepresentative;
   }
@@ -862,7 +863,7 @@ describe('AttendanceRecord (e2e)', () => {
         await userService.create(dto);
         const user = await userRepository.findOneBy({ email: dto.email });
         user.role = funcao as any;
-        await userRepository.update(user);
+        await atualizarComPerfil(userRepository, user);
         await db.getRepository(Collaborator).save(
           Object.assign(new Collaborator(), {
             user,

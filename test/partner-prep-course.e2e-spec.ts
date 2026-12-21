@@ -34,6 +34,7 @@ import { CreateInscriptionCourseDTOInputFaker } from './faker/create-inscription
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import createFakeDocxBase64 from './utils/createFakeDocxBase64';
 import { createNestAppTest } from './utils/createNestAppTest';
+import { atualizarComPerfil } from './utils/gravacao-dupla';
 
 // Mock the EmailService globally
 jest.mock('src/shared/services/email/email.service');
@@ -168,7 +169,7 @@ describe('PartnerPrepCourse (e2e)', () => {
     });
     const admin = await roleService.findOneBy({ name: 'admin' });
     userRepresentative.role = admin;
-    await userRepository.update(userRepresentative);
+    await atualizarComPerfil(userRepository, userRepresentative);
 
     return userRepresentative;
   }
@@ -231,7 +232,7 @@ describe('PartnerPrepCourse (e2e)', () => {
     }
 
     user.role = role;
-    await userRepository.update(user);
+    await atualizarComPerfil(userRepository, user);
 
     const dto: PartnerPrepCourseDtoInput = {
       geoId: geo.id,

@@ -24,6 +24,7 @@ import { CreateInscriptionCourseDTOInputFaker } from './faker/create-inscription
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import createFakeDocxBase64 from './utils/createFakeDocxBase64';
 import { createNestAppTest } from './utils/createNestAppTest';
+import { atualizarComPerfil } from './utils/gravacao-dupla';
 
 // Mock the EmailService globally
 jest.mock('src/shared/services/email/email.service');
@@ -136,7 +137,7 @@ describe('InscriptionCourse', () => {
     });
     const admin = await roleService.findOneBy({ name: 'admin' });
     userRepresentative.role = admin;
-    await userRepository.update(userRepresentative);
+    await atualizarComPerfil(userRepository, userRepresentative);
 
     return userRepresentative;
   }

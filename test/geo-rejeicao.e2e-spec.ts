@@ -17,6 +17,7 @@ import * as request from 'supertest';
 import { DataSource } from 'typeorm';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import { createNestAppTest } from './utils/createNestAppTest';
+import { atualizarComPerfil } from './utils/gravacao-dupla';
 
 jest.mock('src/shared/services/webhooks/discord.ts');
 jest.mock('src/shared/services/email/email.service');
@@ -52,7 +53,7 @@ describe('PATCH /geo — motivo da rejeição (e2e)', () => {
     u.role = await dataSource
       .getRepository(Role)
       .save({ name: `geo-${randomUUID().slice(0, 8)}`, validarCursinho: true });
-    await userRepository.update(u);
+    await atualizarComPerfil(userRepository, u);
     auth = `Bearer ${await moduleFixture
       .get(JwtService)
       .signAsync({ user: { id: u.id } })}`;

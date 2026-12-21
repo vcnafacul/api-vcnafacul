@@ -13,6 +13,7 @@ import * as request from 'supertest';
 import { DataSource } from 'typeorm';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import { createNestAppTest } from './utils/createNestAppTest';
+import { atualizarComPerfil } from './utils/gravacao-dupla';
 
 jest.mock('src/shared/services/webhooks/discord.ts');
 jest.mock('src/shared/services/email/email.service');
@@ -60,7 +61,7 @@ describe('GET /content/:id/timeline (e2e)', () => {
     u.role = await dataSource
       .getRepository(Role)
       .save({ name: `t02-${randomUUID().slice(0, 8)}`, ...permissoes });
-    await userRepository.update(u);
+    await atualizarComPerfil(userRepository, u);
     return `Bearer ${await jwt.signAsync({ user: { id: u.id } })}`;
   };
   const ler = () => request(app.getHttpServer()).get('/content/c1/timeline');

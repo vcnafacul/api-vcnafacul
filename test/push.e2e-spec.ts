@@ -26,6 +26,7 @@ import { DiscordWebhook } from 'src/shared/services/webhooks/discord';
 import { DataSource, IsNull } from 'typeorm';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import { createNestAppTest } from './utils/createNestAppTest';
+import { atualizarComPerfil } from './utils/gravacao-dupla';
 
 jest.mock('src/shared/services/webhooks/discord.ts');
 jest.mock('src/shared/services/email/email.service');
@@ -135,7 +136,7 @@ describe('PushService (e2e)', () => {
     } as CreateRoleDtoInput);
     const u = await novoUsuario();
     u.role = role;
-    await userRepository.update(u);
+    await atualizarComPerfil(userRepository, u);
     return u;
   };
 
@@ -184,7 +185,7 @@ describe('PushService (e2e)', () => {
     const role = await novaRole();
     const [dentro, fora] = await Promise.all([novoUsuario(), novoUsuario()]);
     dentro.role = role;
-    await userRepository.update(dentro);
+    await atualizarComPerfil(userRepository, dentro);
     const d = await novoAparelho(dentro.id);
     await novoAparelho(fora.id);
 
@@ -599,7 +600,10 @@ describe('PushService (e2e)', () => {
       const [a, b] = await Promise.all([novoUsuario(), novoUsuario()]);
       a.role = roleAdmin;
       b.role = roleComum;
-      await Promise.all([userRepository.update(a), userRepository.update(b)]);
+      await Promise.all([
+        atualizarComPerfil(userRepository, a),
+        atualizarComPerfil(userRepository, b),
+      ]);
       adminId = a.id;
       admin = await bearer(a.id);
       semPermissao = await bearer(b.id);
@@ -659,7 +663,7 @@ describe('PushService (e2e)', () => {
         const u = await novoUsuario(`busca-${marca}@teste.com`);
         u.firstName = `Zuleica${marca}`;
         u.lastName = 'Pereira';
-        await userRepository.update(u);
+        await atualizarComPerfil(userRepository, u);
         await novoAparelho(u.id);
         await novoAparelho(u.id);
         await novoAparelho(u.id, true);
@@ -721,7 +725,10 @@ describe('PushService (e2e)', () => {
       const [x, y] = await Promise.all([novoUsuario(), novoUsuario()]);
       x.role = role;
       y.role = role;
-      await Promise.all([userRepository.update(x), userRepository.update(y)]);
+      await Promise.all([
+        atualizarComPerfil(userRepository, x),
+        atualizarComPerfil(userRepository, y),
+      ]);
       await Promise.all([
         novoAparelho(x.id),
         novoAparelho(x.id),
@@ -807,7 +814,7 @@ describe('PushService (e2e)', () => {
         ]);
         for (const u of [comPush, semPush, apagado]) {
           u.role = role;
-          await userRepository.update(u);
+          await atualizarComPerfil(userRepository, u);
         }
         await novoAparelho(comPush.id);
         await dataSource

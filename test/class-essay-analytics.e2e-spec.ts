@@ -42,6 +42,7 @@ import { CreateInscriptionCourseDTOInputFaker } from './faker/create-inscription
 import { createStudentCourseDTOInputFaker } from './faker/create-student-course.dto.input.faker';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import { createNestAppTest } from './utils/createNestAppTest';
+import { atualizarComPerfil } from './utils/gravacao-dupla';
 
 jest.mock('src/shared/services/email/email.service');
 jest.mock('src/shared/services/blob/blob-service.ts');
@@ -222,7 +223,7 @@ describe('ClassEssayAnalytics (e2e)', () => {
     const user = await userRepository.findOneBy({ email: userDto.email });
 
     user.role = analyticsRole;
-    await userRepository.update(user);
+    await atualizarComPerfil(userRepository, user);
 
     const dto: PartnerPrepCourseDtoInput = {
       geoId: geo.id,

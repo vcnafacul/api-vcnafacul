@@ -19,6 +19,7 @@ import { GeoRepository } from 'src/modules/geo/geo.repository';
 import { PartnerPrepCourseService } from 'src/modules/prepCourse/partnerPrepCourse/partner-prep-course.service';
 import { StatusApplication } from 'src/modules/prepCourse/studentCourse/enums/stastusApplication';
 import { CreateGeoDTOInputFaker } from './faker/create-geo.dto.input.faker';
+import { atualizarComPerfil } from './utils/gravacao-dupla';
 
 jest.mock('src/shared/services/email/email.service');
 jest.mock('src/shared/services/webhooks/discord.ts');
@@ -75,7 +76,7 @@ describe('GET /user e GET /user/:id — permissão (e2e)', () => {
     const u = await userRepository.findOneBy({ email: dto.email });
     if (comoAdmin) {
       u.role = await roleService.findOneBy({ name: 'admin' });
-      await userRepository.update(u);
+      await atualizarComPerfil(userRepository, u);
     }
     const token = await jwtService.signAsync({ user: { id: u.id } });
     return { u, token };
@@ -393,7 +394,7 @@ describe('GET /user e GET /user/:id — permissão (e2e)', () => {
       const admin = await roleService.findOneBy({ name: 'admin' });
       const bia = await userRepository.findOneBy({ id: pessoas.bia.id });
       bia.role = admin; // função diferente da dos outros, para o teste com roleId
-      await userRepository.update(bia);
+      await atualizarComPerfil(userRepository, bia);
     }, 60000);
 
     it('⚠️ sozinho, sem nome: os colaboradores do cursinho — ativos e inativos', async () => {

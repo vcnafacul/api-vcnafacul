@@ -1,3 +1,5 @@
+import { UserRepository } from 'src/modules/user/user.repository';
+import { User } from 'src/modules/user/user.entity';
 import { DataSource } from 'typeorm';
 
 /**
@@ -27,4 +29,17 @@ export async function esperarGravacaoDupla(
     coluna: roleId,
     tabela: roleId ? [roleId] : [],
   });
+}
+
+/**
+ * Para os testes que trocam o perfil com `user.role = X` e salvam: o `update`
+ * do repositório não grava mais perfil (066/01b), então o perfil vai pela
+ * gravação dupla, como no código de produção.
+ */
+export async function atualizarComPerfil(
+  userRepository: UserRepository,
+  user: User,
+) {
+  await userRepository.update(user);
+  if (user.role) await userRepository.definirPerfis(user.id, [user.role.id]);
 }

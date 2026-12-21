@@ -177,6 +177,12 @@ VALUES (
   'SP', 'São Paulo', 1,
   '00000000-0000-0000-0000-000000000002'
 );
+
+-- tickets/066: o perfil também vai para a users_roles (gravação dupla)
+INSERT IGNORE INTO users_roles (user_id, role_id)
+SELECT id, roleId FROM users
+WHERE id IN ('00000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-000000000011')
+  AND roleId IS NOT NULL;
 ```
 
 **IMPORTANTE:** O hash bcrypt contém `$` — use aspas simples no heredoc ou escape corretamente para evitar interpolação do shell.

@@ -112,6 +112,22 @@ describe('User e2e', () => {
       await esperarGravacaoDupla(dataSource, user.id, (await aluno()).id);
     }, 30000);
 
+    it('⚠️ save do usuário lido antes da troca de perfil não volta a coluna ao perfil velho', async () => {
+      const user = await criar();
+      const lidoAntes = await userRepository.findOneBy({ id: user.id });
+      const perfil = await admin();
+      await userService.updateRole(user.id, perfil.id);
+
+      lidoAntes.firstName = 'Nome Novo';
+      await userRepository.update(lidoAntes);
+      await userRepository.updateLastAcess(lidoAntes);
+
+      await esperarGravacaoDupla(dataSource, user.id, perfil.id);
+      const depois = await userRepository.findOneBy({ id: user.id });
+      expect(depois.firstName).toBe('Nome Novo');
+      expect(depois.lastAccess).not.toBeNull();
+    }, 30000);
+
     it('⚠️ gravarPerfis segue a transação de quem chama: falha depois desfaz as duas', async () => {
       const user = await criar();
       const perfil = await admin();

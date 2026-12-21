@@ -34,6 +34,7 @@ import { createStudentCourseDTOInputFaker } from './faker/create-student-course.
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import createFakeDocxBase64 from './utils/createFakeDocxBase64';
 import { createNestAppTest } from './utils/createNestAppTest';
+import { atualizarComPerfil } from './utils/gravacao-dupla';
 
 // Mock the EmailService globally
 jest.mock('src/shared/services/email/email.service');
@@ -170,7 +171,7 @@ describe('Class (e2e)', () => {
     const user = await userRepository.findOneBy({ email: userDto.email });
 
     user.role = role;
-    await userRepository.update(user);
+    await atualizarComPerfil(userRepository, user);
 
     const dto: PartnerPrepCourseDtoInput = {
       geoId: geo.id,
@@ -758,7 +759,7 @@ describe('Class (e2e)', () => {
     papelGerente.gerenciarTurmas = true;
     papelGerente.gerenciarEstudantes = true;
     user.role = await roleService.create(papelGerente);
-    await userRepository.update(user);
+    await atualizarComPerfil(userRepository, user);
 
     const tokenGerente = await jwtService.signAsync(
       { user: { id: user.id } },
@@ -772,7 +773,7 @@ describe('Class (e2e)', () => {
     papelRestrito.name = `class_restrito_${Date.now()}`;
     papelRestrito.gerenciarTurmas = true;
     user.role = await roleService.create(papelRestrito);
-    await userRepository.update(user);
+    await atualizarComPerfil(userRepository, user);
 
     const tokenRestrito = await jwtService.signAsync(
       { user: { id: user.id } },

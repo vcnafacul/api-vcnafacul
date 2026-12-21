@@ -17,6 +17,7 @@ import * as request from 'supertest';
 import { DataSource } from 'typeorm';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import { createNestAppTest } from './utils/createNestAppTest';
+import { atualizarComPerfil } from './utils/gravacao-dupla';
 
 jest.mock('src/shared/services/webhooks/discord.ts');
 jest.mock('src/shared/services/email/email.service');
@@ -78,7 +79,7 @@ describe('Conteúdos: validação de upload e DTOs (e2e)', () => {
     u.role = await dataSource
       .getRepository(Role)
       .save({ name: `c05-${randomUUID().slice(0, 8)}`, ...permissoes });
-    await userRepository.update(u);
+    await atualizarComPerfil(userRepository, u);
     return `Bearer ${await jwt.signAsync({ user: { id: u.id } })}`;
   };
 
@@ -88,11 +89,7 @@ describe('Conteúdos: validação de upload e DTOs (e2e)', () => {
     ['/content/upload/abc', 'uploadFile'],
     ['/content/abc/proposal', 'uploadProposal'],
   ])('POST %s', (rota, metodo) => {
-    const enviar = async (
-      conteudo: Buffer,
-      nome: string,
-      mime: string,
-    ) =>
+    const enviar = async (conteudo: Buffer, nome: string, mime: string) =>
       request(app.getHttpServer())
         .post(rota)
         .set('Authorization', await comPapel({ uploadDemanda: true }))
@@ -110,7 +107,11 @@ describe('Conteúdos: validação de upload e DTOs (e2e)', () => {
     });
 
     it('.txt renomeado para .docx (mime text/plain) → 400', async () => {
-      const res = await enviar(Buffer.from('oi'), 'apostila.docx', 'text/plain');
+      const res = await enviar(
+        Buffer.from('oi'),
+        'apostila.docx',
+        'text/plain',
+      );
       expect(res.status).toBe(400);
       expect(proxy[metodo]).not.toHaveBeenCalled();
     });

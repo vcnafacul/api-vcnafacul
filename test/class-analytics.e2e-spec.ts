@@ -26,6 +26,7 @@ import { CreateCoursePeriodDtoInputFaker } from './faker/create-course-period.dt
 import { CreateGeoDTOInputFaker } from './faker/create-geo.dto.input.faker';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import { createNestAppTest } from './utils/createNestAppTest';
+import { atualizarComPerfil } from './utils/gravacao-dupla';
 
 jest.mock('src/shared/services/email/email.service');
 jest.mock('src/shared/services/blob/blob-service.ts');
@@ -157,7 +158,7 @@ describe('ClassAnalytics (e2e)', () => {
     const user = await userRepository.findOneBy({ email: userDto.email });
 
     user.role = analyticsRole;
-    await userRepository.update(user);
+    await atualizarComPerfil(userRepository, user);
 
     const dto: PartnerPrepCourseDtoInput = {
       geoId: geo.id,
@@ -359,10 +360,12 @@ describe('ClassAnalytics (e2e)', () => {
     const expectedMonths = response.body.enqueued.length;
     expect(expectedMonths).toBeGreaterThan(1);
     expect(response.body.estimatedSeconds).toBe(expectedMonths * 2);
-    response.body.enqueued.forEach((entry: { classId: string; month: string }) => {
-      expect(entry.classId).toBe(classId);
-      expect(entry.month).toMatch(/^\d{4}-\d{2}$/);
-    });
+    response.body.enqueued.forEach(
+      (entry: { classId: string; month: string }) => {
+        expect(entry.classId).toBe(classId);
+        expect(entry.month).toMatch(/^\d{4}-\d{2}$/);
+      },
+    );
   }, 30000);
 
   // ─── Cenário 6: 400 período encerrado ─────────────────────────────────────

@@ -22,7 +22,10 @@ import { FormService } from 'src/modules/vcnafacul-form/form/form.service';
 import { EmailService } from 'src/shared/services/email/email.service';
 import { DiscordWebhook } from 'src/shared/services/webhooks/discord';
 import * as request from 'supertest';
-import { esperarGravacaoDupla } from './utils/gravacao-dupla';
+import {
+  atualizarComPerfil,
+  esperarGravacaoDupla,
+} from './utils/gravacao-dupla';
 import { DataSource } from 'typeorm';
 import { CreateGeoDTOInputFaker } from './faker/create-geo.dto.input.faker';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
@@ -116,7 +119,7 @@ describe('Convite de colaborador (e2e)', () => {
     await userService.create(dto);
     const admin = await userRepository.findOneBy({ email: dto.email });
     admin.role = await roleService.findOneBy({ name: 'admin' });
-    await userRepository.update(admin);
+    await atualizarComPerfil(userRepository, admin);
 
     const geo = await geoService.create(CreateGeoDTOInputFaker());
     await partnerPrepCourseService.create(
@@ -411,6 +414,8 @@ describe('Convite de colaborador (e2e)', () => {
       email: dados.email.toLowerCase(),
     });
     expect(usuario.role.id).toBe(funcao.id);
+    // 066/01b: só a função — o aluno do cadastro não sobra na users_roles
+    await esperarGravacaoDupla(dataSource, usuario.id, funcao.id);
     const colaborador: any = await dataSource
       .getRepository('Collaborator')
       .findOne({
@@ -549,6 +554,7 @@ describe('Convite de colaborador (e2e)', () => {
     expect(usuario.googleId).toMatch(/^g-/);
     expect(usuario.emailConfirmSended).toBeNull();
     expect(usuario.role.id).toBe(funcao.id);
+    await esperarGravacaoDupla(dataSource, usuario.id, funcao.id);
     const [{ password }] = await dataSource.query(
       'SELECT password FROM users WHERE id = ?',
       [usuario.id],
