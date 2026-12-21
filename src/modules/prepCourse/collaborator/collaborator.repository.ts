@@ -6,6 +6,7 @@ import { GetAllWhereInput } from 'src/shared/modules/base/interfaces/get-all.inp
 import { GetAllOutput } from 'src/shared/modules/base/interfaces/get-all.output';
 import { EntityManager } from 'typeorm';
 import { Role } from 'src/modules/role/role.entity';
+import { gravarPerfis } from 'src/modules/user/perfis';
 import { User } from 'src/modules/user/user.entity';
 import { Collaborator } from './collaborator.entity';
 
@@ -99,9 +100,7 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
    */
   async excluir(e: ExclusaoDoColaborador): Promise<void> {
     await this._entityManager.transaction(async (m) => {
-      await m
-        .getRepository(User)
-        .update({ id: e.userId }, { role: { id: e.roleId } as Role });
+      await gravarPerfis(m, e.userId, [e.roleId]);
       await m.getRepository(Collaborator).update(
         { id: e.collaboratorId },
         {

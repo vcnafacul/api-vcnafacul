@@ -22,6 +22,7 @@ import { FormService } from 'src/modules/vcnafacul-form/form/form.service';
 import { EmailService } from 'src/shared/services/email/email.service';
 import { DiscordWebhook } from 'src/shared/services/webhooks/discord';
 import * as request from 'supertest';
+import { esperarGravacaoDupla } from './utils/gravacao-dupla';
 import { DataSource } from 'typeorm';
 import { CreateGeoDTOInputFaker } from './faker/create-geo.dto.input.faker';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
@@ -304,6 +305,7 @@ describe('Convite de colaborador (e2e)', () => {
 
     const usuario = await userRepository.findOneBy({ id: convidada.id });
     expect(usuario.role.id).toBe(funcao.id);
+    await esperarGravacaoDupla(dataSource, convidada.id, funcao.id);
     const colaborador = await dataSource.getRepository('Collaborator').findOne({
       where: { user: { id: convidada.id } },
       relations: ['partnerPrepCourse'],

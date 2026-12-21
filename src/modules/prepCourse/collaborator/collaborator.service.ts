@@ -283,14 +283,18 @@ export class CollaboratorService extends BaseService<Collaborator> {
       collaborator.roleBeforeInactive = user.role ?? null;
       collaborator.actived = false;
       await this.repository.update(collaborator);
+      // tickets/066 01b: grava pela gravação dupla; em memória só para a saída.
       user.role = await this.roleRepository.findOneBy({ name: 'aluno' });
-      await this.userRepository.update(user);
+      await this.userRepository.definirPerfis(
+        user.id,
+        user.role ? [user.role.id] : [],
+      );
     } else {
       const anterior = collaborator.roleBeforeInactive;
       // Só função do próprio cursinho volta: uma da plataforma não é dele dar.
       if (anterior && anterior.partnerPrepCourse?.id === cursinho.id) {
         user.role = anterior;
-        await this.userRepository.update(user);
+        await this.userRepository.definirPerfis(user.id, [anterior.id]);
         funcaoRestaurada = true;
       }
       collaborator.roleBeforeInactive = null;

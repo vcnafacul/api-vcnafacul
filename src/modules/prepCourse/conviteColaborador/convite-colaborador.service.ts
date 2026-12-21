@@ -4,6 +4,7 @@ import { EmailService } from 'src/shared/services/email/email.service';
 import { DataSource, EntityManager, LessThanOrEqual } from 'typeorm';
 import { Role } from '../../role/role.entity';
 import { RoleService } from '../../role/role.service';
+import { gravarPerfis } from '../../user/perfis';
 import { User } from '../../user/user.entity';
 import { UserService } from '../../user/user.service';
 import { CollaboratorRepository } from '../collaborator/collaborator.repository';
@@ -493,9 +494,7 @@ export class ConviteColaboradorService {
         description: '',
       }),
     );
-    await manager
-      .getRepository(User)
-      .update({ id: userId }, { role: { id: convite.roleId } as Role });
+    await gravarPerfis(manager, userId, [convite.roleId]);
   }
 
   /** ⚠️ `UNIQUE (user_id)` em `collaborators` fecha a corrida com outro aceite. */

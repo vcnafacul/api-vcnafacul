@@ -29,7 +29,11 @@ describe('CollaboratorService — photo handling', () => {
     update: jest.Mock;
   };
   let partnerPrepCourseService: { getByUserId: jest.Mock };
-  let userRepository: { findOneBy: jest.Mock; update: jest.Mock };
+  let userRepository: {
+    findOneBy: jest.Mock;
+    update: jest.Mock;
+    definirPerfis: jest.Mock;
+  };
   let roleRepository: { findOneBy: jest.Mock };
   let logPartnerRepository: { create: jest.Mock };
   let collaboratorFrenteRepository: { findByCollaboratorId: jest.Mock };
@@ -58,6 +62,7 @@ describe('CollaboratorService — photo handling', () => {
         role: { gerenciarPermissoesCursinho: true },
       }),
       update: jest.fn(),
+      definirPerfis: jest.fn(),
     };
     roleRepository = {
       findOneBy: jest.fn().mockResolvedValue({ id: 'r-aluno', name: 'aluno' }),
@@ -428,7 +433,9 @@ describe('CollaboratorService — photo handling', () => {
       expect(c.roleBeforeInactive).toBe(funcaoProfessor);
       expect(c.user.role).toEqual({ id: 'r-aluno', name: 'aluno' });
       expect(repository.update).toHaveBeenCalledWith(c);
-      expect(userRepository.update).toHaveBeenCalledWith(c.user);
+      expect(userRepository.definirPerfis).toHaveBeenCalledWith('u-1', [
+        'r-aluno',
+      ]);
       expect(r).toEqual({
         id: 'c-1',
         actived: false,
@@ -483,7 +490,7 @@ describe('CollaboratorService — photo handling', () => {
 
       expect(r).toMatchObject({ actived: true, funcaoRestaurada: false });
       expect(r.role).toEqual({ id: 'r-aluno', name: 'aluno' });
-      expect(userRepository.update).not.toHaveBeenCalled();
+      expect(userRepository.definirPerfis).not.toHaveBeenCalled();
     });
 
     it('função guardada de fora do cursinho não volta', async () => {
@@ -515,7 +522,7 @@ describe('CollaboratorService — photo handling', () => {
       const r = await service.changeActive('c-1', 'gestor', true);
       expect(r.actived).toBe(true);
       expect(repository.update).not.toHaveBeenCalled();
-      expect(userRepository.update).not.toHaveBeenCalled();
+      expect(userRepository.definirPerfis).not.toHaveBeenCalled();
       expect(logPartnerRepository.create).not.toHaveBeenCalled();
     });
 
@@ -527,7 +534,7 @@ describe('CollaboratorService — photo handling', () => {
       expect(e.getStatus()).toBe(403);
       expect(e.message).toBe('Esta pessoa não é colaboradora deste cursinho.');
       expect(repository.update).not.toHaveBeenCalled();
-      expect(userRepository.update).not.toHaveBeenCalled();
+      expect(userRepository.definirPerfis).not.toHaveBeenCalled();
     });
 
     it('colaborador inexistente → 404', async () => {

@@ -14,6 +14,12 @@ import { PermissionsGuard } from 'src/shared/guards/permission.guard';
 import { EmailService } from 'src/shared/services/email/email.service';
 import { DiscordWebhook } from 'src/shared/services/webhooks/discord';
 import * as request from 'supertest';
+import { randomUUID } from 'crypto';
+import { Role } from 'src/modules/role/role.entity';
+import { gravarPerfis } from 'src/modules/user/perfis';
+import { UserService } from 'src/modules/user/user.service';
+import { DataSource } from 'typeorm';
+import { esperarGravacaoDupla } from './utils/gravacao-dupla';
 
 jest.mock('src/shared/services/webhooks/discord.ts');
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
@@ -26,6 +32,8 @@ describe('User e2e', () => {
   let roleSeedService: RoleSeedService;
   let roleUpdateAdminSeedService: RoleUpdateAdminSeedService;
   let userRepository: UserRepository;
+  let dataSource: DataSource;
+  let userService: UserService;
   let jwtService: JwtService;
 
   beforeEach(async () => {
@@ -54,6 +62,8 @@ describe('User e2e', () => {
       RoleUpdateAdminSeedService,
     );
     userRepository = moduleFixture.get<UserRepository>(UserRepository);
+    dataSource = moduleFixture.get<DataSource>(DataSource);
+    userService = moduleFixture.get<UserService>(UserService);
     jwtService = moduleFixture.get<JwtService>(JwtService);
 
     await app.init();
@@ -70,6 +80,50 @@ describe('User e2e', () => {
     await request(app.getHttpServer()).post('/user').send(newUser).expect(201);
     expect(emailService.sendCreateUser).toHaveBeenCalledTimes(1);
   }, 30000);
+
+  describe('gravação dupla do perfil (066/01b)', () => {
+    const aluno = () =>
+      dataSource.getRepository(Role).findOneByOrFail({ name: 'aluno' });
+    const admin = () =>
+      dataSource.getRepository(Role).findOneByOrFail({ name: 'admin' });
+    const criar = async () => {
+      const dto = CreateUserDtoInputFaker();
+      await request(app.getHttpServer()).post('/user').send(dto).expect(201);
+      return userRepository.findOneBy({ email: dto.email });
+    };
+
+    it('conta nova: aluno na coluna e na users_roles', async () => {
+      const user = await criar();
+      await esperarGravacaoDupla(dataSource, user.id, (await aluno()).id);
+    }, 30000);
+
+    it('updateRole: troca nas duas', async () => {
+      const user = await criar();
+      const perfil = await admin();
+      await userService.updateRole(user.id, perfil.id);
+      await esperarGravacaoDupla(dataSource, user.id, perfil.id);
+    }, 30000);
+
+    it('updateRole com perfil que não existe: 404 e nada muda', async () => {
+      const user = await criar();
+      await expect(
+        userService.updateRole(user.id, randomUUID()),
+      ).rejects.toMatchObject({ status: 404 });
+      await esperarGravacaoDupla(dataSource, user.id, (await aluno()).id);
+    }, 30000);
+
+    it('⚠️ gravarPerfis segue a transação de quem chama: falha depois desfaz as duas', async () => {
+      const user = await criar();
+      const perfil = await admin();
+      await expect(
+        dataSource.transaction(async (m) => {
+          await gravarPerfis(m, user.id, [perfil.id]);
+          throw new Error('falha no meio');
+        }),
+      ).rejects.toThrow('falha no meio');
+      await esperarGravacaoDupla(dataSource, user.id, (await aluno()).id);
+    }, 30000);
+  });
 
   it('should not create a user with the same email', async () => {
     const newUser = CreateUserDtoInputFaker();

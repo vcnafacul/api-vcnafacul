@@ -12,6 +12,7 @@ import { buildFullSeriesActive } from './handler/build-full-series-active';
 import { buildFullSeriesLastAccess } from './handler/build-full-series-last-access';
 import { User } from './user.entity';
 import { palavrasDaBusca } from './busca-de-usuario';
+import { gravarPerfis } from './perfis';
 
 @Injectable()
 export class UserRepository extends BaseRepository<User> {
@@ -20,6 +21,22 @@ export class UserRepository extends BaseRepository<User> {
     protected readonly _entityManager: EntityManager,
   ) {
     super(_entityManager.getRepository(User));
+  }
+
+  /** tickets/066 01b: grava os perfis (coluna e `users_roles`) numa transação. */
+  async definirPerfis(
+    userId: string,
+    roleIds: string[],
+    manager?: EntityManager,
+  ): Promise<void> {
+    if (manager) return gravarPerfis(manager, userId, roleIds);
+    await this._entityManager.transaction((m) =>
+      gravarPerfis(m, userId, roleIds),
+    );
+  }
+
+  transacao<T>(fn: (m: EntityManager) => Promise<T>): Promise<T> {
+    return this._entityManager.transaction(fn);
   }
 
   /**

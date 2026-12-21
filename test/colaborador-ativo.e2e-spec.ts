@@ -20,6 +20,7 @@ import { FormService } from 'src/modules/vcnafacul-form/form/form.service';
 import { EmailService } from 'src/shared/services/email/email.service';
 import { DiscordWebhook } from 'src/shared/services/webhooks/discord';
 import * as request from 'supertest';
+import { esperarGravacaoDupla } from './utils/gravacao-dupla';
 import { DataSource } from 'typeorm';
 import { CreateGeoDTOInputFaker } from './faker/create-geo.dto.input.faker';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
@@ -181,6 +182,8 @@ describe('Ativar e inativar colaborador (e2e)', () => {
       guardada: c.professor.id,
       role: 'aluno',
     });
+    const aluno = await roleService.findOneBy({ name: 'aluno' });
+    await esperarGravacaoDupla(dataSource, prof.userId, aluno.id);
 
     const reativou = await ativo(gestor.token, prof.colabId, {
       actived: true,
@@ -195,12 +198,28 @@ describe('Ativar e inativar colaborador (e2e)', () => {
       guardada: null,
       role: c.professor.name,
     });
+    await esperarGravacaoDupla(dataSource, prof.userId, c.professor.id);
 
     const [log] = await dataSource.query(
       `SELECT COUNT(*) AS n FROM log_partner WHERE partner_id = ? AND description LIKE 'Colaborador %'`,
       [c.id],
     );
     expect(Number(log.n)).toBe(2);
+  });
+
+  it('excluir: o perfil depois da saída vai para a coluna e para a users_roles (066/01b)', async () => {
+    const c = await cursinho();
+    const gestor = await membro(c.id, c.gestao);
+    const prof = await membro(c.id, c.professor);
+
+    await request(app.getHttpServer())
+      .patch(`/collaborator/${prof.colabId}/excluir`)
+      .set({ Authorization: `Bearer ${gestor.token}` })
+      .send({})
+      .expect(200);
+
+    const aluno = await roleService.findOneBy({ name: 'aluno' });
+    await esperarGravacaoDupla(dataSource, prof.userId, aluno.id);
   });
 
   it('sem corpo alterna, como o client antigo', async () => {

@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { DataSource } from 'typeorm';
 import { Role } from '../src/modules/role/role.entity';
+import { gravarPerfis } from '../src/modules/user/perfis';
 import { User } from '../src/modules/user/user.entity';
 import { Gender } from '../src/modules/user/enum/gender';
 
@@ -107,9 +108,13 @@ async function main() {
     // A coluna tem DEFAULT CURRENT_TIMESTAMP: preenchida, o login responde "waiting email
     // validation" nas primeiras 2h. Nulo = e-mail já confirmado.
     user.emailConfirmSended = null;
-    user.role = adminRole;
 
-    const saved = await userRepo.save(user);
+    // tickets/066: o perfil vai pela gravação dupla (coluna + users_roles).
+    const saved = await ds.transaction(async (m) => {
+      const novo = await m.getRepository(User).save(user);
+      await gravarPerfis(m, novo.id, [adminRole.id]);
+      return novo;
+    });
     console.log(
       `Usuário admin criado com sucesso: id=${saved.id} email=${saved.email}`,
     );
