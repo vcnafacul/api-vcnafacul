@@ -140,48 +140,126 @@ describe('scripts/conferir-perfis (066/04)', () => {
     expect((await perfisDoUsuario(ds, id)).tabela).toHaveLength(2);
   });
 
-  it('--corrigir-d4: perfil de cursinho sem ser colaborador → aluno; colaborador fica', async () => {
-    const [fora, colaborador] = await Promise.all([usuario(), usuario()]);
+  it('permissões iguais com perfis diferentes: diverge, mas sem "permissões diferentes"', async () => {
+    const id = await usuario();
+    const [a, b] = await Promise.all([
+      perfil({ alterarPermissao: true }),
+      perfil({ alterarPermissao: true }),
+    ]);
+    await userRepository.definirPerfis(id, [a.id]);
+    await ds.query('UPDATE users SET roleId = ? WHERE id = ?', [b.id, id]);
+    const { divergencias } = await conferirPerfis(ds, { userIds: [id] });
+    expect(divergencias).toEqual([
+      expect.objectContaining({ userId: id, permissoesDiferentes: false }),
+    ]);
+  });
+
+  it('coluna vazia com a tabela preenchida: aparece, e --corrigir --apply esvazia a tabela', async () => {
+    const id = await usuario();
+    await ds.query('UPDATE users SET roleId = NULL WHERE id = ?', [id]);
+    const { divergencias } = await conferirPerfis(ds, { userIds: [id] });
+    expect(divergencias).toEqual([
+      expect.objectContaining({ userId: id, coluna: null }),
+    ]);
+    await corrigirPerfis(ds, { aplicar: true, userIds: [id] });
+    expect(await perfisDoUsuario(ds, id)).toEqual({ coluna: null, tabela: [] });
+  });
+
+  it('mais de um lote: ninguém pulado nem repetido', async () => {
+    const ids = await Promise.all([usuario(), usuario(), usuario()]);
+    const r = await conferirPerfis(ds, { userIds: ids, tamanhoDoLote: 1 });
+    expect(r.usuarios).toBe(3);
+    expect(r.divergencias).toEqual([]);
+  });
+
+  /** Cursinho novo, com um perfil dele. */
+  async function cursinhoComPerfil() {
     const representante = await usuario();
     const geo = await app.get(GeoService).create(CreateGeoDTOInputFaker());
-    const { id: cursinho } = await app
+    const { id } = await app
       .get(PartnerPrepCourseService)
       .create({ geoId: geo.id, representative: representante }, representante);
     const doCursinho = await ds.getRepository(Role).save({
       name: `cp-cursinho-${randomUUID()}`,
-      partnerPrepCourse: { id: cursinho },
+      partnerPrepCourse: { id },
     } as Partial<Role>);
-    await userRepository.definirPerfis(fora, [doCursinho.id]);
-    await userRepository.definirPerfis(colaborador, [doCursinho.id]);
-    await ds.getRepository(Collaborator).save(
+    return { cursinho: id as string, doCursinho };
+  }
+
+  const colaboradorDe = (
+    userId: string,
+    cursinho: string,
+    extra: Partial<Collaborator> = {},
+  ) =>
+    ds.getRepository(Collaborator).save(
       Object.assign(new Collaborator(), {
-        user: { id: colaborador } as User,
+        user: { id: userId } as User,
         partnerPrepCourse: { id: cursinho } as PartnerPrepCourse,
         actived: true,
+        ...extra,
       }),
     );
-    const escopo = { userIds: [fora, colaborador] };
 
+  it('--corrigir-d4: fora do cursinho e ex-membro → aluno; colaborador ativo e inativo ficam', async () => {
+    const [fora, ativo, inativo, exMembro] = await Promise.all([
+      usuario(),
+      usuario(),
+      usuario(),
+      usuario(),
+    ]);
+    const { cursinho, doCursinho } = await cursinhoComPerfil();
+    for (const id of [fora, ativo, inativo, exMembro]) {
+      await userRepository.definirPerfis(id, [doCursinho.id]);
+    }
+    await colaboradorDe(ativo, cursinho);
+    await colaboradorDe(inativo, cursinho, { actived: false });
+    const ex = await colaboradorDe(exMembro, cursinho, { actived: false });
+    await ds.getRepository(Collaborator).softDelete({ id: ex.id });
+    const escopo = { userIds: [fora, ativo, inativo, exMembro] };
+
+    const registrados: string[] = [];
     const seco = await corrigirForaDoCursinho(ds, {
       aplicar: false,
       ...escopo,
+      log: (c) => registrados.push(c.userId),
     });
-    expect(seco.casos).toEqual([
-      expect.objectContaining({ userId: fora, roleId: doCursinho.id }),
-    ]);
+    expect(seco.casos.map((c) => c.userId).sort()).toEqual(
+      [fora, exMembro].sort(),
+    );
+    expect(seco.casos[0]).toMatchObject({
+      roleId: doCursinho.id,
+      coluna: doCursinho.id,
+    });
+    expect(registrados.sort()).toEqual([fora, exMembro].sort());
     expect((await perfisDoUsuario(ds, fora)).coluna).toBe(doCursinho.id);
 
     await corrigirForaDoCursinho(ds, { aplicar: true, ...escopo });
     const aluno = await ds
       .getRepository(Role)
       .findOneByOrFail({ name: 'aluno' });
-    expect(await perfisDoUsuario(ds, fora)).toEqual({
-      coluna: aluno.id,
-      tabela: [aluno.id],
-    });
-    expect(await perfisDoUsuario(ds, colaborador)).toEqual({
-      coluna: doCursinho.id,
-      tabela: [doCursinho.id],
-    });
+    for (const id of [fora, exMembro]) {
+      expect(await perfisDoUsuario(ds, id)).toEqual({
+        coluna: aluno.id,
+        tabela: [aluno.id],
+      });
+    }
+    for (const id of [ativo, inativo]) {
+      expect(await perfisDoUsuario(ds, id)).toEqual({
+        coluna: doCursinho.id,
+        tabela: [doCursinho.id],
+      });
+    }
+  });
+
+  it('⚠️ --corrigir-d4 recusa se alguém tem 2+ perfis (apagaria o de plataforma)', async () => {
+    const id = await usuario();
+    const { doCursinho } = await cursinhoComPerfil();
+    const plataforma = await perfil({ alterarPermissao: true });
+    await userRepository.definirPerfis(id, [doCursinho.id, plataforma.id]);
+
+    await expect(
+      corrigirForaDoCursinho(ds, { aplicar: true, userIds: [id] }),
+    ).rejects.toThrow(/2\+ perfis/);
+    expect((await perfisDoUsuario(ds, id)).tabela).toHaveLength(2);
   });
 });
