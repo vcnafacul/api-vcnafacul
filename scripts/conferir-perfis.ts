@@ -25,7 +25,8 @@ import { Permissions } from '../src/modules/role/permissions/permissions';
  *   npx dotenv -e <arquivo-env> -- yarn perfis:conferir
  *   npx dotenv -e <arquivo-env> -- yarn perfis:conferir --corrigir            # dry-run
  *   npx dotenv -e <arquivo-env> -- yarn perfis:conferir --corrigir --apply    # grava
- *   npx dotenv -e <arquivo-env> -- yarn perfis:conferir --corrigir-d4 --apply
+ *   npx dotenv -e <arquivo-env> -- yarn perfis:conferir --corrigir-d4 --apply \
+ *     | tee perfis-d4-<ambiente>-<data>.log   # ⚠️ guardar: é o que permite desfazer
  *
  * Em lotes (keyset por `users.id`): a memória fica no tamanho do lote.
  * Config: MY_HOST, MY_PORT, MY_USER, MY_PASSWORD, MY_DB_NAME.
@@ -152,7 +153,15 @@ export async function corrigirPerfis(
     // o perfil depois da varredura, e o que vale é o de agora.
     await ds.transaction(async (m) => {
       await m.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [d.userId]);
-      await m.query('DELETE FROM users_roles WHERE user_id = ?', [d.userId]);
+      // ⚠️ Só apaga se houver linha: DELETE vazio trava o intervalo do índice
+      // e pode dar deadlock com a api (mesmo cuidado do gravarPerfis).
+      const [temLinha] = await m.query(
+        'SELECT 1 AS existe FROM users_roles WHERE user_id = ? LIMIT 1',
+        [d.userId],
+      );
+      if (temLinha) {
+        await m.query('DELETE FROM users_roles WHERE user_id = ?', [d.userId]);
+      }
       await m.query(
         `INSERT INTO users_roles (user_id, role_id)
          SELECT id, roleId FROM users WHERE id = ? AND roleId IS NOT NULL`,
@@ -170,6 +179,8 @@ export interface ForaDoCursinho {
   cursinhoId: string;
   /** `users.roleId` antes da mudança (para desfazer). */
   coluna: string | null;
+  /** Mudou depois da varredura (virou colaborador, ou a api trocou): não gravado. */
+  pulado?: boolean;
 }
 
 /** Perfil de cursinho sem ser colaborador dele (ativo ou inativo). */
@@ -210,10 +221,19 @@ export async function corrigirForaDoCursinho(
   },
 ): Promise<{ casos: ForaDoCursinho[] }> {
   if (userIds && userIds.length === 0) return { casos: [] };
-  const { comVariosPerfis } = await conferirPerfis(ds, { userIds });
+  const { comVariosPerfis, divergencias } = await conferirPerfis(ds, {
+    userIds,
+  });
   if (comVariosPerfis > 0) {
     throw new Error(
       `${comVariosPerfis} usuário(s) com 2+ perfis: --corrigir-d4 só vale na fase 1 (1 perfil por pessoa).`,
+    );
+  }
+  // Com coluna e tabela diferentes não dá para saber qual é o perfil de verdade
+  // (código antigo grava só a coluna): acerte antes com o --corrigir.
+  if (divergencias.length > 0) {
+    throw new Error(
+      `${divergencias.length} divergência(s) entre a coluna e a users_roles: rode --corrigir antes do --corrigir-d4.`,
     );
   }
   const casos: ForaDoCursinho[] = await ds.query(
@@ -240,10 +260,13 @@ export async function corrigirForaDoCursinho(
       ]);
       // conferido de novo: pode ter virado colaborador depois da varredura
       const [ainda] = await m.query(
-        `${FORA_DO_CURSINHO} AND ur.user_id = ? AND ur.role_id = ?`,
+        `${FORA_DO_CURSINHO} AND ur.user_id = ? AND ur.role_id = ? AND u.roleId = ur.role_id`,
         [caso.userId, caso.roleId],
       );
-      if (!ainda) return;
+      if (!ainda) {
+        log({ ...caso, pulado: true });
+        return;
+      }
       // a mesma gravação do gravarPerfis (01b): coluna e tabela juntas
       await m.query('UPDATE users SET roleId = ? WHERE id = ?', [
         aluno.id,
@@ -282,10 +305,14 @@ async function main() {
         aplicar,
         log: (c) =>
           console.log(
-            `  ${c.userId}  tinha "${c.perfil}" (${c.roleId}) do cursinho ${c.cursinhoId}; coluna=${c.coluna ?? '—'}`,
+            c.pulado
+              ? `  ${c.userId}  PULADO (mudou depois da varredura; nada gravado)`
+              : `  ${c.userId}  tinha "${c.perfil}" (${c.roleId}) do cursinho ${c.cursinhoId}; coluna=${c.coluna ?? '—'}`,
           ),
       });
-      console.log(`total: ${casos.length}`);
+      console.log(
+        `total: ${casos.length}${aplicar ? ` gravado(s): ${casos.map((c) => c.userId).join(', ') || '—'}` : ''}`,
+      );
       console.log(
         aplicar
           ? 'passados a aluno.'

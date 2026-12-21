@@ -262,4 +262,96 @@ describe('scripts/conferir-perfis (066/04)', () => {
     ).rejects.toThrow(/2\+ perfis/);
     expect((await perfisDoUsuario(ds, id)).tabela).toHaveLength(2);
   });
+
+  /** Roda `antes` logo antes da 1ª transação do script (corrida com a api). */
+  function noMeioDaVarredura(antes: () => Promise<unknown>) {
+    const original = ds.transaction.bind(ds);
+    return jest.spyOn(ds, 'transaction').mockImplementationOnce((async (
+      ...args: unknown[]
+    ) => {
+      await antes();
+      return (original as (...a: unknown[]) => unknown)(...args);
+    }) as never);
+  }
+
+  it('⚠️ --corrigir --apply grava a coluna de AGORA, não a lida na varredura', async () => {
+    const id = await usuario();
+    const [lido, agora] = await Promise.all([perfil(), perfil()]);
+    await ds.query('UPDATE users SET roleId = ? WHERE id = ?', [lido.id, id]);
+    const espiao = noMeioDaVarredura(() =>
+      ds.query('UPDATE users SET roleId = ? WHERE id = ?', [agora.id, id]),
+    );
+    try {
+      await corrigirPerfis(ds, { aplicar: true, userIds: [id] });
+    } finally {
+      espiao.mockRestore();
+    }
+    expect(await perfisDoUsuario(ds, id)).toEqual({
+      coluna: agora.id,
+      tabela: [agora.id],
+    });
+  });
+
+  it('⚠️ --corrigir-d4 --apply: registra antes de gravar, confere de novo e devolve só quem mudou', async () => {
+    const [fora, virouColaborador] = await Promise.all([usuario(), usuario()]);
+    const { cursinho, doCursinho } = await cursinhoComPerfil();
+    await userRepository.definirPerfis(fora, [doCursinho.id]);
+    await userRepository.definirPerfis(virouColaborador, [doCursinho.id]);
+
+    const eventos: string[] = [];
+    const original = ds.transaction.bind(ds);
+    const espiao = jest.spyOn(ds, 'transaction').mockImplementation((async (
+      ...args: unknown[]
+    ) => {
+      eventos.push('grava');
+      // a pessoa vira colaboradora entre a varredura e a gravação dela
+      await colaboradorDe(virouColaborador, cursinho).catch(() => undefined);
+      return (original as (...a: unknown[]) => unknown)(...args);
+    }) as never);
+    let resultado: Awaited<ReturnType<typeof corrigirForaDoCursinho>>;
+    try {
+      resultado = await corrigirForaDoCursinho(ds, {
+        aplicar: true,
+        userIds: [fora, virouColaborador],
+        log: (c) =>
+          eventos.push(
+            c.pulado ? `pulado:${c.userId}` : `log:${c.userId}:${c.coluna}`,
+          ),
+      });
+    } finally {
+      espiao.mockRestore();
+    }
+
+    // cada caso entra no log, com a coluna que tinha, antes da gravação dele
+    expect(eventos.filter((e) => e.startsWith('log:'))).toHaveLength(2);
+    eventos.forEach((e, i) => {
+      if (e.startsWith('log:')) {
+        expect(e.endsWith(`:${doCursinho.id}`)).toBe(true);
+        expect(eventos[i + 1]).toBe('grava');
+      }
+    });
+    expect(resultado.casos.map((c) => c.userId)).toEqual([fora]);
+    // quem foi pulado fica dito no registro
+    expect(eventos).toContain(`pulado:${virouColaborador}`);
+    expect((await perfisDoUsuario(ds, virouColaborador)).coluna).toBe(
+      doCursinho.id,
+    );
+  });
+
+  it('⚠️ --corrigir-d4 recusa com divergência (rode --corrigir antes)', async () => {
+    const id = await usuario();
+    const { doCursinho } = await cursinhoComPerfil();
+    await userRepository.definirPerfis(id, [doCursinho.id]);
+    const plataforma = await perfil({ alterarPermissao: true });
+    // código antigo gravou só a coluna: ela é o dado mais novo
+    await ds.query('UPDATE users SET roleId = ? WHERE id = ?', [
+      plataforma.id,
+      id,
+    ]);
+
+    await expect(
+      corrigirForaDoCursinho(ds, { aplicar: true, userIds: [id] }),
+    ).rejects.toThrow(/--corrigir antes/);
+    expect((await perfisDoUsuario(ds, id)).coluna).toBe(plataforma.id);
+  });
 });
