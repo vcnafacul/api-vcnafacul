@@ -133,10 +133,10 @@ export class EngajamentoDoEventoService {
 
     const inscritosIds = new Set(inscricoes.map((i) => i.userId));
     const semInscricao = [...fezSim.keys()].filter((u) => !inscritosIds.has(u));
-    const nomes = await this.eventos.nomesDosUsuarios([
-      ...inscritosIds,
-      ...semInscricao,
-    ]);
+    const nomes = await this.eventos.nomesDosUsuarios(
+      [...inscritosIds, ...semInscricao],
+      cursinhoId,
+    );
 
     /*
       ⚠️ Card 38: "fez" conta na linha do que o aluno FEZ, e não na que ele

@@ -441,8 +441,8 @@ describe('Eventos de simulado (e2e)', () => {
       const u = await usuario();
       const id = randomUUID();
       await db.query(
-        `INSERT INTO student_course (id, cpf, email, user_id, partner_prep_course_id, applicationStatus)
-         VALUES (?, '000', 'a@a', ?, ?, ?)`,
+        `INSERT INTO student_course (id, first_name, last_name, birthday, cpf, email, user_id, partner_prep_course_id, applicationStatus)
+         VALUES (?, 'Aluno', 'Teste', '2000-01-01', '000', 'a@a', ?, ?, ?)`,
         [id, u, cursinhoId, status],
       );
       ids.alunos.push(id);
@@ -645,8 +645,8 @@ describe('Eventos de simulado (e2e)', () => {
       const u = await usuario();
       const id = randomUUID();
       await db.query(
-        `INSERT INTO student_course (id, cpf, email, user_id, partner_prep_course_id, applicationStatus)
-         VALUES (?, '000', 'a@a', ?, ?, ?)`,
+        `INSERT INTO student_course (id, first_name, last_name, birthday, cpf, email, user_id, partner_prep_course_id, applicationStatus)
+         VALUES (?, 'Aluno', 'Teste', '2000-01-01', '000', 'a@a', ?, ?, ?)`,
         [id, u, cursinhoId, status],
       );
       ids.alunos.push(id);
@@ -781,8 +781,8 @@ describe('Eventos de simulado (e2e)', () => {
         const u = await usuario();
         const id = randomUUID();
         await db.query(
-          `INSERT INTO student_course (id, cpf, email, user_id, partner_prep_course_id, applicationStatus)
-           VALUES (?, '000', 'a@a', ?, ?, 'Matriculado')`,
+          `INSERT INTO student_course (id, first_name, last_name, birthday, cpf, email, user_id, partner_prep_course_id, applicationStatus)
+           VALUES (?, 'Aluno', 'Teste', '2000-01-01', '000', 'a@a', ?, ?, 'Matriculado')`,
           [id, u, A],
         );
         ids.alunos.push(id);

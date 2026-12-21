@@ -211,11 +211,11 @@ export class AttendanceRecordService extends BaseService<AttendanceRecord> {
           : null,
         student: {
           name:
-            (studentAttendance.studentCourse.user.useSocialName
-              ? studentAttendance.studentCourse.user.socialName
-              : studentAttendance.studentCourse.user.firstName) +
+            (studentAttendance.studentCourse.useSocialName
+              ? studentAttendance.studentCourse.socialName
+              : studentAttendance.studentCourse.firstName) +
             ' ' +
-            studentAttendance.studentCourse.user.lastName,
+            studentAttendance.studentCourse.lastName,
           cod_enrolled: studentAttendance.studentCourse.cod_enrolled,
         },
       })),
@@ -415,10 +415,12 @@ export class AttendanceRecordService extends BaseService<AttendanceRecord> {
       for (const sa of record.studentAttendance) {
         if (!studentMap.has(sa.studentCourse.id)) {
           const user = sa.studentCourse.user;
+          // tickets/068: nome da matrícula; o e-mail continua no usuário.
+          const matricula = sa.studentCourse;
           const name =
-            user.useSocialName && user.socialName
-              ? user.socialName
-              : `${user.firstName} ${user.lastName}`;
+            matricula.useSocialName && matricula.socialName
+              ? matricula.socialName
+              : `${matricula.firstName} ${matricula.lastName}`;
           studentMap.set(sa.studentCourse.id, {
             id: sa.studentCourse.id,
             codEnrolled: sa.studentCourse.cod_enrolled,

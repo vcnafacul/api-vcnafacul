@@ -63,10 +63,11 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
     class: 'class.name',
     inscriptionCourse: 'inscription_course.name',
     schoolYear: 'course_period.year',
-    birthday: 'users.birthday',
+    // tickets/068: nome e nascimento vêm da matrícula, não do perfil global.
+    birthday: 'entity.birthday',
     // O nome exibido depende de `useSocialName`, que o banco nao resolve.
     // Ordenar pelo primeiro nome e a aproximacao mais util disponivel.
-    name: 'users.firstName',
+    name: 'entity.firstName',
   };
 
   /**
@@ -99,7 +100,7 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
 
     if (StudentCourseRepository.INVERTED_SORT_FIELDS.has(orderBy.field)) {
       return queryBuilder.orderBy(
-        'users.birthday',
+        'entity.birthday',
         orderBy.sort === 'ASC' ? 'DESC' : 'ASC',
       );
     }
@@ -137,8 +138,8 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
     const like = `%${termo.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
     const condicoes = [
       'entity.cod_enrolled LIKE :busca',
-      `(users.useSocialName = 1 AND (users.socialName LIKE :busca OR CONCAT(users.socialName, ' ', users.lastName) LIKE :busca))`,
-      `((users.useSocialName = 0 OR users.useSocialName IS NULL) AND CONCAT(users.firstName, ' ', users.lastName) LIKE :busca)`,
+      `(entity.useSocialName = 1 AND (entity.socialName LIKE :busca OR CONCAT(entity.socialName, ' ', entity.lastName) LIKE :busca))`,
+      `((entity.useSocialName = 0 OR entity.useSocialName IS NULL) AND CONCAT(entity.firstName, ' ', entity.lastName) LIKE :busca)`,
     ];
     if (search.incluirEmail) condicoes.push('users.email LIKE :busca');
 
@@ -196,7 +197,7 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
         const operador = operadores[filter.operator];
         if (operador) {
           queryBuilder = queryBuilder.andWhere(
-            `DATE(users.birthday) ${operador} :${bind}`,
+            `DATE(entity.birthday) ${operador} :${bind}`,
             { [bind]: dateValue },
           );
         }
@@ -239,15 +240,10 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
       .innerJoin('entity.user', 'users')
       .addSelect([
         'users.id',
-        'users.firstName',
-        'users.lastName',
-        'users.socialName',
         'users.email',
         'users.phone',
         'users.state',
         'users.city',
-        'users.birthday',
-        'users.useSocialName',
       ])
       .where({ ...where })
       .andWhere('entity.deletedAt IS NULL');
@@ -258,7 +254,6 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
       .leftJoinAndSelect('class.coursePeriod', 'course_period')
       .leftJoinAndSelect('entity.inscriptionCourse', 'inscription_course')
       .innerJoin('entity.user', 'users')
-      .addSelect(['users.birthday'])
       .where({ ...where })
       .andWhere('entity.deletedAt IS NULL');
 
@@ -331,14 +326,9 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
       // coluna de senha junto.
       .addSelect([
         'users.id',
-        'users.firstName',
-        'users.lastName',
-        'users.socialName',
-        'users.useSocialName',
         'users.email',
         'users.phone',
         'users.gender',
-        'users.birthday',
         'users.street',
         'users.number',
         'users.complement',
@@ -458,9 +448,6 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
       .where({ ...where })
       .innerJoin('entity.user', 'users')
       .addSelect([
-        'users.firstName',
-        'users.lastName',
-        'users.socialName',
         'users.email',
       ])
       .innerJoinAndSelect('entity.partnerPrepCourse', 'partnerPrepCourse')
@@ -476,9 +463,6 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
       .where({ id })
       .innerJoin('entity.user', 'users')
       .addSelect([
-        'users.firstName',
-        'users.lastName',
-        'users.socialName',
         'users.email',
       ])
       .innerJoinAndSelect('entity.partnerPrepCourse', 'partnerPrepCourse')
@@ -726,10 +710,6 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
         .innerJoin('entity.user', 'user')
         .addSelect([
           'user.id',
-          'user.firstName',
-          'user.lastName',
-          'user.socialName',
-          'user.useSocialName',
         ])
         .leftJoin('entity.class', 'class')
         .addSelect(['class.id', 'class.name'])
@@ -739,8 +719,8 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
         .andWhere('entity.deletedAt IS NULL')
         .andWhere(
           `(entity.cod_enrolled LIKE :padrao
-          OR CONCAT(user.firstName, ' ', user.lastName) LIKE :padrao
-          OR user.socialName LIKE :padrao)`,
+          OR CONCAT(entity.firstName, ' ', entity.lastName) LIKE :padrao
+          OR entity.socialName LIKE :padrao)`,
           { padrao },
         )
         // ⚠️ Ordem estável: sem ela o MySQL pode devolver dez quaisquer entre os
@@ -795,10 +775,6 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
       .innerJoin('entity.user', 'user')
       .addSelect([
         'user.id',
-        'user.firstName',
-        'user.lastName',
-        'user.socialName',
-        'user.useSocialName',
       ])
       .leftJoin('entity.class', 'class')
       .addSelect(['class.id', 'class.name'])
@@ -839,10 +815,6 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
       .innerJoin('entity.user', 'user')
       .addSelect([
         'user.id',
-        'user.firstName',
-        'user.lastName',
-        'user.socialName',
-        'user.useSocialName',
       ])
       .leftJoin('entity.class', 'class')
       .addSelect(['class.id', 'class.name'])

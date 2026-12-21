@@ -579,11 +579,11 @@ export class RelatorioService {
     e: StudentCourse,
     doMs?: LinhaDoMs,
   ): LinhaDoRelatorioDtoOutput {
-    const u = e.user;
+    // tickets/068: nome da matrícula, não do perfil global.
     const nome =
-      u?.useSocialName && u?.socialName
-        ? u.socialName
-        : `${u?.firstName ?? ''} ${u?.lastName ?? ''}`.trim();
+      e.useSocialName && e.socialName
+        ? e.socialName
+        : `${e.firstName ?? ''} ${e.lastName ?? ''}`.trim();
 
     return {
       usuario: e.userId,

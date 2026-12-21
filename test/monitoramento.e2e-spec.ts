@@ -166,9 +166,9 @@ describe('Monitoramento por cursinho (e2e)', () => {
     const id = randomUUID();
     const uid = userId ?? (await usuario());
     await db.query(
-      `INSERT INTO student_course (id, cpf, email, user_id, partner_prep_course_id, inscriptionCourseId,
+      `INSERT INTO student_course (id, first_name, last_name, birthday, cpf, email, user_id, partner_prep_course_id, inscriptionCourseId,
          applicationStatus, cod_enrolled, deleted_at, created_at)
-       VALUES (?, '000', 'a@a', ?, ?, ?, 'Em Análise', ?, ?, ?)`,
+       VALUES (?, 'Aluno', 'Teste', '2000-01-01', '000', 'a@a', ?, ?, ?, 'Em Análise', ?, ?, ?)`,
       [
         id,
         uid,

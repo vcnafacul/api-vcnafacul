@@ -121,8 +121,8 @@ describe('Chamada com risco de evasão (e2e)', () => {
     const userId = await usuario();
     const id = guarda('student_course', randomUUID());
     await db.query(
-      `INSERT INTO student_course (id, cpf, email, user_id, partner_prep_course_id, applicationStatus, classId, cod_enrolled)
-       VALUES (?, '000', 'a@a', ?, ?, 'Matriculado', ?, ?)`,
+      `INSERT INTO student_course (id, first_name, last_name, birthday, cpf, email, user_id, partner_prep_course_id, applicationStatus, classId, cod_enrolled)
+       VALUES (?, 'Aluno', 'Teste', '2000-01-01', '000', 'a@a', ?, ?, 'Matriculado', ?, ?)`,
       [id, userId, cursinhoId, classId, id.slice(0, 8)],
     );
     return id;

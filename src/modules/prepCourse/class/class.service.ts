@@ -153,9 +153,9 @@ export class ClassService extends BaseService<Class> {
       return {
         id: student.id,
         userId: student.userId,
-        name: student.user.useSocialName
-          ? `${student.user.socialName?.split(' ')[0]} ${student.user.lastName}`
-          : `${student.user.firstName} ${student.user.lastName}`,
+        name: student.useSocialName
+          ? `${student.socialName?.split(' ')[0]} ${student.lastName}`
+          : `${student.firstName} ${student.lastName}`,
         // cru: a mascara e aplicada depois do cache
         email: student.user.email,
         status: student.applicationStatus,
@@ -164,7 +164,7 @@ export class ClassService extends BaseService<Class> {
         updated_at: student.updatedAt,
         photo: student.photo,
         logs: student.logs,
-        birthday: student.user.birthday,
+        birthday: student.birthday,
         socioeconomic: student.socioeconomic,
         areaInterest: student.areaInterest,
         selectedCourses: student.selectedCourses,
@@ -269,9 +269,9 @@ export class ClassService extends BaseService<Class> {
 
         return {
           id: student.id,
-          name: student.user.useSocialName
-            ? `${student.user.socialName?.split(' ')[0]} ${student.user.lastName}`
-            : `${student.user.firstName} ${student.user.lastName}`,
+          name: student.useSocialName
+            ? `${student.socialName?.split(' ')[0]} ${student.lastName}`
+            : `${student.firstName} ${student.lastName}`,
           // cru: a mascara e aplicada depois do cache
           email: student.user.email,
           cod_enrolled: student.cod_enrolled,
@@ -441,9 +441,9 @@ export class ClassService extends BaseService<Class> {
     const students = classEntity.students.map((student) => {
       return {
         id: student.id,
-        name: student.user.useSocialName
-          ? `${student.user.socialName?.split(' ')[0]} ${student.user.lastName}`
-          : `${student.user.firstName} ${student.user.lastName}`,
+        name: student.useSocialName
+          ? `${student.socialName?.split(' ')[0]} ${student.lastName}`
+          : `${student.firstName} ${student.lastName}`,
         cod_enrolled: student.cod_enrolled,
         aulas: contagemPorAluno.get(student.id)?.aulas ?? 0,
         faltasNaoJustificadas: contagemPorAluno.get(student.id)?.faltas ?? 0,

@@ -53,13 +53,13 @@ export class CartaoRespostaResultadosService {
 
     return {
       estudantes: encontrados.map((s) => {
-        const u = s.user;
         return {
-          userId: u.id,
+          userId: s.user.id,
+          // tickets/068: nome da matrícula, não do perfil global.
           nome:
-            u.useSocialName && u.socialName
-              ? u.socialName
-              : `${u.firstName} ${u.lastName}`,
+            s.useSocialName && s.socialName
+              ? s.socialName
+              : `${s.firstName} ${s.lastName}`,
           matricula: s.cod_enrolled,
           // ⚠️ `null`, e não string vazia: estudante sem turma é caso real no
           // relatório geral do cursinho, e a tela decide como mostrar.
@@ -87,11 +87,11 @@ export class CartaoRespostaResultadosService {
       student.user.id,
     );
 
-    const u = student.user;
+    // tickets/068: nome da matrícula, não do perfil global.
     const nome =
-      u.useSocialName && u.socialName
-        ? u.socialName
-        : `${u.firstName} ${u.lastName}`;
+      student.useSocialName && student.socialName
+        ? student.socialName
+        : `${student.firstName} ${student.lastName}`;
 
     return {
       estudante: {

@@ -77,12 +77,7 @@ export class ClassRepository extends BaseRepository<Class> {
       .leftJoin('student_course.user', 'user')
       .addSelect([
         'user.id',
-        'user.firstName',
-        'user.lastName',
-        'user.socialName',
         'user.email',
-        'user.birthday',
-        'user.useSocialName',
       ])
       .leftJoinAndSelect('entity.admins', 'admins')
       .leftJoinAndSelect('entity.coursePeriod', 'course_period')
@@ -164,18 +159,16 @@ export class ClassRepository extends BaseRepository<Class> {
         'student_course.applicationStatus = :status',
         { status: StatusApplication.Enrolled },
       )
+      // tickets/068: o nome do aluno vem da matrícula, não do perfil global.
       .addSelect([
         'student_course.id',
         'student_course.userId',
         'student_course.cod_enrolled',
         'student_course.applicationStatus',
-      ])
-      .leftJoin('student_course.user', 'user')
-      .addSelect([
-        'user.firstName',
-        'user.lastName',
-        'user.socialName',
-        'user.useSocialName',
+        'student_course.firstName',
+        'student_course.lastName',
+        'student_course.socialName',
+        'student_course.useSocialName',
       ])
       .leftJoinAndSelect('entity.coursePeriod', 'course_period')
       .where('entity.id = :id', { id })
@@ -242,10 +235,6 @@ export class ClassRepository extends BaseRepository<Class> {
       .innerJoin('student.user', 'user')
       .addSelect([
         'user.id',
-        'user.firstName',
-        'user.lastName',
-        'user.socialName',
-        'user.useSocialName',
         'user.email',
       ])
       .leftJoinAndSelect(
