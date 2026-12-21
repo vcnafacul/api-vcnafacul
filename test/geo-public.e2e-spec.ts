@@ -18,6 +18,7 @@ import * as request from 'supertest';
 import { DataSource } from 'typeorm';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import { createNestAppTest } from './utils/createNestAppTest';
+import { atualizarComPerfil } from './utils/gravacao-dupla';
 
 jest.mock('src/shared/services/webhooks/discord.ts');
 jest.mock('src/shared/services/email/email.service');
@@ -208,7 +209,7 @@ describe('GET /geo/public (e2e)', () => {
       u.role = await dataSource
         .getRepository(Role)
         .save({ name: `geo-${randomUUID().slice(0, 8)}`, validarCursinho });
-      await userRepository.update(u);
+      await atualizarComPerfil(userRepository, u);
       const token = await jwtService.signAsync({ user: { id: u.id } });
       return `Bearer ${token}`;
     };

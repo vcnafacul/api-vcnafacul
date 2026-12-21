@@ -42,6 +42,7 @@ import { createStudentCourseDTOInputFaker } from './faker/create-student-course.
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import createFakeDocxBase64 from './utils/createFakeDocxBase64';
 import { createNestAppTest } from './utils/createNestAppTest';
+import { atualizarComPerfil } from './utils/gravacao-dupla';
 
 jest.mock('src/shared/services/email/email.service');
 jest.mock('src/shared/services/blob/blob-service.ts');
@@ -156,7 +157,7 @@ describe('Indicadores do cursinho (e2e)', () => {
     await userService.create(userDto);
     const user = await userRepository.findOneBy({ email: userDto.email });
     user.role = await papel(permissoes);
-    await userRepository.update(user);
+    await atualizarComPerfil(userRepository, user);
     const cursinho = await partnerService.create(
       { geoId: geo.id, representative: user.id },
       user.id,
@@ -979,7 +980,7 @@ describe('Indicadores do cursinho (e2e)', () => {
       await userService.create(userDto);
       const solto = await userRepository.findOneBy({ email: userDto.email });
       solto.role = await papel({ visualizarEstudantes: true });
-      await userRepository.update(solto);
+      await atualizarComPerfil(userRepository, solto);
       const bearer = `Bearer ${await jwt.signAsync({ user: { id: solto.id } }, { expiresIn: '1h' })}`;
       const semCursinho = await http()
         .get('/indicadores/resumo')
@@ -1008,7 +1009,7 @@ describe('Indicadores do cursinho (e2e)', () => {
       await userService.create(userDto);
       const admin = await userRepository.findOneBy({ email: userDto.email });
       admin.role = await papel({ alterarPermissao: true, ...extra });
-      await userRepository.update(admin);
+      await atualizarComPerfil(userRepository, admin);
       return {
         id: admin.id,
         bearer: `Bearer ${await jwt.signAsync({ user: { id: admin.id } }, { expiresIn: '1h' })}`,
@@ -1264,7 +1265,7 @@ describe('Indicadores do cursinho (e2e)', () => {
       await userService.create(userDto);
       const admin = await userRepository.findOneBy({ email: userDto.email });
       admin.role = await papel({ alterarPermissao: true });
-      await userRepository.update(admin);
+      await atualizarComPerfil(userRepository, admin);
       const bearer = `Bearer ${await jwt.signAsync({ user: { id: admin.id } }, { expiresIn: '1h' })}`;
       const [comoCursinho, comoAdmin] = await Promise.all([
         http().get('/indicadores').set('Authorization', c.bearer).expect(200),

@@ -17,6 +17,7 @@ import { DiscordWebhook } from 'src/shared/services/webhooks/discord';
 import * as request from 'supertest';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import { createNestAppTest } from './utils/createNestAppTest';
+import { atualizarComPerfil } from './utils/gravacao-dupla';
 
 jest.mock('src/shared/services/webhooks/discord.ts');
 // ⚠️ Sem isto, `userService.create` quebra tentando renderizar o template
@@ -120,7 +121,7 @@ describe('Caderno (e2e)', () => {
     await userService.create(userDto);
     const user = await userRepository.findOneBy({ email: userDto.email });
     user.role = role;
-    await userRepository.update(user);
+    await atualizarComPerfil(userRepository, user);
     return user;
   };
 

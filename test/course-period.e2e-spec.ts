@@ -23,6 +23,7 @@ import { CreateCoursePeriodDtoInputFaker } from './faker/create-course-period.dt
 import { CreateGeoDTOInputFaker } from './faker/create-geo.dto.input.faker';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import { createNestAppTest } from './utils/createNestAppTest';
+import { atualizarComPerfil } from './utils/gravacao-dupla';
 
 // Mock the EmailService globally
 jest.mock('src/shared/services/email/email.service');
@@ -151,7 +152,7 @@ describe('CoursePeriod (e2e)', () => {
 
     // Assign role to user
     user.role = role;
-    await userRepository.update(user);
+    await atualizarComPerfil(userRepository, user);
 
     // Create geo location
     const geoDto = CreateGeoDTOInputFaker();
@@ -387,7 +388,7 @@ describe('CoursePeriod (e2e)', () => {
 
     // Antes bastava estar logado para editar e excluir.
     user.role = semTurmas;
-    await userRepository.update(user);
+    await atualizarComPerfil(userRepository, user);
 
     await request(app.getHttpServer())
       .post('/course-period')

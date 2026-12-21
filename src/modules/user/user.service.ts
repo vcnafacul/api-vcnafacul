@@ -122,17 +122,24 @@ export class UserService extends BaseService<User> {
         throw new HttpException('Role não encontrada', HttpStatus.BAD_REQUEST);
       }
 
-      newUser.role = role;
       if (userDto.socialName) newUser.useSocialName = true;
       // `null` = confirmado; o default da coluna (agora) é "aguardando".
       if (opcoes.emailConfirmado) newUser.emailConfirmSended = null;
       if (opcoes.googleId) newUser.googleId = opcoes.googleId;
 
+      // tickets/066 01b: o perfil vai pela gravação dupla, na mesma transação.
+      const salvar = async (m: EntityManager) => {
+        const novo = await m
+          .getRepository(User)
+          .save(m.getRepository(User).create(newUser));
+        await this.userRepository.definirPerfis(novo.id, [role.id], m);
+        // quem chama emite a sessão com o perfil (ex.: cadastro pelo Google)
+        novo.role = role;
+        return novo;
+      };
       const user = opcoes.manager
-        ? await opcoes.manager
-            .getRepository(User)
-            .save(opcoes.manager.getRepository(User).create(newUser))
-        : await this.userRepository.create(newUser);
+        ? await salvar(opcoes.manager)
+        : await this.userRepository.transacao(salvar);
 
       this.logger.log('User created: ' + user.id + ' - ' + user.email);
       return user;
@@ -446,12 +453,8 @@ export class UserService extends BaseService<User> {
     if (!user) {
       throw new HttpException('User not found', HttpStatus.NOT_FOUND);
     }
-    const role = await this.roleRepository.findOneBy({ id: roleId });
-    if (!role) {
-      throw new HttpException('Role not found', HttpStatus.NOT_FOUND);
-    }
-    user.role = role;
-    await this.userRepository.update(user);
+    // tickets/066 01b: `definirPerfis` responde 404 se o perfil não existe.
+    await this.userRepository.definirPerfis(id, [roleId]);
   }
 
   async aggregateUsersByPeriod({

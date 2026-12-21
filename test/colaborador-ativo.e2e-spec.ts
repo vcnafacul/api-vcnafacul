@@ -20,7 +20,11 @@ import { FormService } from 'src/modules/vcnafacul-form/form/form.service';
 import { EmailService } from 'src/shared/services/email/email.service';
 import { DiscordWebhook } from 'src/shared/services/webhooks/discord';
 import * as request from 'supertest';
-import { DataSource } from 'typeorm';
+import {
+  atualizarComPerfil,
+  esperarGravacaoDupla,
+} from './utils/gravacao-dupla';
+import { DataSource, Repository } from 'typeorm';
 import { CreateGeoDTOInputFaker } from './faker/create-geo.dto.input.faker';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import { createNestAppTest } from './utils/createNestAppTest';
@@ -101,7 +105,7 @@ describe('Ativar e inativar colaborador (e2e)', () => {
   async function cursinho() {
     const representante = await novoUsuario();
     representante.role = await roleService.findOneBy({ name: 'admin' });
-    await userRepository.update(representante);
+    await atualizarComPerfil(userRepository, representante);
     const geo = await geoService.create(CreateGeoDTOInputFaker());
     const { id } = await partnerPrepCourseService.create(
       { geoId: geo.id, representative: representante.id },
@@ -131,7 +135,7 @@ describe('Ativar e inativar colaborador (e2e)', () => {
   async function membro(cursinhoId: string, funcao: Role) {
     const user = await novoUsuario();
     user.role = funcao;
-    await userRepository.update(user);
+    await atualizarComPerfil(userRepository, user);
     const colab = await dataSource.getRepository(Collaborator).save(
       Object.assign(new Collaborator(), {
         user,
@@ -181,6 +185,8 @@ describe('Ativar e inativar colaborador (e2e)', () => {
       guardada: c.professor.id,
       role: 'aluno',
     });
+    const aluno = await roleService.findOneBy({ name: 'aluno' });
+    await esperarGravacaoDupla(dataSource, prof.userId, aluno.id);
 
     const reativou = await ativo(gestor.token, prof.colabId, {
       actived: true,
@@ -195,12 +201,51 @@ describe('Ativar e inativar colaborador (e2e)', () => {
       guardada: null,
       role: c.professor.name,
     });
+    await esperarGravacaoDupla(dataSource, prof.userId, c.professor.id);
 
     const [log] = await dataSource.query(
       `SELECT COUNT(*) AS n FROM log_partner WHERE partner_id = ? AND description LIKE 'Colaborador %'`,
       [c.id],
     );
     expect(Number(log.n)).toBe(2);
+  });
+
+  it('excluir: o perfil depois da saída vai para a coluna e para a users_roles (066/01b)', async () => {
+    const c = await cursinho();
+    const gestor = await membro(c.id, c.gestao);
+    const prof = await membro(c.id, c.professor);
+
+    await request(app.getHttpServer())
+      .patch(`/collaborator/${prof.colabId}/excluir`)
+      .set({ Authorization: `Bearer ${gestor.token}` })
+      .send({})
+      .expect(200);
+
+    const aluno = await roleService.findOneBy({ name: 'aluno' });
+    await esperarGravacaoDupla(dataSource, prof.userId, aluno.id);
+  });
+
+  it('⚠️ excluir que falha depois de gravar o perfil desfaz a coluna e a users_roles (066/01b)', async () => {
+    const c = await cursinho();
+    const gestor = await membro(c.id, c.gestao);
+    const prof = await membro(c.id, c.professor);
+    await esperarGravacaoDupla(dataSource, prof.userId, c.professor.id);
+
+    // o último passo da transação (soft delete) falha
+    const falha = jest
+      .spyOn(Repository.prototype, 'softDelete')
+      .mockRejectedValueOnce(new Error('falha no meio'));
+    try {
+      await request(app.getHttpServer())
+        .patch(`/collaborator/${prof.colabId}/excluir`)
+        .set({ Authorization: `Bearer ${gestor.token}` })
+        .send({})
+        .expect(500);
+    } finally {
+      falha.mockRestore();
+    }
+
+    await esperarGravacaoDupla(dataSource, prof.userId, c.professor.id);
   });
 
   it('sem corpo alterna, como o client antigo', async () => {

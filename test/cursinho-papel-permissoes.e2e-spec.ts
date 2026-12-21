@@ -25,6 +25,7 @@ import { DataSource } from 'typeorm';
 import { CreateGeoDTOInputFaker } from './faker/create-geo.dto.input.faker';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import { createNestAppTest } from './utils/createNestAppTest';
+import { atualizarComPerfil } from './utils/gravacao-dupla';
 
 jest.mock('src/shared/services/email/email.service');
 jest.mock('src/shared/services/blob/blob-service.ts');
@@ -106,7 +107,7 @@ describe('Papel de cursinho só recebe permissões de cursinho (e2e)', () => {
     await userService.create(dto);
     const gestor = await userRepository.findOneBy({ email: dto.email });
     gestor.role = await roleService.findOneBy({ name: 'admin' });
-    await userRepository.update(gestor);
+    await atualizarComPerfil(userRepository, gestor);
     const geo = await geoService.create(CreateGeoDTOInputFaker());
     await partnerPrepCourseService.create(
       { geoId: geo.id, representative: gestor.id },

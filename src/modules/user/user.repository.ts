@@ -12,6 +12,18 @@ import { buildFullSeriesActive } from './handler/build-full-series-active';
 import { buildFullSeriesLastAccess } from './handler/build-full-series-last-access';
 import { User } from './user.entity';
 import { palavrasDaBusca } from './busca-de-usuario';
+import { gravarPerfis } from './perfis';
+
+/**
+ * tickets/066 01b: o `save` genérico não grava perfil — só o `gravarPerfis`.
+ * Com `role` carregado, o TypeORM regrava `users.roleId` quando o banco mudou
+ * entre a leitura e o save (troca de função concorrente), e a coluna voltaria
+ * ao perfil velho enquanto a `users_roles` fica com o novo. Com a relação
+ * `undefined`, ele não toca a FK.
+ */
+function semPerfis(user: User): User {
+  return Object.assign(new User(), user, { role: undefined, roles: undefined });
+}
 
 @Injectable()
 export class UserRepository extends BaseRepository<User> {
@@ -20,6 +32,22 @@ export class UserRepository extends BaseRepository<User> {
     protected readonly _entityManager: EntityManager,
   ) {
     super(_entityManager.getRepository(User));
+  }
+
+  /** tickets/066 01b: grava os perfis (coluna e `users_roles`) numa transação. */
+  async definirPerfis(
+    userId: string,
+    roleIds: string[],
+    manager?: EntityManager,
+  ): Promise<void> {
+    if (manager) return gravarPerfis(manager, userId, roleIds);
+    await this._entityManager.transaction((m) =>
+      gravarPerfis(m, userId, roleIds),
+    );
+  }
+
+  transacao<T>(fn: (m: EntityManager) => Promise<T>): Promise<T> {
+    return this._entityManager.transaction(fn);
   }
 
   /**
@@ -105,12 +133,12 @@ export class UserRepository extends BaseRepository<User> {
 
   async update(user: User) {
     user.updatedAt = new Date();
-    await this.repository.save(user);
+    await this.repository.save(semPerfis(user));
   }
 
   async updateLastAcess(user: User) {
     user.lastAccess = new Date();
-    await this.repository.save(user);
+    await this.repository.save(semPerfis(user));
   }
 
   async deleteUser(user: User) {

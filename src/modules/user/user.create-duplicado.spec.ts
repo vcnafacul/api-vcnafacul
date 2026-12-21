@@ -28,7 +28,8 @@ describe('UserService.createUser — email duplicado no banco', () => {
 
   function montar(erroDoBanco: unknown) {
     const userRepository = {
-      create: jest.fn().mockRejectedValue(erroDoBanco),
+      // tickets/066 01b: a conta nasce numa transação com a gravação dupla.
+      transacao: jest.fn().mockRejectedValue(erroDoBanco),
     };
     const roleRepository = {
       findOneBy: jest.fn().mockResolvedValue({ id: 'r1', name: 'aluno' }),
