@@ -4872,6 +4872,12 @@ describe('StudentCourse (e2e)', () => {
       expect(await contarCancelamentos()).toBe(antes);
     }, 100000);
 
+    /** O e-mail sai em segundo plano (não segura a resposta): espera ele. */
+    const ate = async (condicao: () => boolean) => {
+      for (let i = 0; i < 50 && !condicao(); i++)
+        await new Promise((r) => setTimeout(r, 20));
+    };
+
     it('avisa o estudante por e-mail: cursinho, campos e justificativa; sem o colaborador (068/06)', async () => {
       const { representative, token, studentId, user } = await montar({
         socialName: undefined,
@@ -4886,6 +4892,7 @@ describe('StudentCourse (e2e)', () => {
         justificativa,
       }).expect(200);
 
+      await ate(() => enviar.mock.calls.length > 0);
       expect(enviar).toHaveBeenCalledTimes(1);
       const dados = enviar.mock.calls[0][0];
       const [cursinho] = await dataSource.query(
@@ -4923,6 +4930,7 @@ describe('StudentCourse (e2e)', () => {
           [studentId],
         );
         expect(m.last_name).toBe('Sobrenome Certo');
+        await ate(() => erro.mock.calls.length > 0);
         expect(erro).toHaveBeenCalledWith(expect.stringContaining('SMTP fora'));
       } finally {
         erro.mockRestore();

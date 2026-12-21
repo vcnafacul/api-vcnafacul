@@ -43,6 +43,16 @@ function valor(campo: string, v: unknown): string {
   return String(v);
 }
 
+/**
+ * A justificativa é texto livre do colaborador: um CPF digitado nela sairia
+ * completo. Mascara toda sequência com cara de CPF (com ou sem pontuação).
+ */
+export function semCpfCompleto(texto: string): string {
+  return texto.replace(/(?<!\d)\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?!\d)/g, (cpf) =>
+    maskCpf(cpf),
+  );
+}
+
 /** As linhas do e-mail, na ordem do cadastro: "Rótulo: antes → depois". */
 export function linhasDaAlteracao(
   campos: Campos,
@@ -87,7 +97,8 @@ function Email({ nome, nomeCursinho, campos, justificativa }: Props) {
             ))}
           </Section>
           <Text style={paragraph}>
-            <strong>Motivo informado pelo cursinho:</strong> {justificativa}
+            <strong>Motivo informado pelo cursinho:</strong>{' '}
+            {semCpfCompleto(justificativa)}
           </Text>
           <Text style={paragraph}>
             Se algum dado não estiver certo, procure a coordenação do{' '}
