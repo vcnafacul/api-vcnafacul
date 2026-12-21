@@ -14,7 +14,6 @@ import { CollaboratorRepository } from '../prepCourse/collaborator/collaborator.
 import { AfinidadeDto } from '../prepCourse/collaborator/dtos/collaborator-frentes.dto.output';
 import { StudentCourseRepository } from '../prepCourse/studentCourse/student-course.repository';
 import { chavesDoToken, tem } from '../role/permissoes-efetivas';
-import { Role } from '../role/role.entity';
 import { RoleRepository } from '../role/role.repository';
 import { FrenteProxyService } from '../simulado/frente/frente.service';
 import { MateriaProxyService } from '../simulado/materia/materia.service';
