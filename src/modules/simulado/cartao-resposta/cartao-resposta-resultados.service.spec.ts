@@ -10,13 +10,11 @@ function setup(over: any = {}) {
     findByEnrollmentCodeAndPrepCourse: jest.fn().mockResolvedValue({
       userId: 'u-aluno',
       cod_enrolled: 'MAT1',
-      user: {
-        id: 'u-aluno',
-        firstName: 'Ana',
-        lastName: 'Silva',
-        useSocialName: false,
-        socialName: null,
-      },
+      user: { id: 'u-aluno' },
+      firstName: 'Ana',
+      lastName: 'Silva',
+      useSocialName: false,
+      socialName: null,
     }),
     ...over.studentCourseRepository,
   };
@@ -55,13 +53,11 @@ it('nome social quando useSocialName', async () => {
       findByEnrollmentCodeAndPrepCourse: jest.fn().mockResolvedValue({
         userId: 'u',
         cod_enrolled: 'M',
-        user: {
-          id: 'u',
-          firstName: 'A',
-          lastName: 'B',
-          useSocialName: true,
-          socialName: 'Nome Social',
-        },
+        user: { id: 'u' },
+        firstName: 'A',
+        lastName: 'B',
+        useSocialName: true,
+        socialName: 'Nome Social',
       }),
     },
   });
@@ -102,13 +98,11 @@ const montar = (encontrados: any[] = []) => {
 const estudante = (over: any = {}) => ({
   cod_enrolled: '20250185',
   class: { id: 't1', name: 'Turma A' },
-  user: {
-    id: 'u1',
-    firstName: 'Cleyton',
-    lastName: 'Biffe',
-    socialName: null,
-    useSocialName: false,
-  },
+  user: { id: 'u1' },
+  firstName: 'Cleyton',
+  lastName: 'Biffe',
+  socialName: null,
+  useSocialName: false,
   ...over,
 });
 
@@ -188,13 +182,11 @@ describe('CartaoRespostaResultadosService.buscarEstudantes', () => {
   it('⚠️ usa o nome social quando o estudante pediu', async () => {
     const { svc } = montar([
       estudante({
-        user: {
-          id: 'u2',
-          firstName: 'Jose',
-          lastName: 'Souza',
-          socialName: 'Maria Souza',
-          useSocialName: true,
-        },
+        user: { id: 'u2' },
+        firstName: 'Jose',
+        lastName: 'Souza',
+        socialName: 'Maria Souza',
+        useSocialName: true,
       }),
     ]);
 

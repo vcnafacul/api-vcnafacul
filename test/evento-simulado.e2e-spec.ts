@@ -441,9 +441,10 @@ describe('Eventos de simulado (e2e)', () => {
       const u = await usuario();
       const id = randomUUID();
       await db.query(
+        // tickets/068: a matrícula leva o nome do usuário, como na inscrição.
         `INSERT INTO student_course (id, first_name, last_name, birthday, cpf, email, user_id, partner_prep_course_id, applicationStatus)
-         VALUES (?, 'Aluno', 'Teste', '2000-01-01', '000', 'a@a', ?, ?, ?)`,
-        [id, u, cursinhoId, status],
+         SELECT ?, u.firstName, u.lastName, u.birthday, '000', 'a@a', u.id, ?, ? FROM users u WHERE u.id = ?`,
+        [id, cursinhoId, status, u],
       );
       ids.alunos.push(id);
       return u;
@@ -645,9 +646,10 @@ describe('Eventos de simulado (e2e)', () => {
       const u = await usuario();
       const id = randomUUID();
       await db.query(
+        // tickets/068: a matrícula leva o nome do usuário, como na inscrição.
         `INSERT INTO student_course (id, first_name, last_name, birthday, cpf, email, user_id, partner_prep_course_id, applicationStatus)
-         VALUES (?, 'Aluno', 'Teste', '2000-01-01', '000', 'a@a', ?, ?, ?)`,
-        [id, u, cursinhoId, status],
+         SELECT ?, u.firstName, u.lastName, u.birthday, '000', 'a@a', u.id, ?, ? FROM users u WHERE u.id = ?`,
+        [id, cursinhoId, status, u],
       );
       ids.alunos.push(id);
       return u;
@@ -782,8 +784,8 @@ describe('Eventos de simulado (e2e)', () => {
         const id = randomUUID();
         await db.query(
           `INSERT INTO student_course (id, first_name, last_name, birthday, cpf, email, user_id, partner_prep_course_id, applicationStatus)
-           VALUES (?, 'Aluno', 'Teste', '2000-01-01', '000', 'a@a', ?, ?, 'Matriculado')`,
-          [id, u, A],
+           SELECT ?, u.firstName, u.lastName, u.birthday, '000', 'a@a', u.id, ?, 'Matriculado' FROM users u WHERE u.id = ?`,
+          [id, A, u],
         );
         ids.alunos.push(id);
         return u;

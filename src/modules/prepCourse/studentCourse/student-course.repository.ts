@@ -447,9 +447,7 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
       .createQueryBuilder('entity')
       .where({ ...where })
       .innerJoin('entity.user', 'users')
-      .addSelect([
-        'users.email',
-      ])
+      .addSelect(['users.email'])
       .innerJoinAndSelect('entity.partnerPrepCourse', 'partnerPrepCourse')
       .innerJoinAndSelect('partnerPrepCourse.geo', 'geo')
       .innerJoin('entity.inscriptionCourse', 'inscriptionCourse')
@@ -462,9 +460,7 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
       .createQueryBuilder('entity')
       .where({ id })
       .innerJoin('entity.user', 'users')
-      .addSelect([
-        'users.email',
-      ])
+      .addSelect(['users.email'])
       .innerJoinAndSelect('entity.partnerPrepCourse', 'partnerPrepCourse')
       .innerJoinAndSelect('partnerPrepCourse.geo', 'geo')
       .innerJoin('entity.inscriptionCourse', 'inscriptionCourse')
@@ -708,9 +704,7 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
         .innerJoin('entity.partnerPrepCourse', 'ppc')
         .where('ppc.id = :prepCourseId', { prepCourseId })
         .innerJoin('entity.user', 'user')
-        .addSelect([
-          'user.id',
-        ])
+        .addSelect(['user.id'])
         .leftJoin('entity.class', 'class')
         .addSelect(['class.id', 'class.name'])
         .andWhere('entity.applicationStatus = :status', {
@@ -773,9 +767,7 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
       .where('ppc.id = :prepCourseId', { prepCourseId })
       .andWhere('entity.user_id IN (:...userIds)', { userIds })
       .innerJoin('entity.user', 'user')
-      .addSelect([
-        'user.id',
-      ])
+      .addSelect(['user.id'])
       .leftJoin('entity.class', 'class')
       .addSelect(['class.id', 'class.name'])
       .andWhere('entity.deletedAt IS NULL')
@@ -813,9 +805,7 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
       .innerJoin('entity.partnerPrepCourse', 'ppc')
       .where('ppc.id = :prepCourseId', { prepCourseId })
       .innerJoin('entity.user', 'user')
-      .addSelect([
-        'user.id',
-      ])
+      .addSelect(['user.id'])
       .leftJoin('entity.class', 'class')
       .addSelect(['class.id', 'class.name'])
       .andWhere('entity.applicationStatus = :status', {

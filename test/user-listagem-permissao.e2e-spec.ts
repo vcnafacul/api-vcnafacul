@@ -307,6 +307,9 @@ describe('GET /user e GET /user/:id — permissão (e2e)', () => {
         await repo.save({
           userId: pessoa.id,
           user: { id: pessoa.id },
+          firstName: pessoa.firstName,
+          lastName: pessoa.lastName,
+          birthday: new Date('2000-01-01'),
           cpf: '00000000000',
           email: pessoa.email,
           partnerPrepCourse: { id: cursinho.id },

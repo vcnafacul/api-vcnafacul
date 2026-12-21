@@ -175,7 +175,9 @@ export class InscriptionCourseRepository extends LinkedListRepository<
         position,
         // tickets/068: nome da matrícula, não do perfil global.
         name: `${
-          currentNode.socialName ? currentNode.socialName : currentNode.firstName
+          currentNode.socialName
+            ? currentNode.socialName
+            : currentNode.firstName
         } ${currentNode.lastName}`,
         email: currentNode.user.email,
       });

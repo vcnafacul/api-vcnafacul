@@ -193,10 +193,12 @@ describe('StudentCourseRepository.findAllBy — busca por texto', () => {
       incluirEmail: false,
     }))!;
     expect(sql).toContain('entity.cod_enrolled LIKE :busca');
-    expect(sql).toMatch(/users\.useSocialName = 1 AND .*users\.socialName/);
+    // tickets/068: o nome casado é o da matrícula, não o do perfil global.
+    expect(sql).toMatch(/entity\.useSocialName = 1 AND .*entity\.socialName/);
     expect(sql).toMatch(
-      /users\.useSocialName = 0 OR users\.useSocialName IS NULL\) AND CONCAT\(users\.firstName/,
+      /entity\.useSocialName = 0 OR entity\.useSocialName IS NULL\) AND CONCAT\(entity\.firstName/,
     );
+    expect(sql).not.toMatch(/users\.(firstName|socialName)/);
     expect(params).toEqual({ busca: '%ana%' });
   });
 

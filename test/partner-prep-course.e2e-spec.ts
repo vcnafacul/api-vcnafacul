@@ -320,6 +320,9 @@ describe('PartnerPrepCourse (e2e)', () => {
       await repo.save(
         repo.create({
           userId,
+          firstName: 'Aluno',
+          lastName: 'Teste',
+          birthday: new Date('2000-01-01'),
           cpf: '00000000000',
           email: `aluno-${Date.now()}-${Math.random()}@example.com`,
           applicationStatus,

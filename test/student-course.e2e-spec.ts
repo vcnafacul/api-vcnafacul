@@ -402,50 +402,24 @@ describe('StudentCourse (e2e)', () => {
     expect(Number(m.use_social_name)).toBe(0);
   }, 30000);
 
-  it('script copia os dados do usuário para matrícula antiga, em lotes e sem repetir (068/03a)', async () => {
-    const inscritos = [
-      await inscreverEstudante(),
-      await inscreverEstudante({ socialName: undefined }),
-      await inscreverEstudante(),
-    ];
-    const ids = inscritos.map((i) => i.studentId);
-    // matrículas de antes do 03a: sem os dados
-    await dataSource.query(
-      `UPDATE student_course SET first_name = NULL, last_name = NULL,
-         birthday = NULL, social_name = NULL, use_social_name = 0 WHERE id IN (?)`,
-      [ids],
-    );
+  it('script de cópia não acha nada com o NOT NULL ligado (068/03b)', async () => {
+    // 03a copiou; o 03b proíbe matrícula sem nome e nascimento. O script fica
+    // para um banco local que ainda não rodou a cópia antes da migration.
+    await inscreverEstudante();
+    await expect(
+      dataSource.query(
+        `UPDATE student_course SET first_name = NULL ORDER BY created_at DESC LIMIT 1`,
+      ),
+    ).rejects.toThrow();
 
-    const seco = await copiarDadosPessoais(dataSource, { aplicar: false });
-    expect(seco.pendentesAntes).toBeGreaterThanOrEqual(3);
-    for (const id of ids) {
-      expect((await dadosDaMatricula(id)).first_name).toBeNull();
-    }
-
-    // lote 2 com 3 pendentes: o laço precisa de pelo menos duas voltas
     const r = await copiarDadosPessoais(dataSource, { aplicar: true, lote: 2 });
-    expect(r.copiadas).toBeGreaterThanOrEqual(3);
-    expect(r.pendentesDepois).toBe(r.semUsuario);
-
-    for (const { studentId, userId } of inscritos) {
-      const [u] = await dataSource.query(
-        'SELECT firstName, lastName, birthday, socialName, useSocialName FROM users WHERE id = ?',
-        [userId],
-      );
-      const m = await dadosDaMatricula(studentId);
-      expect(m.first_name).toBe(u.firstName);
-      expect(m.last_name).toBe(u.lastName);
-      expect(new Date(m.birthday).getTime()).toBe(
-        new Date(u.birthday).getTime(),
-      );
-      expect(m.social_name).toBe(u.socialName);
-      expect(Number(m.use_social_name)).toBe(Number(u.useSocialName));
-    }
-
-    // idempotente: não reescreve quem já tem os dados
-    const deNovo = await copiarDadosPessoais(dataSource, { aplicar: true });
-    expect(deNovo.copiadas).toBe(0);
-  }, 60000);
+    expect(r).toEqual({
+      pendentesAntes: 0,
+      semUsuario: 0,
+      copiadas: 0,
+      pendentesDepois: 0,
+    });
+  }, 30000);
 
   it('cpf invalid', async () => {
     const userDto = CreateUserDtoInputFaker();
