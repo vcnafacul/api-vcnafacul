@@ -4631,9 +4631,9 @@ describe('StudentCourse (e2e)', () => {
         applicationStatus: antes.applicationStatus,
       });
       expect(Number(m.use_social_name)).toBe(1);
-      // meia-noite de São Paulo (03:00 UTC), como a inscrição grava
+      // meio-dia UTC: o mesmo dia em todos os fusos do Brasil
       expect(new Date(m.birthday).toISOString()).toBe(
-        `${anosAtras(16)}T03:00:00.000Z`,
+        `${anosAtras(16)}T12:00:00.000Z`,
       );
       const [g] = await dataSource.query(
         'SELECT fullName, cpf FROM legal_guardian WHERE student_course_id = ?',

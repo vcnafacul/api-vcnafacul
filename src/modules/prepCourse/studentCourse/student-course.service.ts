@@ -2288,11 +2288,11 @@ export class StudentCourseService extends BaseService<StudentCourse> {
       v ? formatarCpf(String(v)) : null,
     );
     if (dto.birthday !== undefined) {
-      // Meia-noite de São Paulo, como a inscrição grava (o DatePicker manda a
-      // meia-noite local): à meia-noite UTC, as telas — que mostram no fuso de
-      // São Paulo — exibiriam o dia anterior. (O Brasil não tem horário de
-      // verão desde 2019.)
-      const nascimento = new Date(`${dto.birthday}T00:00:00-03:00`);
+      // Meio-dia UTC: o mesmo dia em todos os fusos do Brasil (UTC-2 a UTC-5),
+      // tanto nas telas (que mostram no fuso do navegador) quanto lido pelas
+      // partes UTC. À meia-noite UTC o dia anterior aparecia em São Paulo; à
+      // meia-noite de São Paulo, nos fusos a oeste (AM, MT, MS, RO, RR, AC).
+      const nascimento = new Date(`${dto.birthday}T12:00:00Z`);
       if (Number.isNaN(nascimento.getTime())) {
         throw new HttpException(
           'Data de nascimento inválida',
