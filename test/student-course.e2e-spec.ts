@@ -351,7 +351,7 @@ describe('StudentCourse (e2e)', () => {
       )
     )[0];
 
-  const inscreverEstudante = async () => {
+  const inscreverEstudante = async (alterar: Record<string, unknown> = {}) => {
     const { representative } = await createPartnerPrepCourse();
     const inscription = await inscriptionCourseService.create(
       CreateInscriptionCourseDTOInputFaker(),
@@ -360,7 +360,10 @@ describe('StudentCourse (e2e)', () => {
     const userDto = CreateUserDtoInputFaker();
     await userService.create(userDto);
     const user = await userRepository.findOneBy({ email: userDto.email });
-    const dto = createStudentCourseDTOInputFaker(user.id, inscription.id);
+    const dto = {
+      ...createStudentCourseDTOInputFaker(user.id, inscription.id),
+      ...alterar,
+    };
     const token = await jwtService.signAsync(
       { user: { id: user.id } },
       { expiresIn: '2h' },
@@ -370,7 +373,7 @@ describe('StudentCourse (e2e)', () => {
       .send(dto)
       .set({ Authorization: `Bearer ${token}` })
       .expect(201);
-    return { dto, studentId: res.body.id as string, userId: user.id };
+    return { dto, studentId: res.body.id as string, userId: user.id, user };
   };
 
   it('inscrição grava nome, nascimento e nome social na matrícula (068/03a)', async () => {
@@ -387,38 +390,62 @@ describe('StudentCourse (e2e)', () => {
     expect(Number(m.use_social_name)).toBe(1);
   }, 30000);
 
+  it('inscrição sem nome social e com nome vazio: matrícula fica com o do usuário (068/03a)', async () => {
+    const { studentId, user } = await inscreverEstudante({
+      socialName: undefined,
+      firstName: '',
+    });
+
+    const m = await dadosDaMatricula(studentId);
+    // `updateUserInformation` mantém o nome do cadastro quando o da inscrição vem vazio
+    expect(m.first_name).toBe(user.firstName);
+    expect(Number(m.use_social_name)).toBe(0);
+  }, 30000);
+
   it('script copia os dados do usuário para matrícula antiga, em lotes e sem repetir (068/03a)', async () => {
-    const { studentId, userId } = await inscreverEstudante();
-    // matrícula de antes do 03a: sem os dados
+    const inscritos = [
+      await inscreverEstudante(),
+      await inscreverEstudante({ socialName: undefined }),
+      await inscreverEstudante(),
+    ];
+    const ids = inscritos.map((i) => i.studentId);
+    // matrículas de antes do 03a: sem os dados
     await dataSource.query(
       `UPDATE student_course SET first_name = NULL, last_name = NULL,
-         birthday = NULL, social_name = NULL, use_social_name = 0 WHERE id = ?`,
-      [studentId],
-    );
-    const [u] = await dataSource.query(
-      'SELECT firstName, lastName, birthday, socialName, useSocialName FROM users WHERE id = ?',
-      [userId],
+         birthday = NULL, social_name = NULL, use_social_name = 0 WHERE id IN (?)`,
+      [ids],
     );
 
     const seco = await copiarDadosPessoais(dataSource, { aplicar: false });
-    expect(seco.pendentesAntes).toBeGreaterThanOrEqual(1);
-    expect((await dadosDaMatricula(studentId)).first_name).toBeNull();
+    expect(seco.pendentesAntes).toBeGreaterThanOrEqual(3);
+    for (const id of ids) {
+      expect((await dadosDaMatricula(id)).first_name).toBeNull();
+    }
 
-    const r = await copiarDadosPessoais(dataSource, { aplicar: true, lote: 1 });
-    expect(r.copiadas).toBeGreaterThanOrEqual(1);
+    // lote 2 com 3 pendentes: o laço precisa de pelo menos duas voltas
+    const r = await copiarDadosPessoais(dataSource, { aplicar: true, lote: 2 });
+    expect(r.copiadas).toBeGreaterThanOrEqual(3);
     expect(r.pendentesDepois).toBe(r.semUsuario);
 
-    const m = await dadosDaMatricula(studentId);
-    expect(m.first_name).toBe(u.firstName);
-    expect(m.last_name).toBe(u.lastName);
-    expect(new Date(m.birthday).getTime()).toBe(new Date(u.birthday).getTime());
-    expect(m.social_name).toBe(u.socialName);
-    expect(Number(m.use_social_name)).toBe(Number(u.useSocialName));
+    for (const { studentId, userId } of inscritos) {
+      const [u] = await dataSource.query(
+        'SELECT firstName, lastName, birthday, socialName, useSocialName FROM users WHERE id = ?',
+        [userId],
+      );
+      const m = await dadosDaMatricula(studentId);
+      expect(m.first_name).toBe(u.firstName);
+      expect(m.last_name).toBe(u.lastName);
+      expect(new Date(m.birthday).getTime()).toBe(
+        new Date(u.birthday).getTime(),
+      );
+      expect(m.social_name).toBe(u.socialName);
+      expect(Number(m.use_social_name)).toBe(Number(u.useSocialName));
+    }
 
     // idempotente: não reescreve quem já tem os dados
     const deNovo = await copiarDadosPessoais(dataSource, { aplicar: true });
     expect(deNovo.copiadas).toBe(0);
-  }, 30000);
+  }, 60000);
 
   it('cpf invalid', async () => {
     const userDto = CreateUserDtoInputFaker();
