@@ -257,9 +257,12 @@ export class CollaboratorService extends BaseService<Collaborator> {
     }
     const ativar = actived ?? !collaborator.actived;
     const user = collaborator.user;
-    // tickets/066: nesta fase cada pessoa tem um perfil; a lista vem no 07c.
+    // tickets/066: o que se guarda ao inativar ainda é um perfil (a lista é do
+    // 07c); a escalada já olha todos: o alvo é admin se ALGUM perfil é.
     const funcaoAtual = perfilPrincipal(user.roles) ?? null;
-    const funcaoEmJogo = ativar ? collaborator.roleBeforeInactive : funcaoAtual;
+    const alvoEhAdmin = ativar
+      ? !!collaborator.roleBeforeInactive?.gerenciarPermissoesCursinho
+      : tem(user.roles, Permissions.gerenciarPermissoesCursinho);
 
     const motivos = motivosParaNaoAtivar({
       quemPedeId,
@@ -271,7 +274,7 @@ export class CollaboratorService extends BaseService<Collaborator> {
       alvo: {
         userId: user.id,
         cursinhoId: collaborator.partnerPrepCourse?.id ?? null,
-        ehAdmin: !!funcaoEmJogo?.gerenciarPermissoesCursinho,
+        ehAdmin: alvoEhAdmin,
       },
     });
     if (motivos.length > 0) {
@@ -368,7 +371,10 @@ export class CollaboratorService extends BaseService<Collaborator> {
       alvo: {
         userId: user.id,
         cursinhoId: cursinho.id,
-        ehAdmin: !!funcaoAnterior?.gerenciarPermissoesCursinho,
+        // tickets/066: ativo é admin se ALGUM perfil é; inativo, pelo guardado
+        ehAdmin: collaborator.actived
+          ? tem(user.roles, Permissions.gerenciarPermissoesCursinho)
+          : !!collaborator.roleBeforeInactive?.gerenciarPermissoesCursinho,
       },
     }).map((m) => TEXTO_DO_MOTIVO_DE_EXCLUSAO[m]);
     if (

@@ -129,6 +129,13 @@ describe('Ativar e inativar colaborador (e2e)', () => {
       }),
       gestao: await funcao('Gestão', { gerenciarColaboradores: true }),
       professor: await funcao('Professor', {}),
+      // tickets/066: nomes que garantem a ordem do perfil principal (menor nome)
+      aComum: await funcao('A-comum', {}),
+      zAdmin: await funcao('Z-admin', {
+        gerenciarColaboradores: true,
+        gerenciarPermissoesCursinho: true,
+      }),
+      zGestao: await funcao('Z-gestao', { gerenciarColaboradores: true }),
     };
   }
 
@@ -249,25 +256,38 @@ describe('Ativar e inativar colaborador (e2e)', () => {
     await esperarGravacaoDupla(dataSource, prof.userId, c.professor.id);
   });
 
-  it('⚠️ escalada com dois perfis: o segundo é de admin → a gestão não inativa (066/02b)', async () => {
+  /** O perfil principal (o que a coluna antiga guarda) é o de menor nome. */
+  const principalDe = async (userId: string) => {
+    const [u] = await dataSource.query(
+      'SELECT roleId FROM users WHERE id = ?',
+      [userId],
+    );
+    return u.roleId as string;
+  };
+
+  it('⚠️ escalada com dois perfis: o de admin NÃO é o principal → a gestão não inativa nem exclui (066/02b)', async () => {
     const c = await cursinho();
     const gestor = await membro(c.id, c.gestao);
-    const alvo = await membro(c.id, c.professor);
-    await userRepository.definirPerfis(alvo.userId, [
-      c.professor.id,
-      c.coordenacao.id,
-    ]);
+    const alvo = await membro(c.id, c.aComum);
+    await userRepository.definirPerfis(alvo.userId, [c.aComum.id, c.zAdmin.id]);
+    expect(await principalDe(alvo.userId)).toBe(c.aComum.id);
 
     await ativo(gestor.token, alvo.colabId, { actived: false }).expect(403);
+    await request(app.getHttpServer())
+      .patch(`/collaborator/${alvo.colabId}/excluir`)
+      .set({ Authorization: `Bearer ${gestor.token}` })
+      .send({})
+      .expect(403);
   });
 
-  it('dois perfis, só o segundo gerencia colaboradores: inativa (066/02b)', async () => {
+  it('quem pede com dois perfis: o que gerencia colaboradores NÃO é o principal → inativa (066/02b)', async () => {
     const c = await cursinho();
-    const gestor = await membro(c.id, c.professor);
+    const gestor = await membro(c.id, c.aComum);
     await userRepository.definirPerfis(gestor.userId, [
-      c.professor.id,
-      c.gestao.id,
+      c.aComum.id,
+      c.zGestao.id,
     ]);
+    expect(await principalDe(gestor.userId)).toBe(c.aComum.id);
     const alvo = await membro(c.id, c.professor);
 
     await ativo(gestor.token, alvo.colabId, { actived: false }).expect(200);
