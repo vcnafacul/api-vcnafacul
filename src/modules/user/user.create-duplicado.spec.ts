@@ -31,14 +31,10 @@ describe('UserService.createUser — email duplicado no banco', () => {
       // tickets/066 01b: a conta nasce numa transação com a gravação dupla.
       transacao: jest.fn().mockRejectedValue(erroDoBanco),
     };
-    const roleRepository = {
-      findOneBy: jest.fn().mockResolvedValue({ id: 'r1', name: 'aluno' }),
-    };
     const discordWebhook = { sendMessage: jest.fn() };
     const envService = { get: jest.fn().mockReturnValue('test') };
     const service = new UserService(
       userRepository as any,
-      roleRepository as any,
       {} as any, // jwtService
       {} as any, // emailService
       {} as any, // collaboratorRepository

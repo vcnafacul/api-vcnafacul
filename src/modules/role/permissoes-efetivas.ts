@@ -46,13 +46,33 @@ export function permissoesEfetivas(
 /**
  * A lista `roles` do JWT. ⚠️ Reproduz o `mapperRole` antigo: toda chave
  * verdadeira menos id/datas/nome — `base` e `isRecommended` vão junto, como
- * sempre foram. Só o perfil `aluno` vira `['aluno']` (sai no card 05a).
+ * sempre foram. Sem perfil e só o `aluno` dão `[]` (era `['aluno']`, até o
+ * card 05a): os dois têm de dar o mesmo token. O `aluno` vai pelo nome porque
+ * `base`/`isRecommended` dele entrariam na lista.
  */
 export function chavesDoToken(roles: Role[] | undefined | null): string[] {
-  if (roles?.length && roles.every((r) => r.name === 'aluno')) {
-    return ['aluno'];
-  }
+  if (roles?.length && roles.every((r) => r.name === 'aluno')) return [];
   return chavesVerdadeiras(roles);
+}
+
+/**
+ * Permissões que o aluno pode ter sem deixar de ser aluno: o perfil
+ * `estudante` tem `visualizarMinhasInscricoes`.
+ */
+const PERMISSOES_DE_ALUNO: Permissions[] = [
+  Permissions.visualizarMinhasInscricoes,
+];
+
+/**
+ * tickets/066 05a (A3): tem alguma permissão além das de aluno? Quem não tem
+ * (sem perfil, `aluno`, `estudante`, perfil sem flag) é tratado como aluno.
+ */
+export function temPermissaoAlemDeAluno(
+  roles: Role[] | undefined | null,
+): boolean {
+  return Object.values(Permissions).some(
+    (p) => !PERMISSOES_DE_ALUNO.includes(p) && tem(roles, p),
+  );
 }
 
 function chavesVerdadeiras(roles: Role[] | undefined | null): string[] {

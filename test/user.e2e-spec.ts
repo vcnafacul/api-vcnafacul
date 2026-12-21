@@ -92,9 +92,9 @@ describe('User e2e', () => {
       return userRepository.findOneBy({ email: dto.email });
     };
 
-    it('conta nova: aluno na coluna e na users_roles', async () => {
+    it('066/05a: conta nova nasce sem perfil — nem na coluna, nem na users_roles', async () => {
       const user = await criar();
-      await esperarGravacaoDupla(dataSource, user.id, (await aluno()).id);
+      await esperarGravacaoDupla(dataSource, user.id, null);
     }, 30000);
 
     it('updateRole: troca nas duas', async () => {
@@ -109,7 +109,7 @@ describe('User e2e', () => {
       await expect(
         userService.updateRole(user.id, randomUUID()),
       ).rejects.toMatchObject({ status: 404 });
-      await esperarGravacaoDupla(dataSource, user.id, (await aluno()).id);
+      await esperarGravacaoDupla(dataSource, user.id, null);
     }, 30000);
 
     it('⚠️ save do usuário lido antes da troca de perfil não volta a coluna ao perfil velho', async () => {
@@ -137,7 +137,39 @@ describe('User e2e', () => {
           throw new Error('falha no meio');
         }),
       ).rejects.toThrow('falha no meio');
-      await esperarGravacaoDupla(dataSource, user.id, (await aluno()).id);
+      await esperarGravacaoDupla(dataSource, user.id, null);
+    }, 30000);
+
+    it('066/05a: conta nova sem perfil faz login, e o token é igual ao de quem é aluno', async () => {
+      const dto = CreateUserDtoInputFaker();
+      await request(app.getHttpServer()).post('/user').send(dto).expect(201);
+      const user = await userRepository.findOneBy({ email: dto.email });
+      user.emailConfirmSended = null;
+      await userRepository.update(user);
+
+      const entrar = async () => {
+        const { body } = await request(app.getHttpServer())
+          .post('/user/login')
+          .send({ email: dto.email, password: dto.password })
+          .expect(200);
+        await request(app.getHttpServer())
+          .get('/user/me')
+          .set({ Authorization: `Bearer ${body.access_token}` })
+          .expect(200);
+        return jwtService.decode(body.access_token);
+      };
+
+      const semPerfil = await entrar();
+      expect(semPerfil.roles).toEqual([]);
+      expect(semPerfil.roleId).toBeNull();
+
+      const perfilAluno = await aluno();
+      await userRepository.definirPerfis(user.id, [perfilAluno.id]);
+      const comAluno = await entrar();
+      // só o claim `roleId` muda (A1: o `aluno` não tem permissão)
+      expect(comAluno.roles).toEqual(semPerfil.roles);
+      expect(comAluno.profiles).toEqual(semPerfil.profiles);
+      expect(comAluno.roleId).toBe(perfilAluno.id);
     }, 30000);
   });
 

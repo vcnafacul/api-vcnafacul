@@ -18,9 +18,11 @@ import { ConversationMetadata, SenderType } from './chat.types';
 import { OpenConversationDto } from './dtos/open-conversation.dto';
 import { FirebaseService } from 'src/shared/modules/firebase/firebase.service';
 import { PushService } from 'src/modules/push/push.service';
-import { tem } from 'src/modules/role/permissoes-efetivas';
+import {
+  tem,
+  temPermissaoAlemDeAluno,
+} from 'src/modules/role/permissoes-efetivas';
 import { Permissions } from 'src/modules/role/permissions/permissions';
-import { perfilPrincipal } from 'src/modules/user/perfis';
 
 const COOLDOWN_MS = 15 * 60 * 1000;
 const MAX_CONTENT = 1000;
@@ -375,9 +377,10 @@ export class ChatService {
     if (!target) {
       throw new NotFoundException('Estudante não encontrado');
     }
-    // tickets/066: nesta fase, pelo perfil principal (a regra nova é do 05a).
-    const roleName = perfilPrincipal(target.roles)?.name?.toLowerCase();
-    if (roleName !== 'aluno' && roleName !== 'estudante') {
+    // tickets/066 05a (A3): pode ser contatado quem não tem perfil com
+    // permissão — sem perfil, `aluno`, `estudante`. Pelo nome do perfil
+    // principal, quem não tem perfil ficava de fora.
+    if (temPermissaoAlemDeAluno(target.roles)) {
       throw new UnprocessableEntityException(
         'Apenas estudantes podem ser contatados',
       );

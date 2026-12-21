@@ -5,8 +5,11 @@ import {
   Injectable,
   Logger,
 } from '@nestjs/common';
-import { ROLE_ALUNO, RoleRepository } from 'src/modules/role/role.repository';
-import { UserRepository } from 'src/modules/user/user.repository';
+import { RoleRepository } from 'src/modules/role/role.repository';
+import {
+  SEM_PERFIL_NOME,
+  UserRepository,
+} from 'src/modules/user/user.repository';
 import { BaseService } from 'src/shared/modules/base/base.service';
 import { GetAllOutput } from 'src/shared/modules/base/interfaces/get-all.output';
 import { User } from 'src/modules/user/user.entity';
@@ -297,13 +300,9 @@ export class CollaboratorService extends BaseService<Collaborator> {
       collaborator.roleBeforeInactive = funcaoAtual;
       collaborator.actived = false;
       await this.repository.update(collaborator);
-      // tickets/066 01b: grava pela gravação dupla; em memória só para a saída.
-      const aluno = await this.roleRepository.findOneBy({ name: 'aluno' });
-      user.roles = aluno ? [aluno] : [];
-      await this.userRepository.definirPerfis(
-        user.id,
-        user.roles.map((r) => r.id),
-      );
+      // tickets/066 05a: inativado fica sem perfil (era o `aluno`).
+      user.roles = [];
+      await this.userRepository.definirPerfis(user.id, []);
     } else {
       const anterior = collaborator.roleBeforeInactive;
       // Só função do próprio cursinho volta: uma da plataforma não é dele dar.
@@ -390,21 +389,20 @@ export class CollaboratorService extends BaseService<Collaborator> {
       throw new HttpException(motivos.join(' '), HttpStatus.FORBIDDEN);
     }
 
-    const role = roleId
-      ? await this.perfilRecomendado(roleId)
-      : await this.roleRepository.findOneBy({ name: ROLE_ALUNO });
+    // tickets/066 05a: sem perfil recomendado, sai sem perfil (era o `aluno`).
+    const role = roleId ? await this.perfilRecomendado(roleId) : null;
 
     await this.repository.excluir({
       collaboratorId: collaborator.id,
       userId: user.id,
-      roleId: role.id,
+      roleId: role?.id ?? null,
       funcaoAnteriorId: funcaoAnterior?.id ?? null,
       excluidoPorId: quemPedeId,
     });
 
     const log = new LogPartner();
     log.partnerId = cursinho.id;
-    log.description = `Colaborador ${user.firstName} ${user.lastName} excluído (perfil depois da saída: "${role.name}")`;
+    log.description = `Colaborador ${user.firstName} ${user.lastName} excluído (${role ? `perfil depois da saída: "${role.name}"` : 'sem perfil depois da saída'})`;
     await this.logPartnerRepository.create(log);
 
     // ⚠️ Direto pelo cursinho: depois de excluído, `cursinhoDoColaborador` já
@@ -414,7 +412,13 @@ export class CollaboratorService extends BaseService<Collaborator> {
     } catch (err) {
       this.logger.warn(`Cache da página não foi limpo: ${err}`);
     }
-    return { id: collaborator.id, role: { id: role.id, name: role.name } };
+    // ⚠️ `role` nunca vem `null`: o client monta a mensagem com `role.name`.
+    return {
+      id: collaborator.id,
+      role: role
+        ? { id: role.id, name: role.name }
+        : { id: null, name: SEM_PERFIL_NOME },
+    };
   }
 
   /** Ex-membros do cursinho de quem pede (tickets/040, card 05). */

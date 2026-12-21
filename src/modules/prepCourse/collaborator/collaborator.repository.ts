@@ -14,8 +14,8 @@ import { Collaborator } from './collaborator.entity';
 export interface ExclusaoDoColaborador {
   collaboratorId: string;
   userId: string;
-  /** O perfil que a pessoa recebe. */
-  roleId: string;
+  /** O perfil que a pessoa recebe; `null` = sai sem perfil (tickets/066 05a). */
+  roleId: string | null;
   /** A função que ela tinha — vira a "função que tinha" dos ex-membros. */
   funcaoAnteriorId: string | null;
   excluidoPorId: string;
@@ -102,7 +102,7 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
    */
   async excluir(e: ExclusaoDoColaborador): Promise<void> {
     await this._entityManager.transaction(async (m) => {
-      await gravarPerfis(m, e.userId, [e.roleId]);
+      await gravarPerfis(m, e.userId, e.roleId ? [e.roleId] : []);
       await m.getRepository(Collaborator).update(
         { id: e.collaboratorId },
         {
@@ -111,7 +111,7 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
             ? ({ id: e.funcaoAnteriorId } as Role)
             : null,
           excludedBy: { id: e.excluidoPorId } as User,
-          roleGiven: { id: e.roleId } as Role,
+          roleGiven: e.roleId ? ({ id: e.roleId } as Role) : null,
         },
       );
       await m.query(

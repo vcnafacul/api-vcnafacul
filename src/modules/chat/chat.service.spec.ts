@@ -814,17 +814,45 @@ describe('ChatService', () => {
       expect(mockTx.update).toHaveBeenCalledTimes(1); // atualiza conv existente
     });
 
-    it('rejeita se role do target ≠ aluno|estudante', async () => {
+    it('066/05a: rejeita quem tem perfil com permissão (em qualquer perfil)', async () => {
       mockUserRepo.findOneBy.mockResolvedValue({
         id: 'admin1',
         firstName: 'X',
         lastName: 'Y',
-        roles: [{ name: 'admin', supportAgent: false }],
+        roles: [
+          { name: 'A-estudante', visualizarMinhasInscricoes: true },
+          { name: 'Z-admin', gerenciarEstudantes: true },
+        ],
       });
 
       await expect(
         service.initiateConversation('s1', 'Sup', 'admin1', 'oi'),
       ).rejects.toThrow(/Apenas estudantes/);
+    });
+
+    it.each([
+      ['sem perfil', []],
+      ['aluno', [{ name: 'aluno' }]],
+      ['estudante', [{ name: 'estudante', visualizarMinhasInscricoes: true }]],
+    ])('066/05a: contata quem está %s', async (_, roles) => {
+      mockUserRepo.findOneBy.mockResolvedValue({
+        id: 'student1',
+        firstName: 'Ana',
+        lastName: 'Souza',
+        socialName: null,
+        useSocialName: false,
+        roles,
+      });
+      mockConvsCol.get.mockResolvedValue({ empty: true, docs: [] });
+
+      const result = await service.initiateConversation(
+        's1',
+        'Sup',
+        'student1',
+        'oi',
+      );
+
+      expect(result.conversationId).toBe('conv1');
     });
 
     it('lança NotFound quando target user não existe', async () => {

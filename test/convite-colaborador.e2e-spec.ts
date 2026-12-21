@@ -327,7 +327,7 @@ describe('Convite de colaborador (e2e)', () => {
     await esperarGravacaoDupla(
       dataSource,
       convidada.id,
-      perfilPrincipal(antes.roles)?.id,
+      perfilPrincipal(antes.roles)?.id ?? null,
     );
 
     // o último passo do aceite (INSERT na users_roles) falha
@@ -349,7 +349,7 @@ describe('Convite de colaborador (e2e)', () => {
     await esperarGravacaoDupla(
       dataSource,
       convidada.id,
-      perfilPrincipal(antes.roles)?.id,
+      perfilPrincipal(antes.roles)?.id ?? null,
     );
     const colaborador = await dataSource
       .getRepository('Collaborator')
@@ -654,7 +654,8 @@ describe('Convite de colaborador (e2e)', () => {
     const usuario = await userRepository.findOneBy({
       email: dados.email.toLowerCase(),
     });
-    expect(perfilPrincipal(usuario.roles)?.name).toBe('aluno');
+    // 066/05a: conta nova nasce sem perfil
+    expect(usuario.roles).toEqual([]);
   }, 30000);
 
   it('cadastro pendente que não veio de convite: 400', async () => {
