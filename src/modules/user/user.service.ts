@@ -13,7 +13,8 @@ import { CollaboratorFrenteRepository } from '../prepCourse/collaborator/collabo
 import { CollaboratorRepository } from '../prepCourse/collaborator/collaborator.repository';
 import { AfinidadeDto } from '../prepCourse/collaborator/dtos/collaborator-frentes.dto.output';
 import { StudentCourseRepository } from '../prepCourse/studentCourse/student-course.repository';
-import { Role } from '../role/role.entity';
+import { chavesDoToken, tem } from '../role/permissoes-efetivas';
+import { Permissions } from '../role/permissions/permissions';
 import { RoleRepository } from '../role/role.repository';
 import { FrenteProxyService } from '../simulado/frente/frente.service';
 import { MateriaProxyService } from '../simulado/materia/materia.service';
@@ -34,6 +35,7 @@ import { CreateFlow } from './enum/create-flow';
 import { ProfileDetectorService } from './services/profile-detector.service';
 import { RefreshTokenService } from './services/refresh-token.service';
 import { User } from './user.entity';
+import { perfilPrincipal } from './perfis';
 import { UserRepository } from './user.repository';
 import { PropositoDoToken } from 'src/shared/auth/token-de-email';
 import { EntityManager } from 'typeorm';
@@ -135,6 +137,7 @@ export class UserService extends BaseService<User> {
         await this.userRepository.definirPerfis(novo.id, [role.id], m);
         // quem chama emite a sessão com o perfil (ex.: cadastro pelo Google)
         novo.role = role;
+        novo.roles = [role];
         return novo;
       };
       const user = opcoes.manager
@@ -393,7 +396,10 @@ export class UserService extends BaseService<User> {
   async checkUserPermission(id: string, roleName: string): Promise<boolean> {
     try {
       const user = await this.userRepository.findOneBy({ id });
-      return user.role[roleName];
+      // tickets/066: a permissão vale se **algum** perfil a dá. O guard manda
+      // o nome da propriedade (camelCase); fora do enum, não é permissão.
+      const permissao = Permissions[roleName as keyof typeof Permissions];
+      return !!permissao && tem(user.roles, permissao);
     } catch (error) {
       return false;
     }
@@ -497,7 +503,7 @@ export class UserService extends BaseService<User> {
   }
 
   private async getAccessToken(domain: User): Promise<LoginTokenDTO> {
-    const roles = this.mapperRole(domain.role);
+    const roles = chavesDoToken(domain.roles);
     const user = this.MapUsertoUserDTO(domain);
 
     // Verifica se o usuário possui studentCourse cadastrado
@@ -514,7 +520,7 @@ export class UserService extends BaseService<User> {
     const accessToken = await this.jwtService.signAsync({
       user,
       roles,
-      roleId: domain.role.id,
+      roleId: perfilPrincipal(domain.roles)?.id,
       profiles,
     });
 
@@ -542,18 +548,6 @@ export class UserService extends BaseService<User> {
       }, {} as UserDtoOutput),
     );
     return output;
-  }
-
-  private mapperRole(role: Role) {
-    const roles: string[] = [];
-    if (role.name == 'aluno') return ['aluno'];
-    const notBoolean = ['id', 'createdAt', 'updatedAt', 'name'];
-    Object.keys(role).forEach((key) => {
-      if (!notBoolean.includes(key) && role[key]) {
-        roles.push(key);
-      }
-    });
-    return roles;
   }
 
   private haveLess2Hours(date: Date): boolean {
@@ -602,7 +596,7 @@ export class UserService extends BaseService<User> {
     );
 
     // Gera novo access token
-    const roles = this.mapperRole(user.role);
+    const roles = chavesDoToken(user.roles);
     const userDto = this.MapUsertoUserDTO(user);
 
     // Verifica se o usuário possui studentCourse cadastrado
@@ -617,7 +611,7 @@ export class UserService extends BaseService<User> {
     const accessToken = await this.jwtService.signAsync({
       user: userDto,
       roles,
-      roleId: user.role.id,
+      roleId: perfilPrincipal(user.roles)?.id,
       profiles,
     });
 

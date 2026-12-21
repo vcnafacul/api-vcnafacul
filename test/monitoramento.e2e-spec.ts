@@ -98,6 +98,12 @@ describe('Monitoramento por cursinho (e2e)', () => {
        VALUES (?, ?, 'Ana', 'Teste', 0, '2000-01-01', '11', 'SP', 'SP', 1, ?, ?)`,
       [id, `${id}@teste.com`, roleId, extra.lastAccess ?? null],
     );
+    // tickets/066: o perfil vem da users_roles (gravação dupla)
+    if (roleId)
+      await db.query(
+        'INSERT INTO users_roles (user_id, role_id) VALUES (?, ?)',
+        [id, roleId],
+      );
     ids.users.push(id);
     return id;
   };
@@ -331,6 +337,10 @@ describe('Monitoramento por cursinho (e2e)', () => {
       for (let i = 0; i < 2; i++) {
         const u = await usuario();
         await db.query(`UPDATE users SET roleId = ? WHERE id = ?`, [roleA, u]);
+        await db.query(`UPDATE users_roles SET role_id = ? WHERE user_id = ?`, [
+          roleA,
+          u,
+        ]);
       }
       const res = await get(
         `/monitoramento/usuarios-por-perfil?cursinhoId=${A}`,

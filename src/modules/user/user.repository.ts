@@ -65,7 +65,9 @@ export class UserRepository extends BaseRepository<User> {
   async findOneBy(where: object): Promise<User> {
     return await this.repository.findOne({
       where,
-      relations: ['role'],
+      // tickets/066: `roles` é de onde saem as permissões (02a); `role` fica até
+      // as leituras antigas serem trocadas (02b).
+      relations: ['role', 'roles'],
       cache: false,
     });
   }
