@@ -42,6 +42,7 @@ import { createStudentCourseDTOInputFaker } from './faker/create-student-course.
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import createFakeDocxBase64 from './utils/createFakeDocxBase64';
 import { copiarDadosPessoais } from 'scripts/matricula-copiar-dados-pessoais';
+import * as certificado from 'src/modules/prepCourse/studentCourse/utils/create-enrollment-certificate';
 import { createNestAppTest } from './utils/createNestAppTest';
 
 // Mock the EmailService globally
@@ -4427,5 +4428,56 @@ describe('StudentCourse (e2e)', () => {
       .expect(200);
     expect(detalhes.nome).toBe('Zuleide');
     expect(detalhes.sobrenome).toBe('Matricula');
+
+    const esperados = [
+      'Abel Matricula',
+      'Mário Matricula',
+      'Zuleide Matricula',
+    ];
+
+    // exportação
+    const exportado = await baixarExportacao(token, '?columns=name');
+    const colunaNome = exportado.header.indexOf('Nome');
+    expect(exportado.rows.map((r) => r[colunaNome]).sort()).toEqual(esperados);
+
+    // turma
+    const turmaId = (
+      todos.find((s) => s.id === a) as unknown as { class: { id: string } }
+    ).class.id;
+    const { body: turma } = await request(app.getHttpServer())
+      .get(`/class/${turmaId}`)
+      .set({ Authorization: `Bearer ${token}` })
+      .expect(200);
+    // o helper põe cada aluno numa turma: confere o da turma de `a`
+    const naTurma = (turma.students as { id: string; name: string }[]).find(
+      (s) => s.id === a,
+    );
+    expect(naTurma.name).toBe('Zuleide Matricula');
+
+    // inscritos do processo seletivo
+    const { body: inscritos } = await request(app.getHttpServer())
+      .get(`/inscription-course/subscribers/${inscription.id}`)
+      .set({ Authorization: `Bearer ${token}` })
+      .expect(200);
+    const inscritoA = (
+      inscritos as { id: string; nome: string; sobrenome: string }[]
+    ).find((i) => i.id === a);
+    expect(`${inscritoA.nome} ${inscritoA.sobrenome}`).toBe(
+      'Zuleide Matricula',
+    );
+
+    // declaração de matrícula: o nome que vai para o PDF
+    const pdf = jest
+      .spyOn(certificado, 'createEnrollmentCertificate')
+      .mockResolvedValue({} as never);
+    try {
+      await studentCourseService.generateEnrollmentCertificate(
+        a,
+        representative.id,
+      );
+      expect(pdf.mock.calls[0][0].student.name).toBe('Zuleide Matricula');
+    } finally {
+      pdf.mockRestore();
+    }
   }, 100000);
 });

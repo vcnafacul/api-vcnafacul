@@ -244,7 +244,7 @@ VALUES (
 
 INSERT INTO student_course (id, user_id, cpf, email, partner_prep_course_id,
   inscriptionCourseId, applicationStatus, cod_enrolled, classId, isFree, selectEnrolled, waitingList,
-  documents_done, photo_done, survey_done)
+  documents_done, photo_done, survey_done, first_name, last_name, birthday)
 VALUES (
   '00000000-0000-0000-0000-000000000080',
   '00000000-0000-0000-0000-000000000011',
@@ -253,7 +253,8 @@ VALUES (
   '00000000-0000-0000-0000-000000000050',
   'Matriculado', 'MAT-001',
   '00000000-0000-0000-0000-000000000070',
-  1, 0, 0, 0, 0, 0
+  1, 0, 0, 0, 0, 0,
+  'João', 'da Silva Santos', '2000-06-15'
 );
 
 SET FOREIGN_KEY_CHECKS = 1;

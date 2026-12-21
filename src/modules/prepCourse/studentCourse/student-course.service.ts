@@ -1330,9 +1330,10 @@ export class StudentCourseService extends BaseService<StudentCourse> {
           (student) =>
             ({
               id: student.id,
-              name: student.useSocialName
-                ? `${student.socialName?.split(' ')[0]} ${student.lastName}`
-                : `${student.firstName} ${student.lastName}`,
+              name:
+                student.useSocialName && student.socialName
+                  ? `${student.socialName?.split(' ')[0]} ${student.lastName}`
+                  : `${student.firstName} ${student.lastName}`,
 
               email: manager
                 ? student.user.email
@@ -1583,7 +1584,7 @@ export class StudentCourseService extends BaseService<StudentCourse> {
         return student.cod_enrolled ?? '';
       // tickets/068: nome e nascimento vêm da matrícula, não do perfil global.
       case 'name':
-        return student.useSocialName
+        return student.useSocialName && student.socialName
           ? `${student.socialName?.split(' ')[0]} ${student.lastName}`
           : `${student.firstName} ${student.lastName}`;
       case 'socialName':
@@ -2149,9 +2150,10 @@ export class StudentCourseService extends BaseService<StudentCourse> {
     }
 
     // Prepara os dados para o certificado
-    const studentName = student.useSocialName
-      ? `${student.socialName} ${student.lastName}`
-      : `${student.firstName} ${student.lastName}`;
+    const studentName =
+      student.useSocialName && student.socialName
+        ? `${student.socialName} ${student.lastName}`
+        : `${student.firstName} ${student.lastName}`;
 
     const enrollmentData: EnrollmentCertificate = {
       logo: logoPartner,

@@ -211,7 +211,8 @@ export class AttendanceRecordService extends BaseService<AttendanceRecord> {
           : null,
         student: {
           name:
-            (studentAttendance.studentCourse.useSocialName
+            (studentAttendance.studentCourse.useSocialName &&
+            studentAttendance.studentCourse.socialName
               ? studentAttendance.studentCourse.socialName
               : studentAttendance.studentCourse.firstName) +
             ' ' +

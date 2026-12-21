@@ -70,7 +70,7 @@ describe('EngajamentoDoEventoService (026 · 05)', () => {
   };
 
   it('por prova, engajamento, lista e quem fez sem se inscrever', async () => {
-    const { service, ms } = montar({
+    const { service, ms, eventos } = montar({
       'sim-p-en': ['ana', 'dani'], // dani fez sem se inscrever
       'sim-p-es': ['caio'],
     });
@@ -79,6 +79,11 @@ describe('EngajamentoDoEventoService (026 · 05)', () => {
     expect(ms.participantesPorCartao).toHaveBeenCalledWith(
       ['sim-p-en', 'sim-p-es'],
       new Date('2026-10-01T00:00:00Z'),
+    );
+    // tickets/068: o nome vem da matrícula no cursinho de quem pede
+    expect(eventos.nomesDosUsuarios).toHaveBeenCalledWith(
+      expect.arrayContaining(['ana', 'beto', 'caio', 'dani']),
+      'A',
     );
     expect(r.porProva).toEqual([
       {
