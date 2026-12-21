@@ -58,7 +58,11 @@ export class StudentCourseController {
   @UseGuards(JwtAuthGuard)
   async create(
     @Body() dto: CreateStudentCourseInput,
+    @Req() req: Request,
   ): Promise<CreateStudentCourseOutput> {
+    // ⚠️ tickets/069: a inscrição é sempre de quem está logado. O userId do
+    // corpo deixava qualquer um inscrever (e reescrever o cadastro de) outro.
+    dto.userId = (req.user as User).id;
     return await this.service.create(dto);
   }
 
