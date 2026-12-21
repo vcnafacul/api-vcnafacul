@@ -162,6 +162,11 @@ describe('StudentCourse (e2e)', () => {
       .spyOn(emailService, 'sendConfirmationStudentRegister')
       .mockImplementation(async () => {});
 
+    // a instância que o StudentCourseService usa (o módulo tem a dele)
+    jest
+      .spyOn(studentCourseService['emailService'], 'sendAlteracaoCadastral')
+      .mockImplementation(async () => {});
+
     jest.spyOn(blobService, 'deleteFile').mockImplementation(async () => {
       throw new Error();
     });
@@ -4865,6 +4870,63 @@ describe('StudentCourse (e2e)', () => {
       );
       expect(m.applicationStatus).toBe(StatusApplication.EnrollmentCancelled);
       expect(await contarCancelamentos()).toBe(antes);
+    }, 100000);
+
+    it('avisa o estudante por e-mail: cursinho, campos e justificativa; sem o colaborador (068/06)', async () => {
+      const { representative, token, studentId, user } = await montar({
+        socialName: undefined,
+      });
+      const enviar = studentCourseService['emailService']
+        .sendAlteracaoCadastral as jest.Mock;
+      enviar.mockClear();
+      await corrigir(token, studentId, {
+        lastName: 'Sobrenome Certo',
+        socialName: 'Bia',
+        useSocialName: true,
+        justificativa,
+      }).expect(200);
+
+      expect(enviar).toHaveBeenCalledTimes(1);
+      const dados = enviar.mock.calls[0][0];
+      const [cursinho] = await dataSource.query(
+        `SELECT g.name FROM partner_prep_course p JOIN geolocations g ON g.id = p.geo_id
+          JOIN student_course sc ON sc.partner_prep_course_id = p.id WHERE sc.id = ?`,
+        [studentId],
+      );
+      expect(dados).toMatchObject({
+        email: user.email,
+        nome: 'Bia', // passou a usar o nome social: saudação por ele
+        nomeCursinho: cursinho.name,
+        justificativa,
+      });
+      expect(Object.keys(dados.campos).sort()).toEqual(
+        ['lastName', 'socialName', 'useSocialName'].sort(),
+      );
+      // o e-mail não leva quem corrigiu
+      expect(JSON.stringify(dados)).not.toContain(representative.id);
+      expect(JSON.stringify(dados)).not.toContain(representative.firstName);
+    }, 100000);
+
+    it('falha no e-mail não desfaz a correção e fica registrada (068/06)', async () => {
+      const { token, studentId } = await montar();
+      const enviar = studentCourseService['emailService']
+        .sendAlteracaoCadastral as jest.Mock;
+      enviar.mockRejectedValueOnce(new Error('SMTP fora'));
+      const erro = jest.spyOn(studentCourseService['logger'], 'error');
+      try {
+        await corrigir(token, studentId, {
+          lastName: 'Sobrenome Certo',
+          justificativa,
+        }).expect(200);
+        const [m] = await dataSource.query(
+          'SELECT last_name FROM student_course WHERE id = ?',
+          [studentId],
+        );
+        expect(m.last_name).toBe('Sobrenome Certo');
+        expect(erro).toHaveBeenCalledWith(expect.stringContaining('SMTP fora'));
+      } finally {
+        erro.mockRestore();
+      }
     }, 100000);
 
     it('limpa o cache da turma do estudante', async () => {

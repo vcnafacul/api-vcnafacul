@@ -2411,6 +2411,28 @@ export class StudentCourseService extends BaseService<StudentCourse> {
     // A tela da turma guarda nome, nascimento e logs em cache.
     await this.invalidateClassCache(student.class?.id);
 
+    // tickets/068 06: avisa o estudante. Falha no envio não desfaz a correção.
+    try {
+      const cursinho =
+        await this.partnerPrepCourseService.getByUserId(colaboradorUserId);
+      const usaSocial = patch.useSocialName ?? student.useSocialName;
+      const social = patch.socialName ?? student.socialName;
+      await this.emailService.sendAlteracaoCadastral({
+        email: student.user.email,
+        nome:
+          usaSocial && social ? social : (patch.firstName ?? student.firstName),
+        nomeCursinho: cursinho.geo?.name ?? 'cursinho',
+        campos,
+        justificativa: dto.justificativa,
+      });
+    } catch (error) {
+      this.logger.error(
+        `E-mail de alteração cadastral não enviado (matrícula ${student.id}): ${
+          (error as Error).message
+        }`,
+      );
+    }
+
     return this.getStudentDetails(student.id, colaboradorUserId);
   }
 

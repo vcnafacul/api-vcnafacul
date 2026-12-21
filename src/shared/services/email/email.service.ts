@@ -19,6 +19,7 @@ import { sendEmail } from './templates/reset-password';
 import { sendEmailWaitingList } from './templates/waiting-list';
 import { sendEssayReviewNotification } from './templates/essay-review-notification';
 import { sendEmailConviteColaborador } from './templates/convite-colaborador';
+import { sendEmailAlteracaoCadastral } from './templates/alteracao-cadastral';
 import {
   collectRecipients,
   MailOptions,
@@ -254,6 +255,33 @@ export class EmailService {
       },
     };
     await this.transporter.sendMail(mailOptions);
+  }
+
+  /** Correção cadastral feita pelo cursinho (tickets/068 06). Sem o nome do colaborador. */
+  async sendAlteracaoCadastral(dados: {
+    email: string;
+    nome: string;
+    nomeCursinho: string;
+    campos: Record<string, { antes: unknown; depois: unknown }>;
+    justificativa: string;
+  }) {
+    const nomeCursinho = dados.nomeCursinho.includes('Cursinho')
+      ? dados.nomeCursinho
+      : `Cursinho ${dados.nomeCursinho}`;
+    await sendEmailAlteracaoCadastral({
+      transporter: this.transporter,
+      options: {
+        from: this.envService.get('MAIL_USERNAME'),
+        to: dados.email,
+        subject: `Seu cadastro foi corrigido pelo ${nomeCursinho} - Você na Facul`,
+        context: {
+          nome: dados.nome,
+          nomeCursinho,
+          campos: dados.campos,
+          justificativa: dados.justificativa,
+        },
+      },
+    });
   }
 
   async sendConviteColaborador(dados: {
