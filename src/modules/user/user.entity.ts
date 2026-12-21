@@ -1,5 +1,13 @@
 import { Exclude } from 'class-transformer';
-import { BeforeInsert, Column, Entity, ManyToOne, OneToMany } from 'typeorm';
+import {
+  BeforeInsert,
+  Column,
+  Entity,
+  JoinTable,
+  ManyToMany,
+  ManyToOne,
+  OneToMany,
+} from 'typeorm';
 import { BaseEntity } from '../../shared/modules/base/entity.base';
 import { Collaborator } from '../prepCourse/collaborator/collaborator.entity';
 import { StudentCourse } from '../prepCourse/studentCourse/student-course.entity';
@@ -74,6 +82,18 @@ export class User extends BaseEntity {
 
   @ManyToOne(() => Role, (role) => role.users)
   role: Role;
+
+  /**
+   * tickets/066: perfis do usuário (N:N). Na fase 1 é sempre igual a `role`
+   * (gravação dupla, card 01b); as permissões passam a vir daqui no 02a.
+   */
+  @ManyToMany(() => Role, (role) => role.usuarios)
+  @JoinTable({
+    name: 'users_roles',
+    joinColumn: { name: 'user_id', referencedColumnName: 'id' },
+    inverseJoinColumn: { name: 'role_id', referencedColumnName: 'id' },
+  })
+  roles: Role[];
 
   @OneToMany(
     () => StudentCourse,

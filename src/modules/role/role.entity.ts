@@ -1,4 +1,11 @@
-import { Column, Entity, JoinColumn, ManyToOne, OneToMany } from 'typeorm';
+import {
+  Column,
+  Entity,
+  JoinColumn,
+  ManyToMany,
+  ManyToOne,
+  OneToMany,
+} from 'typeorm';
 import { BaseEntity } from '../../shared/modules/base/entity.base';
 import { PartnerPrepCourse } from '../prepCourse/partnerPrepCourse/partner-prep-course.entity';
 import { User } from '../user/user.entity';
@@ -188,6 +195,10 @@ export class Role extends BaseEntity {
 
   @OneToMany(() => User, (user) => user.role)
   users: User[];
+
+  /** tickets/066: inverso de `User.roles` (tabela `users_roles`). */
+  @ManyToMany(() => User, (user) => user.roles)
+  usuarios: User[];
 
   @ManyToOne(
     () => PartnerPrepCourse,
