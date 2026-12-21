@@ -733,7 +733,9 @@ export class ChatService {
     userId: string,
   ): Promise<{ actorType: SenderType; senderName: string }> {
     const user = await this.userRepository.findOneBy({ id: userId });
-    if (!user || !user.roles?.length) {
+    // tickets/066 03: sem perfil não é "não autenticado" — é estudante
+    // (na fase 2 o aluno não tem perfil). Só recusa quem não existe.
+    if (!user) {
       throw new UnauthorizedException('Usuário não autenticado');
     }
     const actorType: SenderType =
@@ -763,7 +765,9 @@ export class ChatService {
     userId: string,
   ): Promise<{ actorType: SenderType; displayName: string }> {
     const user = await this.userRepository.findOneBy({ id: userId });
-    if (!user || !user.roles?.length) {
+    // tickets/066 03: sem perfil não é "não autenticado" — é estudante
+    // (na fase 2 o aluno não tem perfil). Só recusa quem não existe.
+    if (!user) {
       throw new UnauthorizedException('Usuário não autenticado');
     }
     const actorType: SenderType =

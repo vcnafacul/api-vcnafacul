@@ -19,13 +19,17 @@ import { PartnerPrepCourseService } from 'src/modules/prepCourse/partnerPrepCour
 import { StudentCourseService } from 'src/modules/prepCourse/studentCourse/student-course.service';
 import { CentralRepository } from 'src/modules/push/central/central.repository';
 import { Permissions } from 'src/modules/role/permissions/permissions';
+import { JwtService } from '@nestjs/jwt';
 import { Role } from 'src/modules/role/role.entity';
 import { User } from 'src/modules/user/user.entity';
-import { UserRepository } from 'src/modules/user/user.repository';
+import { SEM_PERFIL, UserRepository } from 'src/modules/user/user.repository';
 import { UserService } from 'src/modules/user/user.service';
 import { FormService } from 'src/modules/vcnafacul-form/form/form.service';
 import { EmailService } from 'src/shared/services/email/email.service';
 import { DiscordWebhook } from 'src/shared/services/webhooks/discord';
+import * as request from 'supertest';
+import { CollaboratorService } from 'src/modules/prepCourse/collaborator/collaborator.service';
+import { ResumoDoUsuarioService } from 'src/modules/user/resumo/resumo-do-usuario.service';
 import { DataSource } from 'typeorm';
 import { CreateGeoDTOInputFaker } from './faker/create-geo.dto.input.faker';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
@@ -115,8 +119,12 @@ describe('Leituras de perfil com dois perfis (066/02b + 02c)', () => {
     return u as User;
   }
 
+  /** Último representante criado — quem lê a lista de colaboradores. */
+  let representanteId = '';
+
   async function cursinhoComColaborador(userId: string) {
     const representante = await soComum();
+    representanteId = representante.id;
     const geo = await app.get(GeoService).create(CreateGeoDTOInputFaker());
     const { id } = await app
       .get(PartnerPrepCourseService)
@@ -259,6 +267,127 @@ describe('Leituras de perfil com dois perfis (066/02b + 02c)', () => {
       await expect(
         essay().validatePrepCourseAccess(cursinhoQualquer, u.id),
       ).rejects.toBeInstanceOf(ForbiddenException);
+    });
+  });
+
+  describe('usuário sem nenhum perfil não quebra nem some (066/03)', () => {
+    async function semPerfil() {
+      const u = await soComum();
+      await userRepository.definirPerfis(u.id, []);
+      return u;
+    }
+
+    it('aparece na listagem admin, no filtro "sem-perfil" e na linha "Sem perfil"', async () => {
+      const u = await semPerfil();
+      const lista = await userService.findAllByWithRoleName({
+        page: 1,
+        limit: 10,
+        name: u.email,
+        roleId: '',
+        partnerId: undefined,
+      } as any);
+      expect(lista.data.map((l) => l.user.id)).toEqual([u.id]);
+      expect(lista.data[0]).toMatchObject({
+        roleId: null,
+        roleName: '',
+        roles: [],
+      });
+
+      const filtrada = await userService.findAllByWithRoleName({
+        page: 1,
+        limit: 10,
+        name: u.email,
+        roleId: SEM_PERFIL,
+      } as any);
+      expect(filtrada.data.map((l) => l.user.id)).toEqual([u.id]);
+      const comPerfil = await soComum();
+      const outra = await userService.findAllByWithRoleName({
+        page: 1,
+        limit: 10,
+        name: comPerfil.email,
+        roleId: SEM_PERFIL,
+      } as any);
+      expect(outra.data).toEqual([]);
+
+      const linhas = await userRepository.aggregateUsersByRole();
+      const linha = linhas.find((l) => l.name === 'Sem perfil');
+      expect(Number(linha?.total)).toBeGreaterThanOrEqual(1);
+    });
+
+    it('loga com roles [] e roleId null, inclusive no refresh', async () => {
+      const u = await semPerfil();
+      const jwt = app.get(JwtService);
+      const sessao = await userService.emitirSessao(
+        await userRepository.findOneBy({ id: u.id }),
+      );
+      expect(jwt.decode(sessao.access_token)).toMatchObject({
+        roles: [],
+        roleId: null,
+      });
+      const renovada = await userService.refresh(sessao.refresh_token);
+      expect(jwt.decode(renovada.access_token)).toMatchObject({
+        roles: [],
+        roleId: null,
+      });
+    });
+
+    it('colaborador sem perfil aparece na lista do cursinho, com role null e roles []', async () => {
+      const u = await semPerfil();
+      await cursinhoComColaborador(u.id);
+      const { data } = await app.get(CollaboratorService).getCollaborator({
+        page: 1,
+        limit: 50,
+        userId: representanteId,
+      } as any);
+      const linha = data.find((c) => c.user.id === u.id);
+      expect(linha?.user).toMatchObject({ role: null, roles: [] });
+    });
+
+    it('⚠️ rota com PermissionsGuard (HTTP): sem perfil → 403; com o perfil → 200', async () => {
+      const u = await semPerfil();
+      const token = await app.get(JwtService).signAsync({ user: { id: u.id } });
+      const listarPerfis = () =>
+        request(app.getHttpServer())
+          .get('/role')
+          .set({ Authorization: `Bearer ${token}` });
+      await listarPerfis().expect(403);
+      // controle: a mesma pessoa, com um perfil que dá a permissão, passa
+      const comPermissao = await perfil('Z', { alterarPermissao: true });
+      await userRepository.definirPerfis(u.id, [comPermissao.id]);
+      await listarPerfis().expect(200);
+    });
+
+    it('⚠️ chat: sem perfil é estudante, não 401', async () => {
+      const u = await semPerfil();
+      await expect(
+        app.get(ChatService).resolveActor(u.id),
+      ).resolves.toMatchObject({ actorType: 'student' });
+    });
+
+    it('saídas com dois perfis: roles na listagem e funcoes no resumo, o primeiro é o principal', async () => {
+      const { u, a, z } = await comDoisPerfis({});
+      const lista = await userService.findAllByWithRoleName({
+        page: 1,
+        limit: 10,
+        name: u.email,
+        roleId: '',
+      } as any);
+      expect(lista.data[0]).toMatchObject({
+        roleId: a.id,
+        roleName: a.name,
+        roles: [
+          { id: a.id, name: a.name },
+          { id: z.id, name: z.name },
+        ],
+      });
+      const resumo = await app.get(ResumoDoUsuarioService).resumo(u.id);
+      expect(resumo.conta).toMatchObject({
+        funcao: { id: a.id, nome: a.name },
+        funcoes: [
+          { id: a.id, nome: a.name },
+          { id: z.id, nome: z.name },
+        ],
+      });
     });
   });
 });

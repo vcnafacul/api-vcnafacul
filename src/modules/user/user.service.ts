@@ -35,7 +35,7 @@ import { CreateFlow } from './enum/create-flow';
 import { ProfileDetectorService } from './services/profile-detector.service';
 import { RefreshTokenService } from './services/refresh-token.service';
 import { User } from './user.entity';
-import { perfilPrincipal } from './perfis';
+import { perfilPrincipal, perfisParaSaida } from './perfis';
 import { UserRepository } from './user.repository';
 import { PropositoDoToken } from 'src/shared/auth/token-de-email';
 import { EntityManager } from 'typeorm';
@@ -437,9 +437,11 @@ export class UserService extends BaseService<User> {
         lgpd: user.lgpd,
         lastAccess: user.lastAccess,
       },
-      // tickets/066: até o 08a a listagem mostra um perfil — o principal.
-      roleId: perfilPrincipal(user.roles)?.id,
-      roleName: perfilPrincipal(user.roles)?.name,
+      // tickets/066: `roles` é a lista; roleId/roleName (= principal, ou
+      // null/'' sem perfil) ficam até o client trocar (08a) e saem no 09.
+      roleId: perfilPrincipal(user.roles)?.id ?? null,
+      roleName: perfilPrincipal(user.roles)?.name ?? '',
+      roles: perfisParaSaida(user.roles),
       // Só com o filtro de cursinho (card 06): o join só existe nele.
       ...(partnerId && user.collaborators?.length
         ? { colaborador: { ativo: user.collaborators[0].actived } }
@@ -520,7 +522,7 @@ export class UserService extends BaseService<User> {
     const accessToken = await this.jwtService.signAsync({
       user,
       roles,
-      roleId: perfilPrincipal(domain.roles)?.id,
+      roleId: perfilPrincipal(domain.roles)?.id ?? null,
       profiles,
     });
 
@@ -611,7 +613,7 @@ export class UserService extends BaseService<User> {
     const accessToken = await this.jwtService.signAsync({
       user: userDto,
       roles,
-      roleId: perfilPrincipal(user.roles)?.id,
+      roleId: perfilPrincipal(user.roles)?.id ?? null,
       profiles,
     });
 

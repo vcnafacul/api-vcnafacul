@@ -54,8 +54,9 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
           'user.useSocialName',
           'user.lastAccess',
         ])
-        // tickets/066: os perfis da pessoa (o LEFT JOIN do inativo é do 03)
-        .innerJoinAndSelect('user.roles', 'role')
+        // tickets/066: LEFT — o colaborador inativado (sem perfil, na fase 2)
+        // não pode sumir da tela em que o gestor o reativa
+        .leftJoinAndSelect('user.roles', 'role')
         .getMany(),
       this.repository
         .createQueryBuilder('entity')

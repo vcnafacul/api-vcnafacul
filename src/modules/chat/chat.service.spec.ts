@@ -661,8 +661,38 @@ describe('ChatService', () => {
       );
     });
 
-    it('throws Unauthorized when user has no role', async () => {
-      mockUserRepo.findOneBy.mockResolvedValue({ id: 'u3', roles: [] });
+    it('⚠️ sem perfil é estudante, não "não autenticado" (066/03)', async () => {
+      mockUserRepo.findOneBy.mockResolvedValue({
+        id: 'u3',
+        firstName: 'A',
+        lastName: 'B',
+        roles: [],
+      });
+      await expect(service.resolveActorType('u3')).resolves.toBe('student');
+    });
+
+    it('⚠️ mandar mensagem sem perfil: estudante, nome sem sufixo (066/03)', async () => {
+      mockUserRepo.findOneBy.mockResolvedValue({
+        id: 'u3',
+        firstName: 'Ana',
+        lastName: 'Lima',
+        roles: [],
+      });
+      await expect(service.resolveActorForMessage('u3')).resolves.toEqual({
+        actorType: 'student',
+        senderName: 'Ana Lima',
+      });
+    });
+
+    it('mandar mensagem: usuário que não existe → Unauthorized', async () => {
+      mockUserRepo.findOneBy.mockResolvedValue(null);
+      await expect(service.resolveActorForMessage('u3')).rejects.toThrow(
+        UnauthorizedException,
+      );
+    });
+
+    it('throws Unauthorized when user does not exist', async () => {
+      mockUserRepo.findOneBy.mockResolvedValue(null);
       await expect(service.resolveActorType('u3')).rejects.toThrow(
         UnauthorizedException,
       );

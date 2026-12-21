@@ -1,4 +1,4 @@
-import { perfilPrincipal } from './perfis';
+import { perfilPrincipal, perfisParaSaida } from './perfis';
 
 describe('perfilPrincipal (066/01b)', () => {
   const p = (id: string, name: string) => ({ id, name });
@@ -33,5 +33,30 @@ describe('perfilPrincipal (066/01b)', () => {
     const lista = [p('1', 'Z'), p('2', 'A')];
     perfilPrincipal(lista);
     expect(lista.map((r) => r.id)).toEqual(['1', '2']);
+  });
+});
+
+describe('perfisParaSaida (066/03)', () => {
+  const p = (id: string, name: string) => ({ id, name, base: true });
+
+  it('vazio ou ausente → lista vazia', () => {
+    expect(perfisParaSaida([])).toEqual([]);
+    expect(perfisParaSaida(undefined)).toEqual([]);
+    expect(perfisParaSaida(null)).toEqual([]);
+  });
+
+  it('só id e nome, na ordem do principal — o primeiro é o perfilPrincipal', () => {
+    const lista = [
+      p('2', 'Professor'),
+      p('1', 'Coordenação'),
+      p('0', 'Professor'),
+    ];
+    const saida = perfisParaSaida(lista);
+    expect(saida).toEqual([
+      { id: '1', name: 'Coordenação' },
+      { id: '0', name: 'Professor' },
+      { id: '2', name: 'Professor' },
+    ]);
+    expect(saida[0].id).toBe(perfilPrincipal(lista)?.id);
   });
 });
