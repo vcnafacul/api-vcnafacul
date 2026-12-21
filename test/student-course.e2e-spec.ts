@@ -4,6 +4,7 @@ import { DocumentStudentRepository } from 'src/modules/prepCourse/studentCourse/
 import { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import { PropositoDoToken } from 'src/shared/auth/token-de-email';
 import { Test, TestingModule } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import { AppModule } from 'src/app.module';
@@ -5000,6 +5001,19 @@ describe('StudentCourse (e2e)', () => {
         .set({ Authorization: `Bearer ${token}` })
         .expect(200);
       expect(me.cadastroBloqueado).toBe(true);
+
+      // a senha não é dado cadastral: continua livre com a matrícula ativa
+      const tokenSenha = await jwtService.signAsync({
+        user: { id: userId },
+        typ: PropositoDoToken.redefinirSenha,
+      });
+      await request(app.getHttpServer())
+        .patch('/user/reset')
+        .set({ Authorization: `Bearer ${tokenSenha}` })
+        .send({ password: 'SenhaNova#2026' })
+        .expect(200);
+      const comSenhaNova = await userRepository.findOneBy({ id: userId });
+      expect(comSenhaNova.password).not.toBe(antes.password);
     }, 100000);
 
     it('sem matrícula ativa (só inscrito): edita como antes e o me diz que não está bloqueado', async () => {
