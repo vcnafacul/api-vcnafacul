@@ -42,6 +42,7 @@ import { createStudentCourseDTOInputFaker } from './faker/create-student-course.
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import createFakeDocxBase64 from './utils/createFakeDocxBase64';
 import { copiarDadosPessoais } from 'scripts/matricula-copiar-dados-pessoais';
+import * as certificado from 'src/modules/prepCourse/studentCourse/utils/create-enrollment-certificate';
 import { createNestAppTest } from './utils/createNestAppTest';
 
 // Mock the EmailService globally
@@ -402,50 +403,24 @@ describe('StudentCourse (e2e)', () => {
     expect(Number(m.use_social_name)).toBe(0);
   }, 30000);
 
-  it('script copia os dados do usuário para matrícula antiga, em lotes e sem repetir (068/03a)', async () => {
-    const inscritos = [
-      await inscreverEstudante(),
-      await inscreverEstudante({ socialName: undefined }),
-      await inscreverEstudante(),
-    ];
-    const ids = inscritos.map((i) => i.studentId);
-    // matrículas de antes do 03a: sem os dados
-    await dataSource.query(
-      `UPDATE student_course SET first_name = NULL, last_name = NULL,
-         birthday = NULL, social_name = NULL, use_social_name = 0 WHERE id IN (?)`,
-      [ids],
-    );
+  it('script de cópia não acha nada com o NOT NULL ligado (068/03b)', async () => {
+    // 03a copiou; o 03b proíbe matrícula sem nome e nascimento. O script fica
+    // para um banco local que ainda não rodou a cópia antes da migration.
+    await inscreverEstudante();
+    await expect(
+      dataSource.query(
+        `UPDATE student_course SET first_name = NULL ORDER BY created_at DESC LIMIT 1`,
+      ),
+    ).rejects.toThrow();
 
-    const seco = await copiarDadosPessoais(dataSource, { aplicar: false });
-    expect(seco.pendentesAntes).toBeGreaterThanOrEqual(3);
-    for (const id of ids) {
-      expect((await dadosDaMatricula(id)).first_name).toBeNull();
-    }
-
-    // lote 2 com 3 pendentes: o laço precisa de pelo menos duas voltas
     const r = await copiarDadosPessoais(dataSource, { aplicar: true, lote: 2 });
-    expect(r.copiadas).toBeGreaterThanOrEqual(3);
-    expect(r.pendentesDepois).toBe(r.semUsuario);
-
-    for (const { studentId, userId } of inscritos) {
-      const [u] = await dataSource.query(
-        'SELECT firstName, lastName, birthday, socialName, useSocialName FROM users WHERE id = ?',
-        [userId],
-      );
-      const m = await dadosDaMatricula(studentId);
-      expect(m.first_name).toBe(u.firstName);
-      expect(m.last_name).toBe(u.lastName);
-      expect(new Date(m.birthday).getTime()).toBe(
-        new Date(u.birthday).getTime(),
-      );
-      expect(m.social_name).toBe(u.socialName);
-      expect(Number(m.use_social_name)).toBe(Number(u.useSocialName));
-    }
-
-    // idempotente: não reescreve quem já tem os dados
-    const deNovo = await copiarDadosPessoais(dataSource, { aplicar: true });
-    expect(deNovo.copiadas).toBe(0);
-  }, 60000);
+    expect(r).toEqual({
+      pendentesAntes: 0,
+      semUsuario: 0,
+      copiadas: 0,
+      pendentesDepois: 0,
+    });
+  }, 30000);
 
   it('cpf invalid', async () => {
     const userDto = CreateUserDtoInputFaker();
@@ -2280,9 +2255,11 @@ describe('StudentCourse (e2e)', () => {
       await studentCourseRepository.update(student);
       await confirmEnrollmentWithClass(student.id, representative.id);
 
-      const user1 = await userService.findOneBy({ id: student.userId });
-      user1.birthday = new Date('2000-01-01');
-      await userRepository.update(user1);
+      // tickets/068: o filtro lê o nascimento da matrícula.
+      await dataSource.query(
+        `UPDATE student_course SET birthday = '2000-01-01' WHERE id = ?`,
+        [student.id],
+      );
 
       if (field === 'class') {
         const classEntity = await createClass(
@@ -2298,9 +2275,10 @@ describe('StudentCourse (e2e)', () => {
       await studentCourseRepository.update(student2);
       await confirmEnrollmentWithClass(student2.id, representative.id);
 
-      const user2 = await userService.findOneBy({ id: student2.userId });
-      user2.birthday = new Date('2000-01-01');
-      await userRepository.update(user2);
+      await dataSource.query(
+        `UPDATE student_course SET birthday = '2000-01-01' WHERE id = ?`,
+        [student2.id],
+      );
 
       const token = await jwtService.signAsync({
         user: { id: representative.id },
@@ -4355,4 +4333,151 @@ describe('StudentCourse (e2e)', () => {
       expect(await turmaAtual()).toBe(destino.id);
     }, 100000);
   });
+
+  it('listagem, busca, ordenação, filtro e detalhes leem a matrícula, não o perfil (068/03b)', async () => {
+    const { representative, inscription } = await createPartnerPrepCourse();
+    const token = await jwtService.signAsync({
+      user: { id: representative.id },
+    });
+    const [a, b, c] = await matricularEstudantes(
+      representative.id,
+      inscription.id,
+      3,
+    );
+    const naMatricula: Record<string, [string, string, string]> = {
+      [a]: ['Zuleide', 'Matricula', '1990-01-10'],
+      [b]: ['Abel', 'Matricula', '2005-06-20'],
+      [c]: ['Mário', 'Matricula', '1998-03-15'],
+    };
+    for (const [id, [nome, sobrenome, nascimento]] of Object.entries(
+      naMatricula,
+    )) {
+      await dataSource.query(
+        `UPDATE student_course SET first_name = ?, last_name = ?, birthday = ?,
+           social_name = NULL, use_social_name = 0 WHERE id = ?`,
+        [nome, sobrenome, nascimento, id],
+      );
+    }
+    // O perfil global diz outra coisa: o que o cursinho vê não pode mudar.
+    await dataSource.query(
+      `UPDATE users u JOIN student_course sc ON sc.user_id = u.id
+          SET u.firstName = 'Perfil', u.lastName = 'Global',
+              u.birthday = '1970-01-01', u.useSocialName = 0
+        WHERE sc.id IN (?)`,
+      [[a, b, c]],
+    );
+
+    const listar = async (query = '') =>
+      (
+        await request(app.getHttpServer())
+          .get(
+            `/student-course/enrolled?inscriptionId=${inscription.id}${query}`,
+          )
+          .set({ Authorization: `Bearer ${token}` })
+          .expect(200)
+      ).body.students.data as { id: string; name: string; birthday: string }[];
+    const ids = (lista: { id: string }[]) => lista.map((s) => s.id);
+
+    const todos = await listar();
+    expect(todos.map((s) => s.name).sort()).toEqual([
+      'Abel Matricula',
+      'Mário Matricula',
+      'Zuleide Matricula',
+    ]);
+    expect(
+      new Date(todos.find((s) => s.id === a).birthday)
+        .toISOString()
+        .slice(0, 10),
+    ).toBe('1990-01-10');
+
+    // busca: pelo nome da matrícula acha; pelo do perfil, não
+    expect(ids(await listar('&search=Zuleide'))).toEqual([a]);
+    expect(await listar('&search=Perfil')).toHaveLength(0);
+
+    // ordenação por nome, nascimento e idade
+    expect(ids(await listar('&sort[field]=name&sort[sort]=ASC'))).toEqual([
+      b,
+      c,
+      a,
+    ]);
+    expect(ids(await listar('&sort[field]=birthday&sort[sort]=ASC'))).toEqual([
+      a,
+      c,
+      b,
+    ]);
+    // idade crescente = mais novo primeiro
+    expect(ids(await listar('&sort[field]=age&sort[sort]=ASC'))).toEqual([
+      b,
+      c,
+      a,
+    ]);
+
+    // filtro por nascimento
+    expect(
+      ids(
+        await listar(
+          '&filter[field]=birthday&filter[value]=1995-01-01&filter[operator]=after',
+        ),
+      ).sort(),
+    ).toEqual([b, c].sort());
+
+    // detalhes do estudante para o cursinho
+    const { body: detalhes } = await request(app.getHttpServer())
+      .get(`/student-course/${a}/details`)
+      .set({ Authorization: `Bearer ${token}` })
+      .expect(200);
+    expect(detalhes.nome).toBe('Zuleide');
+    expect(detalhes.sobrenome).toBe('Matricula');
+
+    const esperados = [
+      'Abel Matricula',
+      'Mário Matricula',
+      'Zuleide Matricula',
+    ];
+
+    // exportação
+    const exportado = await baixarExportacao(token, '?columns=name');
+    const colunaNome = exportado.header.indexOf('Nome');
+    expect(exportado.rows.map((r) => r[colunaNome]).sort()).toEqual(esperados);
+
+    // turma
+    const turmaId = (
+      todos.find((s) => s.id === a) as unknown as { class: { id: string } }
+    ).class.id;
+    const { body: turma } = await request(app.getHttpServer())
+      .get(`/class/${turmaId}`)
+      .set({ Authorization: `Bearer ${token}` })
+      .expect(200);
+    // o helper põe cada aluno numa turma: confere o da turma de `a`
+    const naTurma = (turma.students as { id: string; name: string }[]).find(
+      (s) => s.id === a,
+    );
+    expect(naTurma.name).toBe('Zuleide Matricula');
+
+    // inscritos do processo seletivo
+    const { body: inscritos } = await request(app.getHttpServer())
+      .get(`/inscription-course/subscribers/${inscription.id}`)
+      .set({ Authorization: `Bearer ${token}` })
+      .expect(200);
+    const inscritoA = (
+      inscritos as { id: string; nome: string; sobrenome: string }[]
+    ).find((i) => i.id === a);
+    expect(`${inscritoA.nome} ${inscritoA.sobrenome}`).toBe(
+      'Zuleide Matricula',
+    );
+
+    // declaração de matrícula: o nome que vai para o PDF
+    const pdf = jest
+      .spyOn(certificado, 'createEnrollmentCertificate')
+      .mockResolvedValue({} as never);
+    try {
+      await studentCourseService.generateEnrollmentCertificate(
+        a,
+        representative.id,
+      );
+      expect(pdf.mock.calls[0][0].student.name).toBe('Zuleide Matricula');
+    } finally {
+      pdf.mockRestore();
+    }
+  }, 100000);
 });

@@ -50,13 +50,14 @@ export class AttendanceRecordRepository extends BaseRepository<AttendanceRecord>
         'observationBy.useSocialName',
       ])
       .innerJoin('studentAttendance.studentCourse', 'studentCourse')
-      .addSelect(['studentCourse.id', 'studentCourse.cod_enrolled'])
-      .innerJoin('studentCourse.user', 'user')
+      // tickets/068: o nome do aluno vem da matrícula, não do perfil global.
       .addSelect([
-        'user.firstName',
-        'user.lastName',
-        'user.socialName',
-        'user.useSocialName',
+        'studentCourse.id',
+        'studentCourse.cod_enrolled',
+        'studentCourse.firstName',
+        'studentCourse.lastName',
+        'studentCourse.socialName',
+        'studentCourse.useSocialName',
       ])
       .innerJoinAndSelect('entity.class', 'class')
       .where({ ...where })
@@ -286,18 +287,18 @@ export class AttendanceRecordRepository extends BaseRepository<AttendanceRecord>
       .createQueryBuilder('attendance')
       .innerJoin('attendance.studentAttendance', 'studentAttendance')
       .innerJoin('studentAttendance.studentCourse', 'studentCourse')
-      .innerJoin('studentCourse.user', 'user')
       .where('attendance.registeredAt BETWEEN :startDate AND :endDate', {
         startDate,
         endDate: endDateCopy,
       })
       .andWhere('studentCourse.id IN (:...studentIds)', { studentIds })
       .andWhere('attendance.deletedAt IS NULL')
-      .select('user.firstName', 'name')
+      // tickets/068: nome da matrícula, não do perfil global.
+      .select('studentCourse.firstName', 'name')
       // O PDF mostrava só o primeiro nome (tickets-documentacao, card 12).
-      .addSelect('user.lastName', 'lastName')
-      .addSelect('user.socialName', 'socialName')
-      .addSelect('user.useSocialName', 'useSocialName')
+      .addSelect('studentCourse.lastName', 'lastName')
+      .addSelect('studentCourse.socialName', 'socialName')
+      .addSelect('studentCourse.useSocialName', 'useSocialName')
       .addSelect('studentCourse.cod_enrolled', 'codEnrolled')
       .addSelect('studentCourse.whatsapp', 'whatsapp')
       .addSelect('studentCourse.urgencyPhone', 'urgencyPhone')
@@ -313,10 +314,10 @@ export class AttendanceRecordRepository extends BaseRepository<AttendanceRecord>
     )`,
         'presencePercentage',
       )
-      .groupBy('user.firstName')
-      .addGroupBy('user.lastName')
-      .addGroupBy('user.socialName')
-      .addGroupBy('user.useSocialName')
+      .groupBy('studentCourse.firstName')
+      .addGroupBy('studentCourse.lastName')
+      .addGroupBy('studentCourse.socialName')
+      .addGroupBy('studentCourse.useSocialName')
       .addGroupBy('studentCourse.cod_enrolled')
       .addGroupBy('studentCourse.whatsapp')
       .addGroupBy('studentCourse.urgencyPhone')

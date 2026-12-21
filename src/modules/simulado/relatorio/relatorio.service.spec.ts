@@ -4,7 +4,10 @@ import { RelatorioService } from './relatorio.service';
 const estudante = (over: any = {}) => ({
   userId: 'u1',
   cod_enrolled: '2025001',
-  user: { firstName: 'Ana', lastName: 'Silva', useSocialName: false },
+  user: {},
+  firstName: 'Ana',
+  lastName: 'Silva',
+  useSocialName: false,
   class: { id: 't-1', name: 'Turma A' },
   ...over,
 });
@@ -101,12 +104,11 @@ describe('RelatorioService.consultar', () => {
     const { svc } = montar({
       estudantes: [
         estudante({
-          user: {
-            firstName: 'Ana',
-            lastName: 'Silva',
-            socialName: 'Ana Beatriz',
-            useSocialName: true,
-          },
+          user: {},
+          firstName: 'Ana',
+          lastName: 'Silva',
+          socialName: 'Ana Beatriz',
+          useSocialName: true,
         }),
       ],
       linhas: [linha()],

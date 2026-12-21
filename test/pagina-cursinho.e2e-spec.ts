@@ -123,8 +123,8 @@ describe('Página do cursinho (e2e)', () => {
   const aluno = async (cursinhoId: string, userId: string, status: string) => {
     const id = randomUUID();
     await db.query(
-      `INSERT INTO student_course (id, cpf, email, user_id, partner_prep_course_id, applicationStatus)
-       VALUES (?, '000', 'a@a', ?, ?, ?)`,
+      `INSERT INTO student_course (id, first_name, last_name, birthday, cpf, email, user_id, partner_prep_course_id, applicationStatus)
+       VALUES (?, 'Aluno', 'Teste', '2000-01-01', '000', 'a@a', ?, ?, ?)`,
       [id, userId, cursinhoId, status],
     );
     ids.alunos.push(id);

@@ -8,7 +8,10 @@ import { RelatorioService } from './relatorio.service';
 const estudante = (userId: string, nome: string) => ({
   userId,
   cod_enrolled: `m-${userId}`,
-  user: { firstName: nome, lastName: '', useSocialName: false },
+  user: {},
+  firstName: nome,
+  lastName: '',
+  useSocialName: false,
   class: { id: 't-1', name: 'Turma A' },
 });
 

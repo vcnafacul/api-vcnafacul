@@ -37,12 +37,8 @@ export class InscriptionCourseRepository extends LinkedListRepository<
       .leftJoin('student_course.user', 'user')
       .addSelect([
         'user.id',
-        'user.firstName',
-        'user.lastName',
-        'user.socialName',
         'user.email',
         'user.phone',
-        'user.birthday',
         'user.gender',
         'user.state',
         'user.city',
@@ -177,11 +173,12 @@ export class InscriptionCourseRepository extends LinkedListRepository<
       orderStudent.push({
         id: currentNode.id,
         position,
+        // tickets/068: nome da matrícula, não do perfil global.
         name: `${
-          currentNode.user.socialName
-            ? currentNode.user.socialName
-            : currentNode.user.firstName
-        } ${currentNode.user.lastName}`,
+          currentNode.useSocialName && currentNode.socialName
+            ? currentNode.socialName
+            : currentNode.firstName
+        } ${currentNode.lastName}`,
         email: currentNode.user.email,
       });
       position = position + 1;

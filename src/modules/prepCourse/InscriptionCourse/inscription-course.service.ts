@@ -468,11 +468,11 @@ export class InscriptionCourseService extends BaseService<InscriptionCourse> {
           telefone_emergencia: student.urgencyPhone,
           socioeconomic: student.socioeconomic,
           whatsapp: student.whatsapp,
-          nome: student.user.firstName,
-          sobrenome: student.user.lastName,
-          nome_social: student.user.socialName,
-          usar_nome_social: student.user.useSocialName,
-          data_nascimento: student.user.birthday,
+          nome: student.firstName,
+          sobrenome: student.lastName,
+          nome_social: student.socialName,
+          usar_nome_social: student.useSocialName,
+          data_nascimento: student.birthday,
           genero:
             student.user.gender === Gender.Male
               ? 'Masculino'

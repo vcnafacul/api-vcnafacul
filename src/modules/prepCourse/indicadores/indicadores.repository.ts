@@ -94,7 +94,9 @@ export class IndicadoresRepository {
       useSocialName: number;
       telefone: string | null;
     }[] = await this.em.query(
-      `SELECT sc.id, u.firstName, u.lastName, u.socialName, u.useSocialName,
+      // tickets/068: nome da matrícula, não do perfil global.
+      `SELECT sc.id, sc.first_name AS firstName, sc.last_name AS lastName,
+              sc.social_name AS socialName, sc.use_social_name AS useSocialName,
               COALESCE(sc.whatsapp, u.phone) AS telefone
          FROM student_course sc
          JOIN users u ON u.id = sc.user_id

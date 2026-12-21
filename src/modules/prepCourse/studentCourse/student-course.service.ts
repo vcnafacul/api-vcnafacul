@@ -1018,7 +1018,7 @@ export class StudentCourseService extends BaseService<StudentCourse> {
       );
     }
 
-    const student_name = `${students.user.firstName} ${students.user.lastName}`;
+    const student_name = `${students.firstName} ${students.lastName}`;
 
     await this.emailService.sendDeclaredInterest(
       student_name,
@@ -1330,11 +1330,10 @@ export class StudentCourseService extends BaseService<StudentCourse> {
           (student) =>
             ({
               id: student.id,
-              name: student.user.useSocialName
-                ? `${student.user.socialName?.split(' ')[0]} ${
-                    student.user.lastName
-                  }`
-                : `${student.user.firstName} ${student.user.lastName}`,
+              name:
+                student.useSocialName && student.socialName
+                  ? `${student.socialName?.split(' ')[0]} ${student.lastName}`
+                  : `${student.firstName} ${student.lastName}`,
 
               email: manager
                 ? student.user.email
@@ -1346,7 +1345,7 @@ export class StudentCourseService extends BaseService<StudentCourse> {
               cpf: admin ? student.cpf : maskCpf(student.cpf),
               applicationStatus: student.applicationStatus,
               cod_enrolled: student.cod_enrolled,
-              birthday: student.user.birthday,
+              birthday: student.birthday,
               photo: student.photo,
               class: {
                 id: student.class?.id,
@@ -1583,18 +1582,19 @@ export class StudentCourseService extends BaseService<StudentCourse> {
     switch (column.key) {
       case 'cod_enrolled':
         return student.cod_enrolled ?? '';
+      // tickets/068: nome e nascimento vêm da matrícula, não do perfil global.
       case 'name':
-        return user.useSocialName
-          ? `${user.socialName?.split(' ')[0]} ${user.lastName}`
-          : `${user.firstName} ${user.lastName}`;
+        return student.useSocialName && student.socialName
+          ? `${student.socialName?.split(' ')[0]} ${student.lastName}`
+          : `${student.firstName} ${student.lastName}`;
       case 'socialName':
-        return user.socialName ?? '';
+        return student.socialName ?? '';
       case 'birthday':
-        return user.birthday
-          ? new Date(user.birthday).toLocaleDateString('pt-BR')
+        return student.birthday
+          ? new Date(student.birthday).toLocaleDateString('pt-BR')
           : '';
       case 'age':
-        return StudentCourseService.calcularIdade(user.birthday);
+        return StudentCourseService.calcularIdade(student.birthday);
       case 'gender':
         return user.gender ?? '';
 
@@ -2150,9 +2150,10 @@ export class StudentCourseService extends BaseService<StudentCourse> {
     }
 
     // Prepara os dados para o certificado
-    const studentName = student.user.useSocialName
-      ? `${student.user.socialName} ${student.user.lastName}`
-      : `${student.user.firstName} ${student.user.lastName}`;
+    const studentName =
+      student.useSocialName && student.socialName
+        ? `${student.socialName} ${student.lastName}`
+        : `${student.firstName} ${student.lastName}`;
 
     const enrollmentData: EnrollmentCertificate = {
       logo: logoPartner,
@@ -2281,11 +2282,11 @@ export class StudentCourseService extends BaseService<StudentCourse> {
         : maskPhone(student.urgencyPhone),
       socioeconomic: student.socioeconomic,
       whatsapp: manager ? student.whatsapp : maskPhone(student.whatsapp),
-      nome: student.user.firstName,
-      sobrenome: student.user.lastName,
-      nome_social: student.user.socialName,
-      usar_nome_social: student.user.useSocialName,
-      data_nascimento: student.user.birthday,
+      nome: student.firstName,
+      sobrenome: student.lastName,
+      nome_social: student.socialName,
+      usar_nome_social: student.useSocialName,
+      data_nascimento: student.birthday,
       genero:
         student.user.gender === Gender.Male
           ? 'Masculino'
@@ -2340,11 +2341,11 @@ export class StudentCourseService extends BaseService<StudentCourse> {
       telefone_emergencia: student.urgencyPhone,
       socioeconomic: student.socioeconomic,
       whatsapp: student.whatsapp,
-      nome: student.user.firstName,
-      sobrenome: student.user.lastName,
-      nome_social: student.user.socialName,
-      usar_nome_social: student.user.useSocialName,
-      data_nascimento: student.user.birthday,
+      nome: student.firstName,
+      sobrenome: student.lastName,
+      nome_social: student.socialName,
+      usar_nome_social: student.useSocialName,
+      data_nascimento: student.birthday,
       genero:
         student.user.gender === Gender.Male
           ? 'Masculino'

@@ -38,16 +38,15 @@ export class StudentCourse extends NodeEntity {
 
   // tickets/068 — dados da carteirinha e da declaração moram na matrícula: a
   // correção feita por um cursinho não vaza para o perfil global do usuário.
-  // Nullable até o 03b, que liga o NOT NULL depois da cópia (script
-  // matricula:copiar-dados-pessoais) rodar em todos os ambientes.
-  @Column({ name: 'first_name', nullable: true })
-  firstName?: string;
+  // Tudo o que o cursinho mostra do estudante lê daqui, não de `user`.
+  @Column({ name: 'first_name' })
+  firstName: string;
 
-  @Column({ name: 'last_name', nullable: true })
-  lastName?: string;
+  @Column({ name: 'last_name' })
+  lastName: string;
 
-  @Column({ nullable: true })
-  birthday?: Date;
+  @Column()
+  birthday: Date;
 
   @Column({ name: 'social_name', nullable: true })
   socialName?: string;

@@ -218,20 +218,50 @@ export class EventoSimuladoRepository extends BaseRepository<EventoSimulado> {
     return this.inscricoes.find({ where: { eventoId } });
   }
 
-  /** Nome de exibição (social, se o aluno usa) de cada usuário pedido. */
-  async nomesDosUsuarios(userIds: string[]): Promise<Map<string, string>> {
+  /**
+   * Nome de exibição (social, se o aluno usa) de cada usuário pedido.
+   *
+   * tickets/068: o nome vem da matrícula do aluno **neste cursinho** (a mais
+   * recente, se ele teve mais de uma), não do perfil global — é o que o
+   * cursinho corrige. Quem não tem matrícula no cursinho (fez o simulado sem
+   * estar matriculado) fica com o nome do perfil.
+   */
+  async nomesDosUsuarios(
+    userIds: string[],
+    cursinhoId: string,
+  ): Promise<Map<string, string>> {
     if (!userIds.length) return new Map();
-    const linhas = await this._entityManager
+    const daMatricula = await this._entityManager
       .createQueryBuilder()
-      .select('u.id', 'id')
+      .select('sc.user_id', 'id')
       .addSelect(
-        "CONCAT(IF(u.useSocialName = 1 AND u.socialName IS NOT NULL, u.socialName, u.firstName), ' ', u.lastName)",
+        "CONCAT(IF(sc.use_social_name = 1 AND sc.social_name IS NOT NULL, sc.social_name, sc.first_name), ' ', sc.last_name)",
         'nome',
       )
-      .from('users', 'u')
-      .where('u.id IN (:...userIds)', { userIds })
+      .from('student_course', 'sc')
+      .where('sc.user_id IN (:...userIds)', { userIds })
+      .andWhere('sc.partner_prep_course_id = :cursinhoId', { cursinhoId })
+      .andWhere('sc.deleted_at IS NULL')
+      // a mais recente por último: o Map fica com ela
+      .orderBy('sc.created_at', 'ASC')
       .getRawMany<{ id: string; nome: string }>();
-    return new Map(linhas.map((l) => [l.id, l.nome]));
+    const nomes = new Map(daMatricula.map((l) => [l.id, l.nome]));
+
+    const semMatricula = userIds.filter((id) => !nomes.has(id));
+    if (semMatricula.length) {
+      const doPerfil = await this._entityManager
+        .createQueryBuilder()
+        .select('u.id', 'id')
+        .addSelect(
+          "CONCAT(IF(u.useSocialName = 1 AND u.socialName IS NOT NULL, u.socialName, u.firstName), ' ', u.lastName)",
+          'nome',
+        )
+        .from('users', 'u')
+        .where('u.id IN (:...semMatricula)', { semMatricula })
+        .getRawMany<{ id: string; nome: string }>();
+      doPerfil.forEach((l) => nomes.set(l.id, l.nome));
+    }
+    return nomes;
   }
 
   async excluir(id: string): Promise<void> {

@@ -441,9 +441,10 @@ describe('Eventos de simulado (e2e)', () => {
       const u = await usuario();
       const id = randomUUID();
       await db.query(
-        `INSERT INTO student_course (id, cpf, email, user_id, partner_prep_course_id, applicationStatus)
-         VALUES (?, '000', 'a@a', ?, ?, ?)`,
-        [id, u, cursinhoId, status],
+        // tickets/068: a matrícula leva o nome do usuário, como na inscrição.
+        `INSERT INTO student_course (id, first_name, last_name, birthday, cpf, email, user_id, partner_prep_course_id, applicationStatus)
+         SELECT ?, u.firstName, u.lastName, u.birthday, '000', 'a@a', u.id, ?, ? FROM users u WHERE u.id = ?`,
+        [id, cursinhoId, status, u],
       );
       ids.alunos.push(id);
       return u;
@@ -645,9 +646,10 @@ describe('Eventos de simulado (e2e)', () => {
       const u = await usuario();
       const id = randomUUID();
       await db.query(
-        `INSERT INTO student_course (id, cpf, email, user_id, partner_prep_course_id, applicationStatus)
-         VALUES (?, '000', 'a@a', ?, ?, ?)`,
-        [id, u, cursinhoId, status],
+        // tickets/068: a matrícula leva o nome do usuário, como na inscrição.
+        `INSERT INTO student_course (id, first_name, last_name, birthday, cpf, email, user_id, partner_prep_course_id, applicationStatus)
+         SELECT ?, u.firstName, u.lastName, u.birthday, '000', 'a@a', u.id, ?, ? FROM users u WHERE u.id = ?`,
+        [id, cursinhoId, status, u],
       );
       ids.alunos.push(id);
       return u;
@@ -781,9 +783,9 @@ describe('Eventos de simulado (e2e)', () => {
         const u = await usuario();
         const id = randomUUID();
         await db.query(
-          `INSERT INTO student_course (id, cpf, email, user_id, partner_prep_course_id, applicationStatus)
-           VALUES (?, '000', 'a@a', ?, ?, 'Matriculado')`,
-          [id, u, A],
+          `INSERT INTO student_course (id, first_name, last_name, birthday, cpf, email, user_id, partner_prep_course_id, applicationStatus)
+           SELECT ?, u.firstName, u.lastName, u.birthday, '000', 'a@a', u.id, ?, 'Matriculado' FROM users u WHERE u.id = ?`,
+          [id, A, u],
         );
         ids.alunos.push(id);
         return u;
@@ -849,6 +851,60 @@ describe('Eventos de simulado (e2e)', () => {
       ).toEqual([false, true]);
       expect(r.body.fizeramSemInscricao).toEqual([
         { nome: 'Ana Teste', provaId: en, simuladoId: simDe(en) },
+      ]);
+    });
+
+    it('nome vem da matrícula mais recente NESTE cursinho; sem matrícula, do perfil (068/03b)', async () => {
+      const A = await cursinho();
+      const B = await cursinho();
+      const gestor = await colaborador(A, ['cadastrar_provas_cursinho']);
+      const leitor = await colaborador(A, ['visualizar_provas_cursinho']);
+      const en = prova(A, 'Simulado Inglês');
+      const criado = await request(app.getHttpServer())
+        .post('/eventos-simulado/cursinho')
+        .set('Authorization', await bearer(gestor))
+        .send(corpo([en]))
+        .expect(201);
+      ids.eventos.push(criado.body.id);
+
+      const matricula = async (
+        u: string,
+        cursinhoId: string,
+        nome: string,
+        criadaEm: string,
+        status = 'Matriculado',
+      ) => {
+        const id = randomUUID();
+        await db.query(
+          `INSERT INTO student_course (id, first_name, last_name, birthday, cpf, email, user_id,
+             partner_prep_course_id, applicationStatus, created_at)
+           VALUES (?, ?, 'Matricula', '2000-01-01', '000', 'a@a', ?, ?, ?, ?)`,
+          [id, nome, u, cursinhoId, status, criadaEm],
+        );
+        ids.alunos.push(id);
+      };
+      // perfil de todos: "Ana Teste"
+      const soNoOutro = await usuario();
+      await matricula(soNoOutro, B, 'DoOutroCursinho', '2026-01-01');
+      const duas = await usuario();
+      await matricula(duas, A, 'Antiga', '2025-01-01', 'Matrícula Encerrada');
+      await matricula(duas, A, 'Nova', '2026-02-01');
+      const corrigida = await usuario();
+      await matricula(corrigida, A, 'Corrigida', '2026-01-01');
+
+      participantes.set(simDe(en), [soNoOutro, duas, corrigida]);
+      const r = await request(app.getHttpServer())
+        .get(`/eventos-simulado/cursinho/${criado.body.id}/engajamento`)
+        .set('Authorization', await bearer(leitor))
+        .expect(200);
+
+      const nomes = (r.body.fizeramSemInscricao as { nome: string }[])
+        .map((f) => f.nome)
+        .sort();
+      expect(nomes).toEqual([
+        'Ana Teste',
+        'Corrigida Matricula',
+        'Nova Matricula',
       ]);
     });
   });

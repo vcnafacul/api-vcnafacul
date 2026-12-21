@@ -75,15 +75,7 @@ export class ClassRepository extends BaseRepository<Class> {
         { status: STATUS_DOS_ALUNOS_DA_TURMA },
       )
       .leftJoin('student_course.user', 'user')
-      .addSelect([
-        'user.id',
-        'user.firstName',
-        'user.lastName',
-        'user.socialName',
-        'user.email',
-        'user.birthday',
-        'user.useSocialName',
-      ])
+      .addSelect(['user.id', 'user.email'])
       .leftJoinAndSelect('entity.admins', 'admins')
       .leftJoinAndSelect('entity.coursePeriod', 'course_period')
       .leftJoin('entity.partnerPrepCourse', 'partner_prep_course')
@@ -156,30 +148,30 @@ export class ClassRepository extends BaseRepository<Class> {
    * respondia "turma não encontrada".
    */
   async findOneByIdToAttendanceRecord(id: string): Promise<Class> {
-    return this.repository
-      .createQueryBuilder('entity')
-      .leftJoin(
-        'entity.students',
-        'student_course',
-        'student_course.applicationStatus = :status',
-        { status: StatusApplication.Enrolled },
-      )
-      .addSelect([
-        'student_course.id',
-        'student_course.userId',
-        'student_course.cod_enrolled',
-        'student_course.applicationStatus',
-      ])
-      .leftJoin('student_course.user', 'user')
-      .addSelect([
-        'user.firstName',
-        'user.lastName',
-        'user.socialName',
-        'user.useSocialName',
-      ])
-      .leftJoinAndSelect('entity.coursePeriod', 'course_period')
-      .where('entity.id = :id', { id })
-      .getOne();
+    return (
+      this.repository
+        .createQueryBuilder('entity')
+        .leftJoin(
+          'entity.students',
+          'student_course',
+          'student_course.applicationStatus = :status',
+          { status: StatusApplication.Enrolled },
+        )
+        // tickets/068: o nome do aluno vem da matrícula, não do perfil global.
+        .addSelect([
+          'student_course.id',
+          'student_course.userId',
+          'student_course.cod_enrolled',
+          'student_course.applicationStatus',
+          'student_course.firstName',
+          'student_course.lastName',
+          'student_course.socialName',
+          'student_course.useSocialName',
+        ])
+        .leftJoinAndSelect('entity.coursePeriod', 'course_period')
+        .where('entity.id = :id', { id })
+        .getOne()
+    );
   }
 
   async countAttendanceRecords(classId: string): Promise<number> {
@@ -240,14 +232,7 @@ export class ClassRepository extends BaseRepository<Class> {
       .getRepository(StudentCourse)
       .createQueryBuilder('student')
       .innerJoin('student.user', 'user')
-      .addSelect([
-        'user.id',
-        'user.firstName',
-        'user.lastName',
-        'user.socialName',
-        'user.useSocialName',
-        'user.email',
-      ])
+      .addSelect(['user.id', 'user.email'])
       .leftJoinAndSelect(
         'student.logs',
         'log',
