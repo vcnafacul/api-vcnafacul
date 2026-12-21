@@ -4961,4 +4961,122 @@ describe('StudentCourse (e2e)', () => {
       }
     }, 100000);
   });
+
+  describe('"Meu perfil" bloqueado com matrícula ativa (068/07)', () => {
+    const tokenDe = (userId: string) =>
+      jwtService.signAsync({ user: { id: userId } });
+    const userDaMatricula = async (studentId: string) =>
+      (
+        await dataSource.query(
+          'SELECT user_id AS id FROM student_course WHERE id = ?',
+          [studentId],
+        )
+      )[0].id as string;
+
+    it('matriculado: PUT /user → 403, nada muda, e o me diz cadastroBloqueado', async () => {
+      const { representative, inscription } = await createPartnerPrepCourse();
+      const [studentId] = await matricularEstudantes(
+        representative.id,
+        inscription.id,
+        1,
+      );
+      const userId = await userDaMatricula(studentId);
+      const antes = await userRepository.findOneBy({ id: userId });
+      const token = await tokenDe(userId);
+
+      const r = await request(app.getHttpServer())
+        .put('/user')
+        .set({ Authorization: `Bearer ${token}` })
+        .send({ firstName: 'Outro Nome', useSocialName: false })
+        .expect(403);
+      expect(r.body.message).toBe(
+        'Seus dados cadastrais ficam com o cursinho enquanto a matrícula estiver ativa.',
+      );
+      const depois = await userRepository.findOneBy({ id: userId });
+      expect(depois.firstName).toBe(antes.firstName);
+
+      const { body: me } = await request(app.getHttpServer())
+        .get('/user/me')
+        .set({ Authorization: `Bearer ${token}` })
+        .expect(200);
+      expect(me.cadastroBloqueado).toBe(true);
+    }, 100000);
+
+    it('sem matrícula ativa (só inscrito): edita como antes e o me diz que não está bloqueado', async () => {
+      const { inscription } = await createPartnerPrepCourse();
+      const { id: studentId } = await createStudent(inscription.id);
+      const userId = await userDaMatricula(studentId);
+      const token = await tokenDe(userId);
+
+      await request(app.getHttpServer())
+        .put('/user')
+        .set({ Authorization: `Bearer ${token}` })
+        .send({ firstName: 'Nome Novo', useSocialName: false })
+        .expect(200);
+      expect((await userRepository.findOneBy({ id: userId })).firstName).toBe(
+        'Nome Novo',
+      );
+
+      const { body: me } = await request(app.getHttpServer())
+        .get('/user/me')
+        .set({ Authorization: `Bearer ${token}` })
+        .expect(200);
+      expect(me.cadastroBloqueado).toBe(false);
+    }, 100000);
+
+    it('matrícula encerrada: a edição volta', async () => {
+      const { representative, inscription } = await createPartnerPrepCourse();
+      const [studentId] = await matricularEstudantes(
+        representative.id,
+        inscription.id,
+        1,
+      );
+      await dataSource.query(
+        'UPDATE student_course SET applicationStatus = ? WHERE id = ?',
+        [StatusApplication.EnrollmentClosed, studentId],
+      );
+      const token = await tokenDe(await userDaMatricula(studentId));
+      await request(app.getHttpServer())
+        .put('/user')
+        .set({ Authorization: `Bearer ${token}` })
+        .send({ firstName: 'Nome Novo', useSocialName: false })
+        .expect(200);
+    }, 100000);
+
+    it('inscrição nova com matrícula ativa: a matrícula nova tem os dados do formulário e o User não muda', async () => {
+      const { representative, inscription } = await createPartnerPrepCourse();
+      const [studentId] = await matricularEstudantes(
+        representative.id,
+        inscription.id,
+        1,
+      );
+      const userId = await userDaMatricula(studentId);
+      const antes = await userRepository.findOneBy({ id: userId });
+
+      // processo seletivo do ano seguinte, em outro cursinho
+      const outro = await createPartnerPrepCourse();
+      const dto = {
+        ...createStudentCourseDTOInputFaker(userId, outro.inscription.id),
+        firstName: 'Nome Do Formulario',
+        lastName: 'Sobrenome Do Formulario',
+      };
+      const res = await request(app.getHttpServer())
+        .post('/student-course')
+        .send(dto)
+        .set({ Authorization: `Bearer ${await tokenDe(userId)}` })
+        .expect(201);
+
+      const depois = await userRepository.findOneBy({ id: userId });
+      expect(depois.firstName).toBe(antes.firstName);
+      expect(depois.lastName).toBe(antes.lastName);
+      const [nova] = await dataSource.query(
+        'SELECT first_name, last_name FROM student_course WHERE id = ?',
+        [res.body.id],
+      );
+      expect(nova).toEqual({
+        first_name: 'Nome Do Formulario',
+        last_name: 'Sobrenome Do Formulario',
+      });
+    }, 100000);
+  });
 });

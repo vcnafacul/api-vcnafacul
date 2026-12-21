@@ -168,6 +168,12 @@ export class StudentCourseService extends BaseService<StudentCourse> {
       );
     }
 
+    // tickets/068 07: com matrícula ativa (inscrição no processo do ano
+    // seguinte), o cadastro fica com o cursinho: a matrícula nova grava o que
+    // veio na inscrição, mas o User não muda.
+    const matriculaAtiva = await this.repository.findEnrolledByUserId(
+      dto.userId,
+    );
     const user = await this.updateUserInformation(dto);
 
     const studentCourse = await this.createStudentCourse(
@@ -193,7 +199,7 @@ export class StudentCourseService extends BaseService<StudentCourse> {
     if (dto.socialName) user.useSocialName = true;
     else user.useSocialName = false;
 
-    await this.userRepository.update(user);
+    if (!matriculaAtiva) await this.userRepository.update(user);
     const representatives =
       await this.collaboratorRepository.findCollaboratorsByPermission(
         Permissions.gerenciarProcessoSeletivo,
