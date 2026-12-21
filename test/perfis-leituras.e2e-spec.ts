@@ -343,13 +343,18 @@ describe('Leituras de perfil com dois perfis (066/02b + 02c)', () => {
       expect(linha?.user).toMatchObject({ role: null, roles: [] });
     });
 
-    it('⚠️ rota com PermissionsGuard (HTTP de verdade) → 403, não 500', async () => {
+    it('⚠️ rota com PermissionsGuard (HTTP): sem perfil → 403; com o perfil → 200', async () => {
       const u = await semPerfil();
       const token = await app.get(JwtService).signAsync({ user: { id: u.id } });
-      await request(app.getHttpServer())
-        .get('/role')
-        .set({ Authorization: `Bearer ${token}` })
-        .expect(403);
+      const listarPerfis = () =>
+        request(app.getHttpServer())
+          .get('/role')
+          .set({ Authorization: `Bearer ${token}` });
+      await listarPerfis().expect(403);
+      // controle: a mesma pessoa, com um perfil que dá a permissão, passa
+      const comPermissao = await perfil('Z', { alterarPermissao: true });
+      await userRepository.definirPerfis(u.id, [comPermissao.id]);
+      await listarPerfis().expect(200);
     });
 
     it('⚠️ chat: sem perfil é estudante, não 401', async () => {
