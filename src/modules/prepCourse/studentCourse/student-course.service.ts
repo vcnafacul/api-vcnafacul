@@ -175,6 +175,9 @@ export class StudentCourseService extends BaseService<StudentCourse> {
       dto.userId,
     );
     const user = await this.updateUserInformation(dto);
+    // tickets/069: o e-mail da inscrição (e o destino da confirmação) é o da
+    // conta, como o userId — o do corpo deixava inscrever com o e-mail alheio.
+    dto.email = user.email;
 
     const studentCourse = await this.createStudentCourse(
       dto,

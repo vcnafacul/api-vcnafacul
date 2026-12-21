@@ -609,6 +609,94 @@ describe('StudentCourse (e2e)', () => {
       });
   }, 30000);
 
+  describe('inscrição é sempre de quem está logado (069)', () => {
+    const preparar = async () => {
+      const { representative } = await createPartnerPrepCourse();
+      const inscription = await inscriptionCourseService.create(
+        CreateInscriptionCourseDTOInputFaker(),
+        representative.id,
+      );
+      const novoUsuario = async () => {
+        const dto = CreateUserDtoInputFaker();
+        await userService.create(dto);
+        return userRepository.findOneBy({ email: dto.email });
+      };
+      return {
+        inscription,
+        ana: await novoUsuario(),
+        bruno: await novoUsuario(),
+      };
+    };
+    const inscricoesDe = (userId: string) =>
+      dataSource.query('SELECT id FROM student_course WHERE user_id = ?', [
+        userId,
+      ]);
+
+    it('⚠️ token da Ana com o userId do Bruno no corpo: a inscrição é da Ana e o Bruno fica intacto', async () => {
+      const { inscription, ana, bruno } = await preparar();
+      const dto = createStudentCourseDTOInputFaker(bruno.id, inscription.id);
+      dto.firstName = 'Nome Trocado';
+      const tokenDaAna = await jwtService.signAsync({ user: { id: ana.id } });
+
+      const res = await request(app.getHttpServer())
+        .post('/student-course')
+        .send(dto)
+        .set({ Authorization: `Bearer ${tokenDaAna}` })
+        .expect(201);
+
+      expect(await inscricoesDe(bruno.id)).toEqual([]);
+      expect(await inscricoesDe(ana.id)).toEqual([{ id: res.body.id }]);
+      const brunoDepois = await userRepository.findOneBy({ id: bruno.id });
+      expect(brunoDepois.firstName).toBe(bruno.firstName);
+      expect(brunoDepois.lastName).toBe(bruno.lastName);
+    }, 30000);
+
+    it('⚠️ e-mail de outro no corpo: a inscrição e a confirmação usam o e-mail da conta', async () => {
+      const { inscription, ana, bruno } = await preparar();
+      const dto = createStudentCourseDTOInputFaker(ana.id, inscription.id);
+      dto.email = bruno.email;
+      const enviar = jest
+        .spyOn(
+          studentCourseService['emailService'],
+          'sendConfirmationStudentRegister',
+        )
+        .mockResolvedValue(undefined);
+
+      const res = await request(app.getHttpServer())
+        .post('/student-course')
+        .send(dto)
+        .set({
+          Authorization: `Bearer ${await jwtService.signAsync({ user: { id: ana.id } })}`,
+        })
+        .expect(201);
+
+      const [linha] = await dataSource.query(
+        'SELECT email FROM student_course WHERE id = ?',
+        [res.body.id],
+      );
+      expect(linha.email).toBe(ana.email);
+      expect(enviar).toHaveBeenCalled();
+      expect(enviar.mock.calls.at(-1)[0]).toBe(ana.email);
+      enviar.mockRestore();
+    }, 30000);
+
+    it('sem userId no corpo: inscreve o usuário do token', async () => {
+      const { inscription, ana } = await preparar();
+      const dto = createStudentCourseDTOInputFaker(ana.id, inscription.id);
+      delete dto.userId;
+
+      const res = await request(app.getHttpServer())
+        .post('/student-course')
+        .send(dto)
+        .set({
+          Authorization: `Bearer ${await jwtService.signAsync({ user: { id: ana.id } })}`,
+        })
+        .expect(201);
+
+      expect(await inscricoesDe(ana.id)).toEqual([{ id: res.body.id }]);
+    }, 30000);
+  });
+
   it('has student enrolled without inscription?', async () => {
     const geo = await geoService.create(CreateGeoDTOInputFaker());
     const representativeDTO = CreateUserDtoInputFaker();

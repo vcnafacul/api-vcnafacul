@@ -10,7 +10,6 @@ import {
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
-import { UserExist } from 'src/modules/user/validator/user-exist.validator';
 import { CPF } from 'src/shared/validator/cpf.validator';
 import { UF } from 'src/shared/validator/uf.validator';
 import { InscriptionCourseExist } from '../../InscriptionCourse/validator/inscription-course-exist.validator';
@@ -18,9 +17,14 @@ import { SocioeconomicAnswer } from '../types/student-course-full';
 import { CreateLegalGuardianInput } from './create-legal-guardian.dto.input';
 
 export class CreateStudentCourseInput {
-  @ApiProperty()
-  @UserExist({ message: 'User not found' })
-  userId: string;
+  /**
+   * Ignorado: a inscrição é sempre do usuário do token (tickets/069). O campo
+   * fica opcional porque o client ainda manda o próprio id.
+   */
+  @ApiProperty({ required: false, deprecated: true })
+  @IsOptional()
+  @IsString()
+  userId?: string;
 
   @IsString()
   @ApiProperty()
@@ -43,9 +47,11 @@ export class CreateStudentCourseInput {
   @ApiProperty()
   birthday: Date;
 
+  /** Ignorado: vale o e-mail da conta (tickets/069). O client ainda manda. */
+  @ApiProperty({ required: false, deprecated: true })
+  @IsOptional()
   @IsString()
-  @ApiProperty()
-  email: string;
+  email?: string;
 
   @IsString()
   @ApiProperty()
