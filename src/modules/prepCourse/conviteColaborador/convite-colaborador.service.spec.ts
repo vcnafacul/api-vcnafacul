@@ -109,6 +109,7 @@ describe('ConviteColaboradorService.criar', () => {
       email: 'ana@x.com',
       partnerPrepCourseId: 'c1',
       roles: [expect.objectContaining({ id: 'r1' })],
+      roleId: 'r1', // 09c1: a principal na coluna, só para um rollback
       convidadoPorId: 'gestor',
       status: StatusDoConvite.pendente,
     });
@@ -335,6 +336,7 @@ describe('ConviteColaboradorService — pendente', () => {
     expect(dataSourceQuery.mock.calls[1][0]).toMatch(
       /UPDATE convites_colaborador SET role_id/,
     );
+    expect(dataSourceQuery.mock.calls[1][1]).toEqual(['r1', 'cv1']);
     expect(dataSourceQuery.mock.calls[2][0]).toMatch(/^DELETE/);
     expect(dataSourceQuery.mock.calls[3][1]).toEqual(['cv1', 'r1']);
     expect(saida.funcoes).toEqual([{ id: 'r1', nome: 'Professor' }]);

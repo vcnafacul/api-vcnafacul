@@ -93,6 +93,17 @@ describe('Permissões efetivas pela users_roles (066/02a)', () => {
     await listarPerfis(token).expect(403);
   }, 30000);
 
+  it('⚠️ a permissão segue a users_roles, não a coluna antiga', async () => {
+    const { u, token } = await usuario();
+    const com = await perfil('C com', { alterarPermissao: true });
+    // só a coluna (que o 09c1 ainda grava, para um rollback): não dá permissão
+    await dataSource.query('UPDATE users SET roleId = ? WHERE id = ?', [
+      com.id,
+      u.id,
+    ]);
+    await listarPerfis(token).expect(403);
+  }, 30000);
+
   it('token: roles é a união e roleId é o perfil principal', async () => {
     const { u } = await usuario();
     const a = await perfil('A token', { gerenciarEstudantes: true });

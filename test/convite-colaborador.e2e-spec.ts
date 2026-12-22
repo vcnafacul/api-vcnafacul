@@ -856,6 +856,16 @@ describe('Convite de colaborador (e2e)', () => {
       expect(salvo.roles.map((r) => r.id).sort()).toEqual(
         [monitor.id, cursinho.funcao.id].sort(),
       );
+      // 09c1: a coluna antiga recebe a principal (menor nome), só para um
+      // rollback para a 1.19.0
+      const principal = [monitor, cursinho.funcao].sort((a, b) =>
+        a.name.localeCompare(b.name, 'pt-BR'),
+      )[0];
+      const [coluna] = await dataSource.query(
+        'SELECT role_id FROM convites_colaborador WHERE id = ?',
+        [criado.id],
+      );
+      expect(coluna.role_id).toBe(principal.id);
     }, 30000);
 
     it('⚠️ função de outro cursinho na lista ❌ 400; lista vazia ❌ 400', async () => {
