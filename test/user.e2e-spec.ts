@@ -82,8 +82,6 @@ describe('User e2e', () => {
   }, 30000);
 
   describe('gravação dupla do perfil (066/01b)', () => {
-    const aluno = () =>
-      dataSource.getRepository(Role).findOneByOrFail({ name: 'aluno' });
     const admin = () =>
       dataSource.getRepository(Role).findOneByOrFail({ name: 'admin' });
     const criar = async () => {
@@ -142,7 +140,7 @@ describe('User e2e', () => {
       await esperarGravacaoDupla(dataSource, user.id, null);
     }, 30000);
 
-    it('066/05a: conta nova sem perfil faz login, e o token é igual ao de quem é aluno', async () => {
+    it('066/05a: conta nova sem perfil faz login', async () => {
       const dto = CreateUserDtoInputFaker();
       await request(app.getHttpServer()).post('/user').send(dto).expect(201);
       const user = await userRepository.findOneBy({ email: dto.email });
@@ -164,14 +162,6 @@ describe('User e2e', () => {
       const semPerfil = await entrar();
       expect(semPerfil.roles).toEqual([]);
       expect(semPerfil.roleId).toBeNull();
-
-      const perfilAluno = await aluno();
-      await userRepository.definirPerfis(user.id, [perfilAluno.id]);
-      const comAluno = await entrar();
-      // só o claim `roleId` muda (A1: o `aluno` não tem permissão)
-      expect(comAluno.roles).toEqual(semPerfil.roles);
-      expect(comAluno.profiles).toEqual(semPerfil.profiles);
-      expect(comAluno.roleId).toBe(perfilAluno.id);
     }, 30000);
   });
 

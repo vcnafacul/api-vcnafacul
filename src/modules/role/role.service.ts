@@ -14,7 +14,7 @@ import { CreateRoleDtoInput } from './dto/create-role.dto';
 import { GetAllRoleDto } from './dto/get-all-role.dto';
 import { UpdateRoleDtoInput } from './dto/update.role.dto';
 import { Role } from './role.entity';
-import { ROLE_ALUNO, RoleRepository } from './role.repository';
+import { RoleRepository } from './role.repository';
 import { RecommendedRoleDtoOutput } from './dto/recommended-role.dto';
 
 /** Por que um perfil recomendado não pode ter `alterarPermissao`. */
@@ -279,11 +279,6 @@ export class RoleService extends BaseService<Role> {
       if (role.partnerPrepCourse) {
         throw new BadRequestException(
           'Só perfis do projeto podem ser recomendados',
-        );
-      }
-      if (role.name === ROLE_ALUNO) {
-        throw new BadRequestException(
-          'O perfil aluno já é o padrão de quem sai do cursinho',
         );
       }
       if (role.alterarPermissao) {

@@ -17,9 +17,9 @@ import { Permissions } from '../src/modules/role/permissions/permissions';
  *                   recusa se alguém já tiver 2+ perfis (fase 2: a coluna deixa
  *                   de ser a verdade)
  *   --corrigir-d4   quem tem perfil de um cursinho sem ser colaborador dele
- *                   (ativo ou inativo; ex-membro entra) passa a aluno (decisão
- *                   A6); imprime cada um ANTES de gravar, com o que tinha;
- *                   também recusa se alguém tiver 2+ perfis
+ *                   (ativo ou inativo; ex-membro entra) fica sem perfil — é
+ *                   aluno (decisão A6; 05b); imprime cada um ANTES de gravar,
+ *                   com o que tinha; também recusa se alguém tiver 2+ perfis
  *
  * Uso (o env do ambiente escolhido, nunca o `.env` por engano):
  *   npx dotenv -e <arquivo-env> -- yarn perfis:conferir
@@ -200,11 +200,12 @@ const FORA_DO_CURSINHO = `
 
 /**
  * Decisão A6 (D4): quem tem perfil de um cursinho sem ser colaborador dele
- * passa a aluno. Colaborador inativo não entra (já é aluno; o perfil antigo
- * está guardado em `role_before_inactive_id`); ex-membro (excluído) entra.
+ * fica sem perfil (sem perfil é aluno; o perfil `aluno` saiu no 05b).
+ * Colaborador inativo não entra (o perfil antigo está guardado em
+ * `role_before_inactive_id`); ex-membro (excluído) entra.
  *
- * ⚠️ Só na fase 1 (recusa se alguém tiver 2+ perfis): com um perfil por
- * pessoa, o de cursinho é o único, e trocar por aluno não apaga mais nada.
+ * ⚠️ Só com um perfil por pessoa (recusa se alguém tiver 2+): o de cursinho
+ * é o único, e tirá-lo não apaga mais nada.
  * Cada caso vai para o `log` ANTES de gravar (id, perfil e coluna que tinha),
  * e é conferido de novo dentro da transação.
  */
@@ -247,10 +248,6 @@ export async function corrigirForaDoCursinho(
   }
   if (casos.length === 0) return { casos };
 
-  const [aluno] = await ds.query(
-    `SELECT id FROM roles WHERE name = 'aluno' LIMIT 1`,
-  );
-  if (!aluno) throw new Error('Perfil "aluno" não encontrado.');
   const gravados: ForaDoCursinho[] = [];
   for (const caso of casos) {
     log(caso); // antes de gravar: se cair no meio, o que já mudou está no log
@@ -268,15 +265,10 @@ export async function corrigirForaDoCursinho(
         return;
       }
       // a mesma gravação do gravarPerfis (01b): coluna e tabela juntas
-      await m.query('UPDATE users SET roleId = ? WHERE id = ?', [
-        aluno.id,
+      await m.query('UPDATE users SET roleId = NULL WHERE id = ?', [
         caso.userId,
       ]);
       await m.query('DELETE FROM users_roles WHERE user_id = ?', [caso.userId]);
-      await m.query(
-        'INSERT INTO users_roles (user_id, role_id) VALUES (?, ?)',
-        [caso.userId, aluno.id],
-      );
       gravados.push(caso);
     });
   }
@@ -315,7 +307,7 @@ async function main() {
       );
       console.log(
         aplicar
-          ? 'passados a aluno.'
+          ? 'deixados sem perfil (aluno).'
           : 'dry-run: nada gravado (--apply grava).',
       );
       return;
