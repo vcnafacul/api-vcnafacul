@@ -156,8 +156,7 @@ describe('Indicadores do cursinho (e2e)', () => {
     const userDto = CreateUserDtoInputFaker();
     await userService.create(userDto);
     const user = await userRepository.findOneBy({ email: userDto.email });
-    user.perfilLegado = await papel(permissoes);
-    await atualizarComPerfil(userRepository, user);
+    await atualizarComPerfil(userRepository, user, await papel(permissoes));
     const cursinho = await partnerService.create(
       { geoId: geo.id, representative: user.id },
       user.id,
@@ -979,8 +978,11 @@ describe('Indicadores do cursinho (e2e)', () => {
       const userDto = CreateUserDtoInputFaker();
       await userService.create(userDto);
       const solto = await userRepository.findOneBy({ email: userDto.email });
-      solto.perfilLegado = await papel({ visualizarEstudantes: true });
-      await atualizarComPerfil(userRepository, solto);
+      await atualizarComPerfil(
+        userRepository,
+        solto,
+        await papel({ visualizarEstudantes: true }),
+      );
       const bearer = `Bearer ${await jwt.signAsync({ user: { id: solto.id } }, { expiresIn: '1h' })}`;
       const semCursinho = await http()
         .get('/indicadores/resumo')
@@ -1008,8 +1010,11 @@ describe('Indicadores do cursinho (e2e)', () => {
       const userDto = CreateUserDtoInputFaker();
       await userService.create(userDto);
       const admin = await userRepository.findOneBy({ email: userDto.email });
-      admin.perfilLegado = await papel({ alterarPermissao: true, ...extra });
-      await atualizarComPerfil(userRepository, admin);
+      await atualizarComPerfil(
+        userRepository,
+        admin,
+        await papel({ alterarPermissao: true, ...extra }),
+      );
       return {
         id: admin.id,
         bearer: `Bearer ${await jwt.signAsync({ user: { id: admin.id } }, { expiresIn: '1h' })}`,
@@ -1264,8 +1269,11 @@ describe('Indicadores do cursinho (e2e)', () => {
       const userDto = CreateUserDtoInputFaker();
       await userService.create(userDto);
       const admin = await userRepository.findOneBy({ email: userDto.email });
-      admin.perfilLegado = await papel({ alterarPermissao: true });
-      await atualizarComPerfil(userRepository, admin);
+      await atualizarComPerfil(
+        userRepository,
+        admin,
+        await papel({ alterarPermissao: true }),
+      );
       const bearer = `Bearer ${await jwt.signAsync({ user: { id: admin.id } }, { expiresIn: '1h' })}`;
       const [comoCursinho, comoAdmin] = await Promise.all([
         http().get('/indicadores').set('Authorization', c.bearer).expect(200),

@@ -58,10 +58,10 @@ describe('GET /content/:id/timeline (e2e)', () => {
     };
     await userService.create(dto);
     const u = await userRepository.findOneBy({ email: dto.email });
-    u.perfilLegado = await dataSource
+    const perfilU = await dataSource
       .getRepository(Role)
       .save({ name: `t02-${randomUUID().slice(0, 8)}`, ...permissoes });
-    await atualizarComPerfil(userRepository, u);
+    await atualizarComPerfil(userRepository, u, perfilU);
     return `Bearer ${await jwt.signAsync({ user: { id: u.id } })}`;
   };
   const ler = () => request(app.getHttpServer()).get('/content/c1/timeline');

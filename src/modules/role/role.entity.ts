@@ -194,9 +194,6 @@ export class Role extends BaseEntity {
   @Column({ name: 'is_recommended', default: false })
   isRecommended: boolean;
 
-  @OneToMany(() => User, (user) => user.perfilLegado)
-  users: User[];
-
   /** tickets/066: inverso de `User.roles` (tabela `users_roles`). */
   @ManyToMany(() => User, (user) => user.roles)
   usuarios: User[];

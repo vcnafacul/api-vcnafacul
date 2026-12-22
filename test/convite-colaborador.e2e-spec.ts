@@ -119,8 +119,11 @@ describe('Convite de colaborador (e2e)', () => {
     const dto = CreateUserDtoInputFaker();
     await userService.create(dto);
     const admin = await userRepository.findOneBy({ email: dto.email });
-    admin.perfilLegado = await roleService.findOneBy({ name: 'admin' });
-    await atualizarComPerfil(userRepository, admin);
+    await atualizarComPerfil(
+      userRepository,
+      admin,
+      await roleService.findOneBy({ name: 'admin' }),
+    );
 
     const geo = await geoService.create(CreateGeoDTOInputFaker());
     await partnerPrepCourseService.create(

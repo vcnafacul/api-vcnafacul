@@ -102,11 +102,6 @@ describe('Leituras de perfil com dois perfis (066/02b + 02c)', () => {
     const a = await perfil('A');
     const z = await perfil('Z', flags);
     await userRepository.definirPerfis(u.id, [a.id, z.id]);
-    const [{ roleId }] = await dataSource.query(
-      'SELECT roleId FROM users WHERE id = ?',
-      [u.id],
-    );
-    expect(roleId).toBe(a.id); // a coluna antiga NÃO tem a permissão
     return { u: u as User, a, z };
   }
 
@@ -250,20 +245,6 @@ describe('Leituras de perfil com dois perfis (066/02b + 02c)', () => {
 
     it('só o perfil comum → 403', async () => {
       const u = await soComum();
-      await expect(
-        essay().validatePrepCourseAccess(cursinhoQualquer, u.id),
-      ).rejects.toBeInstanceOf(ForbiddenException);
-    });
-
-    it('⚠️ admin só na coluna antiga (sem linha na users_roles) → 403', async () => {
-      const u = await soComum();
-      const admin = await dataSource
-        .getRepository(Role)
-        .findOneByOrFail({ name: 'admin' });
-      await dataSource.query('UPDATE users SET roleId = ? WHERE id = ?', [
-        admin.id,
-        u.id,
-      ]);
       await expect(
         essay().validatePrepCourseAccess(cursinhoQualquer, u.id),
       ).rejects.toBeInstanceOf(ForbiddenException);

@@ -360,7 +360,6 @@ describe('CollaboratorService — photo handling', () => {
         id: 'c-1',
         actived: false,
         partnerPrepCourse: { id: 'cursinho-A' },
-        roleBeforeInactive: null,
         user: { id: 'u', roles: [] },
       });
       await service.changeActive('c-1', 'gestor');
@@ -421,7 +420,6 @@ describe('CollaboratorService — photo handling', () => {
       id: 'c-1',
       actived: true,
       partnerPrepCourse: { id: 'cursinho-A' },
-      roleBeforeInactive: null,
       user: {
         id: 'u-1',
         firstName: 'Ana',
@@ -478,7 +476,6 @@ describe('CollaboratorService — photo handling', () => {
     it('reativar devolve as funções guardadas e limpa a lista', async () => {
       const c = colaborador({
         actived: false,
-        roleBeforeInactive: funcaoProfessor,
         rolesBeforeInactive: [funcaoProfessor],
         user: { id: 'u-1', firstName: 'Ana', lastName: 'Lima', roles: [] },
       });
@@ -524,7 +521,7 @@ describe('CollaboratorService — photo handling', () => {
     it('função guardada de fora do cursinho não volta', async () => {
       const c = colaborador({
         actived: false,
-        roleBeforeInactive: { ...funcaoProfessor, partnerPrepCourse: null },
+        rolesBeforeInactive: [{ ...funcaoProfessor, partnerPrepCourse: null }],
         user: {
           id: 'u-1',
           firstName: 'Ana',
@@ -610,7 +607,7 @@ describe('CollaboratorService — photo handling', () => {
       repository.findOneParaAtivacao.mockResolvedValue(
         colaborador({
           actived: false,
-          roleBeforeInactive: funcaoAdmin,
+          rolesBeforeInactive: [funcaoAdmin],
           user: {
             id: 'u-1',
             firstName: 'A',
@@ -632,7 +629,6 @@ describe('CollaboratorService — photo handling', () => {
       repository.findOneParaAtivacao.mockResolvedValue(
         colaborador({
           actived: false,
-          roleBeforeInactive: funcaoProfessor,
           rolesBeforeInactive: [funcaoProfessor],
           user: { id: 'u-1', firstName: 'A', lastName: 'L', roles: [] },
         }),
@@ -668,7 +664,6 @@ describe('CollaboratorService — photo handling', () => {
       repository.findOneParaAtivacao.mockResolvedValue(
         colaborador({
           actived: false,
-          roleBeforeInactive: monitor, // principal: menor nome
           rolesBeforeInactive: [funcaoProfessor, monitor],
           user: {
             id: 'u-1',
@@ -698,7 +693,6 @@ describe('CollaboratorService — photo handling', () => {
       repository.findOneParaAtivacao.mockResolvedValue(
         colaborador({
           actived: false,
-          roleBeforeInactive: zelador, // era "Monitor" (a principal) ao inativar
           rolesBeforeInactive: [funcaoProfessor, zelador],
           user: { id: 'u-1', firstName: 'A', lastName: 'L', roles: [] },
         }),
@@ -707,22 +701,6 @@ describe('CollaboratorService — photo handling', () => {
       expect(repository.reativar).toHaveBeenCalledWith({}, expect.anything(), [
         'r-prof',
         'r-mon',
-      ]);
-    });
-
-    it('066/07c: lista sem a coluna (a api antiga regravou só a coluna) → só a coluna', async () => {
-      const outra = { ...funcaoProfessor, id: 'r-outra', name: 'Outra' };
-      repository.findOneParaAtivacao.mockResolvedValue(
-        colaborador({
-          actived: false,
-          roleBeforeInactive: outra,
-          rolesBeforeInactive: [funcaoProfessor],
-          user: { id: 'u-1', firstName: 'A', lastName: 'L', roles: [] },
-        }),
-      );
-      await service.changeActive('c-1', 'gestor', true);
-      expect(repository.reativar).toHaveBeenCalledWith({}, expect.anything(), [
-        'r-outra',
       ]);
     });
 
@@ -769,7 +747,6 @@ describe('CollaboratorService — photo handling', () => {
       repository.findOneParaAtivacao.mockResolvedValue(
         colaborador({
           actived: false,
-          roleBeforeInactive: { ...funcaoProfessor, name: 'A-Professor' },
           rolesBeforeInactive: [
             { ...funcaoProfessor, name: 'A-Professor' },
             { ...funcaoAdmin, name: 'Z-Coordenação' },
@@ -807,7 +784,6 @@ describe('CollaboratorService — photo handling', () => {
       id: 'c-1',
       actived: true,
       partnerPrepCourse: { id: 'cursinho-A' },
-      roleBeforeInactive: null,
       user: {
         id: 'u-1',
         firstName: 'Ana',
@@ -876,7 +852,6 @@ describe('CollaboratorService — photo handling', () => {
       const inativo = () =>
         colaborador({
           actived: false,
-          roleBeforeInactive: aProf,
           rolesBeforeInactive: [aProf, zAdmin],
           user: { id: 'u-1', firstName: 'A', lastName: 'L', roles: [] },
         });
@@ -901,7 +876,7 @@ describe('CollaboratorService — photo handling', () => {
       repository.findOneParaAtivacao.mockResolvedValue(
         colaborador({
           actived: false,
-          roleBeforeInactive: funcaoProfessor,
+          rolesBeforeInactive: [funcaoProfessor],
           user: {
             id: 'u-1',
             firstName: 'A',
@@ -971,7 +946,7 @@ describe('CollaboratorService — photo handling', () => {
               useSocialName: true,
               email: 'nao@deve.sair',
             },
-            roleBeforeInactive: { id: 'r-prof', name: 'Professor' },
+            rolesBeforeInactive: [{ id: 'r-prof', name: 'Professor' }],
             roleGiven: { name: 'Revisor' },
             excludedBy: { firstName: 'Gestor', lastName: 'G' },
           },

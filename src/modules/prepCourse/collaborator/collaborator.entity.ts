@@ -113,17 +113,9 @@ export class Collaborator {
   public actived: boolean;
 
   /**
-   * A função de antes da inativação, devolvida ao reativar
-   * (tickets-documentacao, card 02). `null` com o colaborador ativo.
-   */
-  @ManyToOne(() => Role, { nullable: true, onDelete: 'SET NULL' })
-  @JoinColumn({ name: 'role_before_inactive_id' })
-  public roleBeforeInactive: Role | null;
-
-  /**
    * tickets/066 07c: as funções do cursinho guardadas ao inativar (ou ao
-   * excluir — a "função que tinha" dos ex-membros). `roleBeforeInactive` é a
-   * principal delas até o card 09. Função apagada sai da lista (CASCADE).
+   * excluir — a "função que tinha" dos ex-membros), devolvidas ao reativar.
+   * Vazia com o colaborador ativo. Função apagada sai da lista (CASCADE).
    */
   @ManyToMany(() => Role)
   @JoinTable({

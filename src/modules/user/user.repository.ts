@@ -23,16 +23,12 @@ import { Permissions } from '../role/permissions/permissions';
 
 /**
  * tickets/066 01b: o `save` genérico não grava perfil — só o `gravarPerfis`.
- * Com `role` carregado, o TypeORM regrava `users.roleId` quando o banco mudou
- * entre a leitura e o save (troca de função concorrente), e a coluna voltaria
- * ao perfil velho enquanto a `users_roles` fica com o novo. Com a relação
- * `undefined`, ele não toca a FK.
+ * Com `roles` carregado, o TypeORM regravaria a `users_roles` com o que leu,
+ * desfazendo uma troca de função concorrente. Com a relação `undefined`, ele
+ * não toca nela.
  */
 function semPerfis(user: User): User {
-  return Object.assign(new User(), user, {
-    perfilLegado: undefined,
-    roles: undefined,
-  });
+  return Object.assign(new User(), user, { roles: undefined });
 }
 
 @Injectable()

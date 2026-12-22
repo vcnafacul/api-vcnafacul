@@ -749,33 +749,14 @@ function paraSaida(role?: Pick<Role, 'id' | 'name'> | null): {
     : { id: null, name: SEM_PERFIL_NOME };
 }
 
-/**
- * tickets/066 07c: as funções guardadas ao inativar/excluir. Até o card 09, a
- * lista só vale se tiver a `role_before_inactive_id`; senão cai nela (a api antiga, entre a migration e a troca da imagem ou num
- * rollback, grava só a coluna). Coluna nula com lista é a principal que foi
- * apagada: aí vale a lista.
- */
+/** tickets/066 07c: as funções guardadas ao inativar/excluir. */
 function funcoesGuardadas(c: Collaborator): Role[] {
-  const lista = c.rolesBeforeInactive ?? [];
-  const principal = c.roleBeforeInactive;
-  // ⚠️ Pertinência por id, não pela ordem dos nomes: renomear uma função
-  // muda quem é a principal. Coluna nula com lista: a principal foi apagada
-  // (SET NULL) — vale a lista.
-  if (
-    lista.length &&
-    (!principal || lista.some((r) => r.id === principal.id))
-  ) {
-    return lista;
-  }
-  return principal ? [principal] : [];
+  return c.rolesBeforeInactive ?? [];
 }
 
-/** Para a escalada: a lista E a coluna — o lado mais restritivo. */
+/** Para a escalada: as funções guardadas (a coluna única saiu no 09c). */
 function paraEscalada(c: Collaborator): Role[] {
-  return [
-    ...(c.rolesBeforeInactive ?? []),
-    ...(c.roleBeforeInactive ? [c.roleBeforeInactive] : []),
-  ];
+  return funcoesGuardadas(c);
 }
 
 /** As funções de `roles` que são do cursinho `cursinhoId`. */

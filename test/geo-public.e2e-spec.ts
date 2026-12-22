@@ -206,10 +206,10 @@ describe('GET /geo/public (e2e)', () => {
   describe('GET /geo (dash) — card 01b', () => {
     const comPermissao = async (validarCursinho: boolean) => {
       const u = await novoUsuario();
-      u.perfilLegado = await dataSource
+      const perfilU = await dataSource
         .getRepository(Role)
         .save({ name: `geo-${randomUUID().slice(0, 8)}`, validarCursinho });
-      await atualizarComPerfil(userRepository, u);
+      await atualizarComPerfil(userRepository, u, perfilU);
       const token = await jwtService.signAsync({ user: { id: u.id } });
       return `Bearer ${token}`;
     };

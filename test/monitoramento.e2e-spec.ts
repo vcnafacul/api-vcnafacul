@@ -94,11 +94,11 @@ describe('Monitoramento por cursinho (e2e)', () => {
       ids.roles.push(roleId);
     }
     await db.query(
-      `INSERT INTO users (id, email, firstName, lastName, gender, birthday, phone, state, city, lgpd, roleId, lastAccess)
-       VALUES (?, ?, 'Ana', 'Teste', 0, '2000-01-01', '11', 'SP', 'SP', 1, ?, ?)`,
-      [id, `${id}@teste.com`, roleId, extra.lastAccess ?? null],
+      `INSERT INTO users (id, email, firstName, lastName, gender, birthday, phone, state, city, lgpd, lastAccess)
+       VALUES (?, ?, 'Ana', 'Teste', 0, '2000-01-01', '11', 'SP', 'SP', 1, ?)`,
+      [id, `${id}@teste.com`, extra.lastAccess ?? null],
     );
-    // tickets/066: o perfil vem da users_roles (gravação dupla)
+    // tickets/066: o perfil mora na users_roles
     if (roleId)
       await db.query(
         'INSERT INTO users_roles (user_id, role_id) VALUES (?, ?)',
@@ -336,7 +336,6 @@ describe('Monitoramento por cursinho (e2e)', () => {
       ids.roles.push(roleA);
       for (let i = 0; i < 2; i++) {
         const u = await usuario();
-        await db.query(`UPDATE users SET roleId = ? WHERE id = ?`, [roleA, u]);
         await db.query(`DELETE FROM users_roles WHERE user_id = ?`, [u]);
         await db.query(
           `INSERT INTO users_roles (user_id, role_id) VALUES (?, ?)`,

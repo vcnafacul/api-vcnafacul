@@ -42,18 +42,6 @@ export class ConviteColaborador extends BaseEntity {
   partnerPrepCourse: PartnerPrepCourse;
 
   /**
-   * ⚠️ Sempre uma função DESTE cursinho — conferido no service. tickets/066
-   * 07b: é a função **principal** das `roles` (menor nome); a lista manda, e
-   * esta coluna sai no card 09.
-   */
-  @Column({ name: 'role_id' })
-  roleId: string;
-
-  @ManyToOne(() => Role)
-  @JoinColumn({ name: 'role_id' })
-  role: Role;
-
-  /**
    * tickets/066 07b: as funções do convite (1 a 5, todas deste cursinho). A
    * FK do perfil fica NO ACTION, como a de `role_id`: função em uso por um
    * convite não é apagada por baixo.

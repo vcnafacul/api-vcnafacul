@@ -97,8 +97,11 @@ describe('Vários perfis: atribuir (066/07a)', () => {
   /** Um cursinho com as funções Coordenação (admin), Gestão e Professor. */
   async function cursinho() {
     const representante = await novoUsuario();
-    representante.perfilLegado = await roleService.findOneBy({ name: 'admin' });
-    await atualizarComPerfil(userRepository, representante);
+    await atualizarComPerfil(
+      userRepository,
+      representante,
+      await roleService.findOneBy({ name: 'admin' }),
+    );
     const geo = await geoService.create(CreateGeoDTOInputFaker());
     const { id } = await partnerPrepCourseService.create(
       { geoId: geo.id, representative: representante.id },
@@ -134,8 +137,7 @@ describe('Vários perfis: atribuir (066/07a)', () => {
   /** Colaborador ativo do cursinho, com a função dada, e o token dele. */
   async function membro(cursinhoId: string, funcao: Role) {
     const user = await novoUsuario();
-    user.perfilLegado = funcao;
-    await atualizarComPerfil(userRepository, user);
+    await atualizarComPerfil(userRepository, user, funcao);
     const colab = await dataSource.getRepository(Collaborator).save(
       Object.assign(new Collaborator(), {
         user,
@@ -162,8 +164,11 @@ describe('Vários perfis: atribuir (066/07a)', () => {
 
   const comoAdmin = async () => {
     const u = await novoUsuario();
-    u.perfilLegado = await roleService.findOneBy({ name: 'admin' });
-    await atualizarComPerfil(userRepository, u);
+    await atualizarComPerfil(
+      userRepository,
+      u,
+      await roleService.findOneBy({ name: 'admin' }),
+    );
     return jwtService.signAsync({ user: { id: u.id } });
   };
   const daPlataforma = (token: string, body: object) =>

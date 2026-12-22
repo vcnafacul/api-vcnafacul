@@ -38,9 +38,8 @@ export function perfisParaSaida(
 
 /**
  * tickets/066 01b: **o** jeito de gravar perfis. Substitui as linhas do
- * usuário na `users_roles` e grava `users.roleId` com o perfil principal —
- * as duas no `manager` recebido, para valer a transação de quem chama.
- * Até o card 09, nenhum ponto grava `user.role` direto.
+ * usuário na `users_roles`, no `manager` recebido, para valer a transação de
+ * quem chama (a coluna `users.roleId` saiu no 09c).
  */
 export async function gravarPerfis(
   manager: EntityManager,
@@ -55,12 +54,6 @@ export async function gravarPerfis(
     throw new HttpException('Role not found', HttpStatus.NOT_FOUND);
   }
 
-  await manager
-    .getRepository(User)
-    .update(
-      { id: userId },
-      { perfilLegado: (perfilPrincipal(roles) ?? null) as Role | null },
-    );
   // ⚠️ Só apaga se houver linha. Na conta nova, um DELETE que não acha nada
   // trava o intervalo do índice (REPEATABLE READ) e dois cadastros ao mesmo
   // tempo se matam com ER_LOCK_DEADLOCK no INSERT. O SELECT simples é leitura

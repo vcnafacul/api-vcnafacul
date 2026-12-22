@@ -69,11 +69,11 @@ describe('Chamada com risco de evasão (e2e)', () => {
   const usuario = async (roleId: string | null = null) => {
     const id = guarda('users', randomUUID());
     await db.query(
-      `INSERT INTO users (id, email, firstName, lastName, gender, birthday, phone, state, city, lgpd, roleId)
-       VALUES (?, ?, 'Ana', 'Teste', 0, '2000-01-01', '11', 'SP', 'SP', 1, ?)`,
-      [id, `${id}@teste.com`, roleId],
+      `INSERT INTO users (id, email, firstName, lastName, gender, birthday, phone, state, city, lgpd)
+       VALUES (?, ?, 'Ana', 'Teste', 0, '2000-01-01', '11', 'SP', 'SP', 1)`,
+      [id, `${id}@teste.com`],
     );
-    // tickets/066: o perfil vem da users_roles (gravação dupla)
+    // tickets/066: o perfil mora na users_roles
     if (roleId)
       await db.query(
         'INSERT INTO users_roles (user_id, role_id) VALUES (?, ?)',

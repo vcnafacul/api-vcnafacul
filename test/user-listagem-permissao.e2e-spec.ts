@@ -75,8 +75,11 @@ describe('GET /user e GET /user/:id — permissão (e2e)', () => {
     await userService.create(dto);
     const u = await userRepository.findOneBy({ email: dto.email });
     if (comoAdmin) {
-      u.perfilLegado = await roleService.findOneBy({ name: 'admin' });
-      await atualizarComPerfil(userRepository, u);
+      await atualizarComPerfil(
+        userRepository,
+        u,
+        await roleService.findOneBy({ name: 'admin' }),
+      );
     }
     const token = await jwtService.signAsync({ user: { id: u.id } });
     return { u, token };
@@ -393,8 +396,8 @@ describe('GET /user e GET /user/:id — permissão (e2e)', () => {
 
       const admin = await roleService.findOneBy({ name: 'admin' });
       const bia = await userRepository.findOneBy({ id: pessoas.bia.id });
-      bia.perfilLegado = admin; // função diferente da dos outros, para o teste com roleId
-      await atualizarComPerfil(userRepository, bia);
+      // função diferente da dos outros, para o teste com roleId
+      await atualizarComPerfil(userRepository, bia, admin);
     }, 60000);
 
     it('⚠️ sozinho, sem nome: os colaboradores do cursinho — ativos e inativos', async () => {

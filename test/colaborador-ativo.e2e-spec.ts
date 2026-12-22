@@ -106,8 +106,11 @@ describe('Ativar e inativar colaborador (e2e)', () => {
   /** Um cursinho com as funções Coordenação (admin), Gestão e Professor. */
   async function cursinho() {
     const representante = await novoUsuario();
-    representante.perfilLegado = await roleService.findOneBy({ name: 'admin' });
-    await atualizarComPerfil(userRepository, representante);
+    await atualizarComPerfil(
+      userRepository,
+      representante,
+      await roleService.findOneBy({ name: 'admin' }),
+    );
     const geo = await geoService.create(CreateGeoDTOInputFaker());
     const { id } = await partnerPrepCourseService.create(
       { geoId: geo.id, representative: representante.id },
@@ -143,8 +146,7 @@ describe('Ativar e inativar colaborador (e2e)', () => {
   /** Colaborador ativo do cursinho, com a função dada, e o token dele. */
   async function membro(cursinhoId: string, funcao: Role) {
     const user = await novoUsuario();
-    user.perfilLegado = funcao;
-    await atualizarComPerfil(userRepository, user);
+    await atualizarComPerfil(userRepository, user, funcao);
     const colab = await dataSource.getRepository(Collaborator).save(
       Object.assign(new Collaborator(), {
         user,
@@ -165,7 +167,8 @@ describe('Ativar e inativar colaborador (e2e)', () => {
 
   const estado = async (colabId: string, userId: string) => {
     const [c] = await dataSource.query(
-      `SELECT actived, role_before_inactive_id AS guardada FROM collaborators WHERE id = ?`,
+      // 066/09c: as guardadas moram na lista (a coluna saiu); uma só nos testes
+      `SELECT actived, (SELECT GROUP_CONCAT(role_id) FROM collaborators_roles_before_inactive WHERE collaborator_id = c.id) AS guardada FROM collaborators c WHERE c.id = ?`,
       [colabId],
     );
     const u = await userRepository.findOneBy({ id: userId });
@@ -264,13 +267,10 @@ describe('Ativar e inativar colaborador (e2e)', () => {
     await esperarGravacaoDupla(dataSource, prof.userId, c.professor.id);
   });
 
-  /** O perfil principal (o que a coluna antiga guarda) é o de menor nome. */
+  /** O perfil principal é o de menor nome. */
   const principalDe = async (userId: string) => {
-    const [u] = await dataSource.query(
-      'SELECT roleId FROM users WHERE id = ?',
-      [userId],
-    );
-    return u.roleId as string;
+    const u = await userRepository.findOneBy({ id: userId });
+    return perfilPrincipal(u.roles)?.id as string;
   };
 
   it('⚠️ escalada com dois perfis: o de admin NÃO é o principal → a gestão não inativa nem exclui (066/02b)', async () => {
