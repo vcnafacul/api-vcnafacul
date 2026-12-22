@@ -498,11 +498,13 @@ export class UserService extends BaseService<User> {
     userId: string,
     cursinhoId: string,
     roleIds: string[],
+    conferir?: (m: EntityManager) => Promise<void>,
   ): Promise<{ id: string; name: string }[]> {
     return await this.userRepository.definirPerfisNoEscopo(
       userId,
       { cursinhoId },
       roleIds,
+      conferir,
     );
   }
 

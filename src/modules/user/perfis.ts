@@ -109,14 +109,20 @@ export type EscopoDosPerfis = { cursinhoId: string } | 'plataforma';
  * Troca só os perfis do `escopo` por `roleIds` e mantém os outros. Trava a
  * linha do usuário: duas trocas ao mesmo tempo (cursinho e admin) não se
  * apagam. Devolve os perfis que ficaram, na ordem de saída.
+ *
+ * ⚠️ `conferir` roda **depois** da trava: quem decide por permissão confere de
+ * novo ali (o alvo pode ter virado admin ou sido inativado entre a leitura e a
+ * escrita) e lança para desistir sem gravar.
  */
 export async function gravarPerfisNoEscopo(
   manager: EntityManager,
   userId: string,
   escopo: EscopoDosPerfis,
   roleIds: string[],
+  conferir?: (m: EntityManager) => Promise<void>,
 ): Promise<{ id: string; name: string }[]> {
   await manager.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [userId]);
+  if (conferir) await conferir(manager);
   const atuais: { id: string; cursinhoId: string | null }[] =
     await manager.query(
       `SELECT ur.role_id AS id, r.partnerPrepCourseId AS cursinhoId

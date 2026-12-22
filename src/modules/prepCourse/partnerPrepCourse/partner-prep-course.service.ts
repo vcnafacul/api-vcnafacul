@@ -1,3 +1,4 @@
+import { EntityManager } from 'typeorm';
 import { conferirListaDePerfis } from 'src/modules/user/perfis';
 import {
   HttpException,
@@ -36,6 +37,7 @@ import { PartnerPrepCourseRepository } from './partner-prep-course.repository';
 import { createTermOfUse } from './utils/create-term-of-use';
 import {
   motivosParaNaoAtribuir,
+  SituacaoDaAtribuicao,
   TEXTO_DO_MOTIVO,
 } from './atribuicao-de-funcao';
 import {
@@ -507,36 +509,44 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
       throw new HttpException('Função não encontrada', HttpStatus.NOT_FOUND);
     }
 
-    const motivos = motivosParaNaoAtribuir({
-      quemPedeId,
-      quemPedeEhAdmin: tem(
-        quemPede?.roles,
-        Permissions.gerenciarPermissoesCursinho,
-      ),
-      cursinhoId: cursinho.id,
-      alvo:
-        colaborador && alvo
-          ? {
-              userId: alvoUserId,
-              cursinhoId: colaborador.partnerPrepCourse?.id ?? null,
-              ativo: colaborador.actived,
-              ehAdmin: tem(alvo.roles, Permissions.gerenciarPermissoesCursinho),
-            }
-          : null,
-      funcoes,
-    });
-    if (motivos.length > 0) {
-      throw new HttpException(
-        motivos.map((m) => TEXTO_DO_MOTIVO[m]).join(' '),
-        HttpStatus.FORBIDDEN,
-      );
-    }
+    const quemPedeEhAdmin = tem(
+      quemPede?.roles,
+      Permissions.gerenciarPermissoesCursinho,
+    );
+    const recusarSe = (alvoAgora: SituacaoDaAtribuicao['alvo']) => {
+      const motivos = motivosParaNaoAtribuir({
+        quemPedeId,
+        quemPedeEhAdmin,
+        cursinhoId: cursinho.id,
+        alvo: alvoAgora,
+        funcoes,
+      });
+      if (motivos.length > 0) {
+        throw new HttpException(
+          motivos.map((m) => TEXTO_DO_MOTIVO[m]).join(' '),
+          HttpStatus.FORBIDDEN,
+        );
+      }
+    };
+    recusarSe(
+      colaborador && alvo
+        ? {
+            userId: alvoUserId,
+            cursinhoId: colaborador.partnerPrepCourse?.id ?? null,
+            ativo: colaborador.actived,
+            ehAdmin: tem(alvo.roles, Permissions.gerenciarPermissoesCursinho),
+          }
+        : null,
+    );
 
     // tickets/066 07a (D6): só as funções deste cursinho; as outras ficam
+    // ⚠️ De novo, com a linha do alvo travada: entre a leitura acima e a
+    // escrita ele pode ter virado admin ou sido inativado.
     const roles = await this.userService.definirPerfisDoCursinho(
       alvoUserId,
       cursinho.id,
       roleIds,
+      async (m) => recusarSe(await alvoNaTransacao(m, alvoUserId)),
     );
 
     const nomes = funcoes.map((f) => `"${f.name}"`).join(', ');
@@ -732,4 +742,31 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
       );
     }
   }
+}
+
+/**
+ * tickets/066 07a: o alvo como está agora, lido dentro da transação que já
+ * travou a linha dele em `users`.
+ */
+async function alvoNaTransacao(
+  m: EntityManager,
+  userId: string,
+): Promise<SituacaoDaAtribuicao['alvo']> {
+  const [colaborador] = await m.query(
+    `SELECT actived, partner_prep_course_id AS cursinhoId FROM collaborators
+     WHERE user_id = ? AND deleted_at IS NULL LIMIT 1`,
+    [userId],
+  );
+  if (!colaborador) return null;
+  const [admin] = await m.query(
+    `SELECT 1 AS sim FROM users_roles ur JOIN roles r ON r.id = ur.role_id
+     WHERE ur.user_id = ? AND r.gerenciar_permissoes_cursinho = 1 LIMIT 1`,
+    [userId],
+  );
+  return {
+    userId,
+    cursinhoId: colaborador.cursinhoId ?? null,
+    ativo: !!Number(colaborador.actived),
+    ehAdmin: !!admin,
+  };
 }

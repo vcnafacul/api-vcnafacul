@@ -103,6 +103,7 @@ describe('PartnerPrepCourseService.atribuirFuncao', () => {
       'ana',
       'c1',
       ['r1'],
+      expect.any(Function), // confere de novo com a linha travada
     );
     expect(logPartnerRepository.create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -144,6 +145,7 @@ describe('PartnerPrepCourseService.atribuirFuncao', () => {
       'ana',
       'c1',
       [],
+      expect.any(Function),
     );
     expect(logPartnerRepository.create).toHaveBeenCalledWith(
       expect.objectContaining({

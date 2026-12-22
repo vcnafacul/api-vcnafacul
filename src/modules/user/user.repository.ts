@@ -64,9 +64,10 @@ export class UserRepository extends BaseRepository<User> {
     userId: string,
     escopo: EscopoDosPerfis,
     roleIds: string[],
+    conferir?: (m: EntityManager) => Promise<void>,
   ): Promise<{ id: string; name: string }[]> {
     return await this._entityManager.transaction((m) =>
-      gravarPerfisNoEscopo(m, userId, escopo, roleIds),
+      gravarPerfisNoEscopo(m, userId, escopo, roleIds, conferir),
     );
   }
 

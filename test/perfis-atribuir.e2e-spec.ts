@@ -298,6 +298,57 @@ describe('Vários perfis: atribuir (066/07a)', () => {
     );
   });
 
+  /** Roda `antes` entre a conferência de fora e a transação (corrida). */
+  function noMeio(antes: () => Promise<unknown>) {
+    const original = userRepository.definirPerfisNoEscopo.bind(userRepository);
+    return jest
+      .spyOn(userRepository, 'definirPerfisNoEscopo')
+      .mockImplementationOnce(async (...args) => {
+        await antes();
+        return original(...args);
+      });
+  }
+
+  it('⚠️ corrida: o alvo virou admin entre a leitura e a escrita → quem só gerencia colaboradores recebe 403 e a função de admin FICA', async () => {
+    const c = await cursinho();
+    const gestor = await membro(c.id, c.gestao);
+    const alvo = await membro(c.id, c.professor);
+    const espiao = noMeio(() =>
+      userRepository.definirPerfis(alvo.userId, [c.zAdmin.id]),
+    );
+    try {
+      await atribuir(gestor.token, {
+        userId: alvo.userId,
+        roleIds: [c.aComum.id],
+      }).expect(403);
+    } finally {
+      espiao.mockRestore();
+    }
+    expect(await perfis(alvo.userId)).toEqual([c.zAdmin.id]);
+  });
+
+  it('⚠️ corrida: o alvo foi inativado entre a leitura e a escrita → 403, sem função gravada', async () => {
+    const c = await cursinho();
+    const coord = await membro(c.id, c.coordenacao);
+    const alvo = await membro(c.id, c.professor);
+    const espiao = noMeio(async () => {
+      await dataSource.query(
+        'UPDATE collaborators SET actived = 0 WHERE id = ?',
+        [alvo.colabId],
+      );
+      await userRepository.definirPerfis(alvo.userId, []);
+    });
+    try {
+      await atribuir(coord.token, {
+        userId: alvo.userId,
+        roleIds: [c.gestao.id],
+      }).expect(403);
+    } finally {
+      espiao.mockRestore();
+    }
+    expect(await perfis(alvo.userId)).toEqual([]);
+  });
+
   it('o `roleId` antigo (client de antes do 08a) continua funcionando', async () => {
     const c = await cursinho();
     const coord = await membro(c.id, c.coordenacao);
