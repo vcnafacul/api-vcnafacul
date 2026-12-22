@@ -20,7 +20,7 @@ const valido = (
     ativo: true,
     ehAdmin: false,
   },
-  funcao: { cursinhoId: 'c1', ehDeAdmin: false },
+  funcoes: [{ cursinhoId: 'c1', ehDeAdmin: false }],
   ...over,
 });
 
@@ -57,7 +57,7 @@ describe('motivosParaNaoAtribuir (convite 02)', () => {
             motivosParaNaoAtribuir(
               valido({
                 quemPedeEhAdmin,
-                funcao: { cursinhoId, ehDeAdmin: false },
+                funcoes: [{ cursinhoId, ehDeAdmin: false }],
               }),
             ),
           ).toContain(M.funcaoForaDoCursinho);
@@ -78,7 +78,7 @@ describe('motivosParaNaoAtribuir (convite 02)', () => {
     it('não atribui função que tem gerenciarPermissoesCursinho', () => {
       expect(
         motivosParaNaoAtribuir(
-          valido({ funcao: { cursinhoId: 'c1', ehDeAdmin: true } }),
+          valido({ funcoes: [{ cursinhoId: 'c1', ehDeAdmin: true }] }),
         ),
       ).toEqual([M.funcaoDeAdmin]);
     });
@@ -100,6 +100,38 @@ describe('motivosParaNaoAtribuir (convite 02)', () => {
     });
   });
 
+  describe('066/07a: lista de funções', () => {
+    it('basta UMA de outro cursinho para recusar', () => {
+      expect(
+        motivosParaNaoAtribuir(
+          valido({
+            funcoes: [
+              { cursinhoId: 'c1', ehDeAdmin: false },
+              { cursinhoId: 'outro', ehDeAdmin: false },
+            ],
+          }),
+        ),
+      ).toEqual([M.funcaoForaDoCursinho]);
+    });
+
+    it('⚠️ quem não é admin: basta UMA de admin na lista', () => {
+      expect(
+        motivosParaNaoAtribuir(
+          valido({
+            funcoes: [
+              { cursinhoId: 'c1', ehDeAdmin: false },
+              { cursinhoId: 'c1', ehDeAdmin: true },
+            ],
+          }),
+        ),
+      ).toEqual([M.funcaoDeAdmin]);
+    });
+
+    it('lista vazia (tirar as funções do cursinho) pode', () => {
+      expect(motivosParaNaoAtribuir(valido({ funcoes: [] }))).toEqual([]);
+    });
+  });
+
   it('o admin do cursinho pode as três', () => {
     expect(
       motivosParaNaoAtribuir(
@@ -111,7 +143,7 @@ describe('motivosParaNaoAtribuir (convite 02)', () => {
             ativo: true,
             ehAdmin: true,
           },
-          funcao: { cursinhoId: 'c1', ehDeAdmin: true },
+          funcoes: [{ cursinhoId: 'c1', ehDeAdmin: true }],
         }),
       ),
     ).toEqual([]);

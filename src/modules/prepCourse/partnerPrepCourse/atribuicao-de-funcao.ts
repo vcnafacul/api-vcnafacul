@@ -27,7 +27,7 @@ export const TEXTO_DO_MOTIVO: Record<MotivoParaNaoAtribuir, string> = {
   [MotivoParaNaoAtribuir.alvoInativo]:
     'Este colaborador está inativo — ative-o antes de trocar a função.',
   [MotivoParaNaoAtribuir.funcaoForaDoCursinho]:
-    'Esta função não pertence a este cursinho.',
+    'Todas as funções têm de ser deste cursinho.',
   [MotivoParaNaoAtribuir.funcaoDeAdmin]:
     'Só o administrador do cursinho pode atribuir uma função de administração.',
   [MotivoParaNaoAtribuir.alvoEhAdmin]:
@@ -51,12 +51,13 @@ export interface SituacaoDaAtribuicao {
     /** A função atual do alvo tem `gerenciarPermissoesCursinho`. */
     ehAdmin: boolean;
   } | null;
-  funcao: {
+  /** tickets/066 07a: as funções pedidas (vazia = tirar todas do cursinho). */
+  funcoes: {
     /** `null` = função da plataforma, sem cursinho. */
     cursinhoId: string | null;
     /** A função tem `gerenciarPermissoesCursinho`. */
     ehDeAdmin: boolean;
-  };
+  }[];
 }
 
 /**
@@ -73,12 +74,14 @@ export function motivosParaNaoAtribuir(
 
   if (!doCursinho) m.push(MotivoParaNaoAtribuir.alvoForaDoCursinho);
   else if (!s.alvo!.ativo) m.push(MotivoParaNaoAtribuir.alvoInativo);
-  if (s.funcao.cursinhoId !== s.cursinhoId) {
+  if (s.funcoes.some((f) => f.cursinhoId !== s.cursinhoId)) {
     m.push(MotivoParaNaoAtribuir.funcaoForaDoCursinho);
   }
 
   if (!s.quemPedeEhAdmin) {
-    if (s.funcao.ehDeAdmin) m.push(MotivoParaNaoAtribuir.funcaoDeAdmin);
+    // 066 07a: basta **uma** da lista ser de admin
+    if (s.funcoes.some((f) => f.ehDeAdmin))
+      m.push(MotivoParaNaoAtribuir.funcaoDeAdmin);
     if (doCursinho && s.alvo!.ehAdmin)
       m.push(MotivoParaNaoAtribuir.alvoEhAdmin);
     if (s.alvo?.userId === s.quemPedeId) {

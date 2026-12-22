@@ -12,7 +12,7 @@ import { buildFullSeriesActive } from './handler/build-full-series-active';
 import { buildFullSeriesLastAccess } from './handler/build-full-series-last-access';
 import { User } from './user.entity';
 import { palavrasDaBusca } from './busca-de-usuario';
-import { gravarPerfis } from './perfis';
+import { EscopoDosPerfis, gravarPerfis, gravarPerfisNoEscopo } from './perfis';
 
 /** tickets/066 03: valor do filtro `roleId` para "quem não tem nenhum perfil". */
 export const SEM_PERFIL = 'sem-perfil';
@@ -54,6 +54,50 @@ export class UserRepository extends BaseRepository<User> {
     await this._entityManager.transaction((m) =>
       gravarPerfis(m, userId, roleIds),
     );
+  }
+
+  /**
+   * tickets/066 07a: troca só os perfis do `escopo` (cursinho ou plataforma)
+   * e mantém os outros — ver `gravarPerfisNoEscopo`.
+   */
+  async definirPerfisNoEscopo(
+    userId: string,
+    escopo: EscopoDosPerfis,
+    roleIds: string[],
+    conferir?: (m: EntityManager) => Promise<void>,
+  ): Promise<{ id: string; name: string }[]> {
+    return await this._entityManager.transaction((m) =>
+      gravarPerfisNoEscopo(m, userId, escopo, roleIds, conferir),
+    );
+  }
+
+  /** Os perfis pedidos, com o cursinho de cada um (`null` = de plataforma). */
+  async perfisPedidos(ids: string[]): Promise<
+    {
+      id: string;
+      name: string;
+      cursinhoId: string | null;
+      ehDeAdmin: boolean;
+    }[]
+  > {
+    if (ids.length === 0) return [];
+    const linhas: {
+      id: string;
+      name: string;
+      cursinhoId: string | null;
+      admin: number;
+    }[] = await this._entityManager.query(
+      `SELECT id, name, partnerPrepCourseId AS cursinhoId,
+              gerenciar_permissoes_cursinho AS admin
+       FROM roles WHERE id IN (?)`,
+      [ids],
+    );
+    return linhas.map((l) => ({
+      id: l.id,
+      name: l.name,
+      cursinhoId: l.cursinhoId,
+      ehDeAdmin: !!Number(l.admin),
+    }));
   }
 
   transacao<T>(fn: (m: EntityManager) => Promise<T>): Promise<T> {

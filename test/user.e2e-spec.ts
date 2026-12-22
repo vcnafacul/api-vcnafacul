@@ -98,16 +98,16 @@ describe('User e2e', () => {
     it('updateRole: troca nas duas', async () => {
       const user = await criar();
       const perfil = await admin();
-      await userService.updateRole(user.id, perfil.id);
+      await userService.updateRole(user.id, [perfil.id]);
       await esperarGravacaoDupla(dataSource, user.id, perfil.id);
     }, 30000);
 
     it('updateRole com perfil que não existe: 404 e nada muda', async () => {
       const user = await criar();
       const perfil = await admin();
-      await userService.updateRole(user.id, perfil.id);
+      await userService.updateRole(user.id, [perfil.id]);
       await expect(
-        userService.updateRole(user.id, randomUUID()),
+        userService.updateRole(user.id, [randomUUID()]),
       ).rejects.toMatchObject({ status: 404 });
       await esperarGravacaoDupla(dataSource, user.id, perfil.id);
     }, 30000);
@@ -116,7 +116,7 @@ describe('User e2e', () => {
       const user = await criar();
       const lidoAntes = await userRepository.findOneBy({ id: user.id });
       const perfil = await admin();
-      await userService.updateRole(user.id, perfil.id);
+      await userService.updateRole(user.id, [perfil.id]);
 
       lidoAntes.firstName = 'Nome Novo';
       await userRepository.update(lidoAntes);
