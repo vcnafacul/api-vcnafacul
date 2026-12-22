@@ -1,4 +1,12 @@
-import { Column, Entity, Index, JoinColumn, ManyToOne } from 'typeorm';
+import {
+  Column,
+  Entity,
+  Index,
+  JoinColumn,
+  JoinTable,
+  ManyToMany,
+  ManyToOne,
+} from 'typeorm';
 import { BaseEntity } from '../../../shared/modules/base/entity.base';
 import { Role } from '../../role/role.entity';
 import { User } from '../../user/user.entity';
@@ -33,13 +41,30 @@ export class ConviteColaborador extends BaseEntity {
   @JoinColumn({ name: 'partner_prep_course_id' })
   partnerPrepCourse: PartnerPrepCourse;
 
-  /** ⚠️ Sempre uma função DESTE cursinho — conferido no service. */
+  /**
+   * ⚠️ Sempre uma função DESTE cursinho — conferido no service. tickets/066
+   * 07b: é a função **principal** das `roles` (menor nome); a lista manda, e
+   * esta coluna sai no card 09.
+   */
   @Column({ name: 'role_id' })
   roleId: string;
 
   @ManyToOne(() => Role)
   @JoinColumn({ name: 'role_id' })
   role: Role;
+
+  /**
+   * tickets/066 07b: as funções do convite (1 a 5, todas deste cursinho). A
+   * FK do perfil fica NO ACTION, como a de `role_id`: função em uso por um
+   * convite não é apagada por baixo.
+   */
+  @ManyToMany(() => Role, (role) => role.convites)
+  @JoinTable({
+    name: 'convites_colaborador_roles',
+    joinColumn: { name: 'convite_id', referencedColumnName: 'id' },
+    inverseJoinColumn: { name: 'role_id', referencedColumnName: 'id' },
+  })
+  roles: Role[];
 
   @Column({ name: 'convidado_por' })
   convidadoPorId: string;

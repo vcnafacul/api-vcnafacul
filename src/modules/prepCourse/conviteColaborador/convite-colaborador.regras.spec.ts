@@ -1,5 +1,6 @@
 import { StatusDoConvite } from './convite-colaborador.entity';
 import {
+  funcoesEmTexto,
   dataCurta,
   gerarTokenDeConvite,
   hashDoToken,
@@ -63,5 +64,16 @@ describe('dataCurta', () => {
   it('dd/mm no fuso de São Paulo', () => {
     // 01/10 às 01h UTC ainda é 30/09 em São Paulo.
     expect(dataCurta(new Date('2026-10-01T01:00:00Z'))).toBe('30/09');
+  });
+});
+
+describe('funcoesEmTexto (066/07b)', () => {
+  it('uma, duas e três funções, com e sem aspas', () => {
+    expect(funcoesEmTexto(['Professor'])).toBe('Professor');
+    expect(funcoesEmTexto(['Professor', 'Monitor'])).toBe(
+      'Professor e Monitor',
+    );
+    expect(funcoesEmTexto(['A', 'B', 'C'], true)).toBe('"A", "B" e "C"');
+    expect(funcoesEmTexto([])).toBe('');
   });
 });

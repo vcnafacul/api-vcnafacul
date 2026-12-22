@@ -4,7 +4,12 @@ import { EmailService } from 'src/shared/services/email/email.service';
 import { DataSource, EntityManager, LessThanOrEqual } from 'typeorm';
 import { Role } from '../../role/role.entity';
 import { RoleService } from '../../role/role.service';
-import { gravarPerfis } from '../../user/perfis';
+import {
+  conferirListaDePerfis,
+  gravarPerfisNoEscopo,
+  perfilPrincipal,
+  perfisParaSaida,
+} from '../../user/perfis';
 import { User } from '../../user/user.entity';
 import { UserService } from '../../user/user.service';
 import { CollaboratorRepository } from '../collaborator/collaborator.repository';
@@ -18,6 +23,7 @@ import {
 } from './convite-colaborador.entity';
 import {
   dataCurta,
+  funcoesEmTexto,
   gerarTokenDeConvite,
   hashDoToken,
   MENSAGEM_DA_SITUACAO,
@@ -68,12 +74,12 @@ export class ConviteColaboradorService {
   async criar(
     quemPedeId: string,
     emailInformado: string,
-    roleId: string,
+    roleIds: string[],
   ): Promise<ConviteDtoOutput> {
     const cursinho = await this.cursinhoDe(quemPedeId);
     const email = normalizarEmail(emailInformado);
-    const role = await this.funcaoDoCursinho(roleId, cursinho);
-    await this.semEscalada(quemPedeId, role);
+    const roles = await this.funcoesDoCursinho(roleIds, cursinho);
+    await this.semEscalada(quemPedeId, roles);
 
     /*
       ⚠️ **"Outro cursinho = Não"**, decidido 2026-09-24. Com `Collaborator` 1:1
@@ -141,7 +147,9 @@ export class ConviteColaboradorService {
             repo.create({
               email,
               partnerPrepCourseId: cursinho.id,
-              roleId: role.id,
+              // tickets/066 07b: a lista manda; `role_id` é a principal
+              roleId: perfilPrincipal(roles)!.id,
+              roles,
               convidadoPorId: quemPedeId,
               tokenHash: hash,
               status: StatusDoConvite.pendente,
@@ -171,24 +179,24 @@ export class ConviteColaboradorService {
       token,
       usuario ?? null,
       cursinho,
-      role,
+      roles,
       quemPede,
     );
     await this.registrar(
       cursinho.id,
-      `Convite enviado para ${email} como "${role.name}"`,
+      `Convite enviado para ${email} como ${funcoesEmTexto(nomes(roles), true)}`,
     );
-    return this.paraSaida(convite, role, quemPede);
+    return this.paraSaida(convite, roles, quemPede);
   }
 
   async listar(quemPedeId: string): Promise<ConviteDtoOutput[]> {
     const cursinho = await this.cursinhoDe(quemPedeId);
     const convites = await this.repo.find({
       where: { partnerPrepCourseId: cursinho.id },
-      relations: ['role', 'convidadoPor'],
+      relations: ['roles', 'convidadoPor'],
       order: { createdAt: 'DESC' },
     });
-    return convites.map((c) => this.paraSaida(c, c.role, c.convidadoPor));
+    return convites.map((c) => this.paraSaida(c, c.roles, c.convidadoPor));
   }
 
   /**
@@ -201,7 +209,7 @@ export class ConviteColaboradorService {
   async reenviar(quemPedeId: string, id: string): Promise<ConviteDtoOutput> {
     const cursinho = await this.cursinhoDe(quemPedeId);
     const convite = await this.pendenteDoCursinho(id, cursinho);
-    await this.semEscalada(quemPedeId, convite.role);
+    await this.semEscalada(quemPedeId, convite.roles);
 
     const { token, hash } = gerarTokenDeConvite();
     convite.tokenHash = hash;
@@ -220,14 +228,14 @@ export class ConviteColaboradorService {
       token,
       usuario ?? null,
       cursinho,
-      convite.role,
+      convite.roles,
       quemPede,
     );
     await this.registrar(
       cursinho.id,
       `Convite reenviado para ${convite.email}`,
     );
-    return this.paraSaida(convite, convite.role, convite.convidadoPor);
+    return this.paraSaida(convite, convite.roles, convite.convidadoPor);
   }
 
   /**
@@ -237,30 +245,29 @@ export class ConviteColaboradorService {
   async trocarFuncao(
     quemPedeId: string,
     id: string,
-    roleId: string,
+    roleIds: string[],
   ): Promise<ConviteDtoOutput> {
     const cursinho = await this.cursinhoDe(quemPedeId);
     const convite = await this.pendenteDoCursinho(id, cursinho);
-    const role = await this.funcaoDoCursinho(roleId, cursinho);
-    await this.semEscalada(quemPedeId, convite.role);
-    await this.semEscalada(quemPedeId, role);
+    const roles = await this.funcoesDoCursinho(roleIds, cursinho);
+    await this.semEscalada(quemPedeId, convite.roles);
+    await this.semEscalada(quemPedeId, roles);
 
-    await this.repo.update({ id: convite.id }, { roleId: role.id });
+    // tickets/066 07b: a lista e a principal juntas
+    convite.roles = roles;
+    convite.roleId = perfilPrincipal(roles)!.id;
+    await this.repo.save(convite);
     await this.registrar(
       cursinho.id,
-      `Função do convite de ${convite.email} alterada para "${role.name}"`,
+      `Funções do convite de ${convite.email} alteradas para ${funcoesEmTexto(nomes(roles), true)}`,
     );
-    return this.paraSaida(
-      { ...convite, roleId: role.id },
-      role,
-      convite.convidadoPor,
-    );
+    return this.paraSaida(convite, roles, convite.convidadoPor);
   }
 
   async cancelar(quemPedeId: string, id: string): Promise<void> {
     const cursinho = await this.cursinhoDe(quemPedeId);
     const convite = await this.pendenteDoCursinho(id, cursinho);
-    await this.semEscalada(quemPedeId, convite.role);
+    await this.semEscalada(quemPedeId, convite.roles);
 
     await this.repo.update(
       { id: convite.id },
@@ -281,7 +288,8 @@ export class ConviteColaboradorService {
     const usuario = await this.userService.findOneBy({ email: convite.email });
     return {
       nomeCursinho: convite.partnerPrepCourse?.geo?.name ?? '',
-      funcao: convite.role?.name ?? '',
+      funcao: funcoesEmTexto(nomes(convite.roles)),
+      funcoes: nomes(convite.roles),
       email: convite.email,
       situacao: situacaoDoConvite(convite, new Date()),
       expiraEm: convite.expiraEm,
@@ -341,7 +349,7 @@ export class ConviteColaboradorService {
 
     await this.registrar(
       convite.partnerPrepCourseId,
-      `${usuario.firstName} ${usuario.lastName} (${usuario.email}) aceitou o convite como "${convite.role?.name ?? ''}"`,
+      `${usuario.firstName} ${usuario.lastName} (${usuario.email}) aceitou o convite como ${funcoesEmTexto(nomes(convite.roles), true)}`,
     );
   }
 
@@ -459,7 +467,7 @@ export class ConviteColaboradorService {
     const usuario = await this.userService.findOneBy({ id: userId! });
     await this.registrar(
       convite.partnerPrepCourseId,
-      `${usuario.firstName} ${usuario.lastName} (${usuario.email}) ${comoEntrou} e entrou como "${convite.role?.name ?? ''}"`,
+      `${usuario.firstName} ${usuario.lastName} (${usuario.email}) ${comoEntrou} e entrou como ${funcoesEmTexto(nomes(convite.roles), true)}`,
     );
     return await this.userService.emitirSessao(usuario);
   }
@@ -496,7 +504,14 @@ export class ConviteColaboradorService {
         description: '',
       }),
     );
-    await gravarPerfis(manager, userId, [convite.roleId]);
+    // tickets/066 07b (D6): as funções do convite entram como as deste
+    // cursinho; quem já tinha perfil de plataforma fica com ele.
+    await gravarPerfisNoEscopo(
+      manager,
+      userId,
+      { cursinhoId: convite.partnerPrepCourseId },
+      convite.roles.map((r) => r.id),
+    );
   }
 
   /** ⚠️ `UNIQUE (user_id)` em `collaborators` fecha a corrida com outro aceite. */
@@ -513,7 +528,7 @@ export class ConviteColaboradorService {
   private async pelaChave(token: string): Promise<ConviteColaborador> {
     const convite = await this.repo.findOne({
       where: { tokenHash: hashDoToken(token) },
-      relations: ['role', 'partnerPrepCourse', 'partnerPrepCourse.geo'],
+      relations: ['roles', 'partnerPrepCourse', 'partnerPrepCourse.geo'],
     });
     if (!convite) {
       throw new HttpException(
@@ -540,8 +555,9 @@ export class ConviteColaboradorService {
    * convidaria alguém — ou um segundo email seu — com
    * `gerenciarPermissoesCursinho`, e viraria admin pelo convite.
    */
-  private async semEscalada(quemPedeId: string, role: Role | undefined) {
-    if (!role?.gerenciarPermissoesCursinho) return;
+  private async semEscalada(quemPedeId: string, roles: Role[] | undefined) {
+    // tickets/066 07b: basta UMA função de admin no convite
+    if (!roles?.some((r) => r.gerenciarPermissoesCursinho)) return;
     const quemPede = await this.userService.findOneBy({ id: quemPedeId });
     if (tem(quemPede?.roles, Permissions.gerenciarPermissoesCursinho)) return;
     throw new HttpException(
@@ -550,19 +566,31 @@ export class ConviteColaboradorService {
     );
   }
 
-  /** ⚠️ Só função DESTE cursinho — nem de outro, nem da plataforma. */
-  private async funcaoDoCursinho(
-    roleId: string,
+  /**
+   * ⚠️ Só funções DESTE cursinho — nem de outro, nem da plataforma. tickets/066
+   * 07b (D4): de 1 a 5, sem repetidas (convite sem função não existe).
+   */
+  private async funcoesDoCursinho(
+    roleIds: string[],
     cursinho: PartnerPrepCourse,
-  ): Promise<Role> {
-    const role = await this.roleService.findOneByIdWithPartner(roleId);
-    if (!role || role.partnerPrepCourse?.id !== cursinho.id) {
+  ): Promise<Role[]> {
+    if (roleIds.length === 0) {
       throw new HttpException(
-        'Esta função não pertence a este cursinho.',
+        'Escolha ao menos uma função.',
         HttpStatus.BAD_REQUEST,
       );
     }
-    return role;
+    conferirListaDePerfis(roleIds);
+    const roles = await Promise.all(
+      roleIds.map((id) => this.roleService.findOneByIdWithPartner(id)),
+    );
+    if (roles.some((r) => !r || r.partnerPrepCourse?.id !== cursinho.id)) {
+      throw new HttpException(
+        'Todas as funções têm de ser deste cursinho.',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    return roles;
   }
 
   /**
@@ -577,7 +605,7 @@ export class ConviteColaboradorService {
   ): Promise<ConviteColaborador> {
     const convite = await this.repo.findOne({
       where: { id, partnerPrepCourseId: cursinho.id },
-      relations: ['role', 'convidadoPor'],
+      relations: ['roles', 'convidadoPor'],
     });
     if (!convite) {
       throw new HttpException('Convite não encontrado', HttpStatus.NOT_FOUND);
@@ -596,7 +624,7 @@ export class ConviteColaboradorService {
     token: string,
     usuario: User | null,
     cursinho: PartnerPrepCourse,
-    role: Role,
+    roles: Role[],
     quemPede: User | null,
   ) {
     await this.emailService.sendConviteColaborador({
@@ -606,7 +634,7 @@ export class ConviteColaboradorService {
         ? `${quemPede.firstName} ${quemPede.lastName}`
         : 'A coordenação',
       nomeCursinho: cursinho.geo?.name ?? '',
-      funcao: role.name,
+      funcao: funcoesEmTexto(nomes(roles)),
       token,
       temConta: !!usuario,
       validoAte: dataCurta(convite.expiraEm),
@@ -630,13 +658,19 @@ export class ConviteColaboradorService {
 
   private paraSaida(
     convite: ConviteColaborador,
-    role: Role,
+    roles: Role[],
     convidadoPor: User | null,
   ): ConviteDtoOutput {
+    // tickets/066 07b: `funcoes` é a lista; `funcao` (a principal) sai no 09
+    const funcoes = perfisParaSaida(roles).map((r) => ({
+      id: r.id,
+      nome: r.name,
+    }));
     return {
       id: convite.id,
       email: convite.email,
-      funcao: { id: role.id, nome: role.name },
+      funcao: funcoes[0] ?? { id: convite.roleId, nome: '' },
+      funcoes,
       convidadoPor: convidadoPor
         ? `${convidadoPor.firstName} ${convidadoPor.lastName}`
         : '',
@@ -645,6 +679,11 @@ export class ConviteColaboradorService {
       createdAt: convite.createdAt,
     };
   }
+}
+
+/** Os nomes na ordem das saídas (o principal primeiro). */
+function nomes(roles: Role[] | undefined): string[] {
+  return perfisParaSaida(roles).map((r) => r.name);
 }
 
 /** Código do MySQL/MariaDB para "Deadlock found when trying to get lock". */

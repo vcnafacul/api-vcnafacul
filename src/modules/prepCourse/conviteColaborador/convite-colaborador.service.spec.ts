@@ -90,7 +90,7 @@ describe('ConviteColaboradorService.criar', () => {
   it('cria pendente por 7 dias, com o email normalizado, e manda o email', async () => {
     const { service, salvos, emailService } = montar();
 
-    const saida = await service.criar('gestor', '  Ana@X.com ', 'r1');
+    const saida = await service.criar('gestor', '  Ana@X.com ', ['r1']);
 
     expect(salvos[0]).toMatchObject({
       email: 'ana@x.com',
@@ -112,7 +112,7 @@ describe('ConviteColaboradorService.criar', () => {
   it('⚠️ grava o HASH do token — e o token do email é o que gera esse hash', async () => {
     const { service, salvos, emailService } = montar();
 
-    await service.criar('gestor', 'ana@x.com', 'r1');
+    await service.criar('gestor', 'ana@x.com', ['r1']);
 
     const { token } = emailService.sendConviteColaborador.mock.calls[0][0];
     expect(salvos[0].tokenHash).toBe(hashDoToken(token));
@@ -124,7 +124,7 @@ describe('ConviteColaboradorService.criar', () => {
       usuario: { id: 'u-ana', firstName: 'Ana' },
     });
 
-    await service.criar('gestor', 'ana@x.com', 'r1');
+    await service.criar('gestor', 'ana@x.com', ['r1']);
 
     expect(emailService.sendConviteColaborador).toHaveBeenCalledWith(
       expect.objectContaining({ temConta: true, nome: 'Ana' }),
@@ -136,7 +136,7 @@ describe('ConviteColaboradorService.criar', () => {
       vigente: { expiraEm: new Date('2026-10-01T15:00:00Z') },
     });
 
-    const erro = await erroDe(service.criar('gestor', 'ana@x.com', 'r1'));
+    const erro = await erroDe(service.criar('gestor', 'ana@x.com', ['r1']));
 
     expect(erro?.getStatus()).toBe(409);
     expect(erro?.message).toBe(
@@ -148,7 +148,7 @@ describe('ConviteColaboradorService.criar', () => {
   it('⚠️ o vencido é marcado expirado ANTES de procurar o vigente — libera a chave', async () => {
     const { service, repoTx } = montar();
 
-    await service.criar('gestor', 'ana@x.com', 'r1');
+    await service.criar('gestor', 'ana@x.com', ['r1']);
 
     expect(repoTx.update).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -165,7 +165,7 @@ describe('ConviteColaboradorService.criar', () => {
   it('⚠️ a corrida que passa pela checagem: o índice único vira o mesmo 409', async () => {
     const { service } = montar({ erroAoSalvar: { code: 'ER_DUP_ENTRY' } });
 
-    const erro = await erroDe(service.criar('gestor', 'ana@x.com', 'r1'));
+    const erro = await erroDe(service.criar('gestor', 'ana@x.com', ['r1']));
 
     expect(erro?.getStatus()).toBe(409);
   });
@@ -180,7 +180,7 @@ describe('ConviteColaboradorService.criar', () => {
       .mockRejectedValueOnce({ code: 'ER_LOCK_DEADLOCK' })
       .mockImplementation(original);
 
-    const erro = await erroDe(service.criar('gestor', 'ana@x.com', 'r1'));
+    const erro = await erroDe(service.criar('gestor', 'ana@x.com', ['r1']));
 
     expect(erro?.getStatus()).toBe(409);
     expect(dataSource.transaction).toHaveBeenCalledTimes(2);
@@ -194,7 +194,7 @@ describe('ConviteColaboradorService.criar', () => {
       .mockRejectedValueOnce({ code: 'ER_LOCK_DEADLOCK' })
       .mockImplementation(original);
 
-    await service.criar('gestor', 'ana@x.com', 'r1');
+    await service.criar('gestor', 'ana@x.com', ['r1']);
 
     expect(dataSource.transaction).toHaveBeenCalledTimes(2);
     expect(salvos).toHaveLength(1);
@@ -204,7 +204,7 @@ describe('ConviteColaboradorService.criar', () => {
     const { service, dataSource } = montar();
     dataSource.transaction.mockRejectedValueOnce(new Error('caiu o banco'));
 
-    await expect(service.criar('gestor', 'ana@x.com', 'r1')).rejects.toThrow(
+    await expect(service.criar('gestor', 'ana@x.com', ['r1'])).rejects.toThrow(
       'caiu o banco',
     );
     expect(dataSource.transaction).toHaveBeenCalledTimes(1);
@@ -216,7 +216,7 @@ describe('ConviteColaboradorService.criar', () => {
       colaborador: { partnerPrepCourse: { id: 'c1' } },
     });
 
-    const erro = await erroDe(service.criar('gestor', 'ana@x.com', 'r1'));
+    const erro = await erroDe(service.criar('gestor', 'ana@x.com', ['r1']));
 
     expect(erro?.message).toBe('Esta pessoa já é colaboradora deste cursinho.');
   });
@@ -227,7 +227,7 @@ describe('ConviteColaboradorService.criar', () => {
       colaborador: { partnerPrepCourse: { id: 'c2' }, actived: false },
     });
 
-    const erro = await erroDe(service.criar('gestor', 'ana@x.com', 'r1'));
+    const erro = await erroDe(service.criar('gestor', 'ana@x.com', ['r1']));
 
     expect(erro?.message).toBe(
       'Esta pessoa já está vinculada a outro cursinho e não pode ser convidada no momento.',
@@ -242,7 +242,7 @@ describe('ConviteColaboradorService.criar', () => {
     ]) {
       const { service } = montar({ funcao });
 
-      const erro = await erroDe(service.criar('gestor', 'ana@x.com', 'r1'));
+      const erro = await erroDe(service.criar('gestor', 'ana@x.com', ['r1']));
 
       expect(erro?.getStatus()).toBe(400);
     }
@@ -258,6 +258,7 @@ describe('ConviteColaboradorService — pendente', () => {
     tokenHash: 'hash-antigo',
     expiraEm: EM_7_DIAS(),
     role: FUNCAO,
+    roles: [FUNCAO],
     convidadoPor: { firstName: 'Carla', lastName: 'Admin' },
   });
 
@@ -289,7 +290,7 @@ describe('ConviteColaboradorService — pendente', () => {
       funcao: { ...FUNCAO, partnerPrepCourse: { id: 'c2' } },
     });
 
-    const erro = await erroDe(service.trocarFuncao('gestor', 'cv1', 'r2'));
+    const erro = await erroDe(service.trocarFuncao('gestor', 'cv1', ['r2']));
 
     expect(erro?.getStatus()).toBe(400);
   });
@@ -302,7 +303,7 @@ describe('ConviteColaboradorService — pendente', () => {
     for (const acao of [
       service.reenviar('gestor', 'cv1'),
       service.cancelar('gestor', 'cv1'),
-      service.trocarFuncao('gestor', 'cv1', 'r1'),
+      service.trocarFuncao('gestor', 'cv1', ['r1']),
     ]) {
       expect((await erroDe(acao))?.getStatus()).toBe(400);
     }
@@ -327,7 +328,7 @@ describe('ConviteColaboradorService — quem só gerencia colaboradores (correç
   it('convida com função comum', async () => {
     const { service, salvos } = montar();
 
-    await service.criar('gestor', 'ana@x.com', 'r1');
+    await service.criar('gestor', 'ana@x.com', ['r1']);
 
     expect(salvos).toHaveLength(1);
   });
@@ -335,7 +336,7 @@ describe('ConviteColaboradorService — quem só gerencia colaboradores (correç
   it('⚠️ NÃO convida com função de admin — seria escalada pelo convite', async () => {
     const { service, salvos, emailService } = montar({ funcao: FUNCAO_ADMIN });
 
-    const erro = await erroDe(service.criar('gestor', 'eu.2@x.com', 'r-adm'));
+    const erro = await erroDe(service.criar('gestor', 'eu.2@x.com', ['r-adm']));
 
     expect(erro?.getStatus()).toBe(403);
     expect(salvos).toHaveLength(0);
@@ -351,6 +352,7 @@ describe('ConviteColaboradorService — quem só gerencia colaboradores (correç
         status: StatusDoConvite.pendente,
         expiraEm: EM_7_DIAS(),
         role: FUNCAO_ADMIN,
+        roles: [FUNCAO_ADMIN],
         convidadoPor: { firstName: 'A', lastName: 'B' },
       },
     });
@@ -358,7 +360,7 @@ describe('ConviteColaboradorService — quem só gerencia colaboradores (correç
     for (const acao of [
       service.cancelar('gestor', 'cv1'),
       service.reenviar('gestor', 'cv1'),
-      service.trocarFuncao('gestor', 'cv1', 'r1'),
+      service.trocarFuncao('gestor', 'cv1', ['r1']),
     ]) {
       expect((await erroDe(acao))?.getStatus()).toBe(403);
     }
@@ -371,7 +373,7 @@ describe('ConviteColaboradorService — quem só gerencia colaboradores (correç
       quemPedeEhAdmin: true,
     });
 
-    await service.criar('gestor', 'nova.admin@x.com', 'r-adm');
+    await service.criar('gestor', 'nova.admin@x.com', ['r-adm']);
 
     expect(salvos).toHaveLength(1);
   });
