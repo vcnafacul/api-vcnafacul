@@ -113,17 +113,24 @@ export class Collaborator {
   public actived: boolean;
 
   /**
-   * A função de antes da inativação, devolvida ao reativar
-   * (tickets-documentacao, card 02). `null` com o colaborador ativo.
+   * tickets/066 09c1: a coluna do perfil único fica no banco até o 09c2 e
+   * ainda é **gravada** (o principal), para voltar a imagem anterior sem
+   * perder nada — mas ninguém a lê e ela fica fora dos SELECTs (`select:
+   * false`): o DROP do 09c2 não derruba esta versão.
    */
-  @ManyToOne(() => Role, { nullable: true, onDelete: 'SET NULL' })
-  @JoinColumn({ name: 'role_before_inactive_id' })
-  public roleBeforeInactive: Role | null;
+  @Column({
+    name: 'role_before_inactive_id',
+    type: 'varchar',
+    length: 36,
+    nullable: true,
+    select: false,
+  })
+  public roleBeforeInactiveId: string | null;
 
   /**
    * tickets/066 07c: as funções do cursinho guardadas ao inativar (ou ao
-   * excluir — a "função que tinha" dos ex-membros). `roleBeforeInactive` é a
-   * principal delas até o card 09. Função apagada sai da lista (CASCADE).
+   * excluir — a "função que tinha" dos ex-membros), devolvidas ao reativar.
+   * Vazia com o colaborador ativo. Função apagada sai da lista (CASCADE).
    */
   @ManyToMany(() => Role)
   @JoinTable({

@@ -3,8 +3,9 @@ import { User } from 'src/modules/user/user.entity';
 import { DataSource } from 'typeorm';
 
 /**
- * tickets/066 01b: na fase 1, `users.roleId` e a `users_roles` andam juntos —
- * a tabela tem exatamente o perfil da coluna (ou nada, se a coluna é nula).
+ * tickets/066: os perfis do usuário na `users_roles` e a coluna antiga
+ * `users.roleId`, que ninguém lê mas o 09c1 ainda grava (o principal) para um
+ * rollback para a 1.19.0 — sai no 09c2.
  */
 export async function perfisDoUsuario(dataSource: DataSource, userId: string) {
   const [u] = await dataSource.query('SELECT roleId FROM users WHERE id = ?', [
@@ -20,6 +21,7 @@ export async function perfisDoUsuario(dataSource: DataSource, userId: string) {
   };
 }
 
+/** O usuário tem exatamente `roleId` (ou nenhum perfil), na lista e na coluna. */
 export async function esperarGravacaoDupla(
   dataSource: DataSource,
   userId: string,
@@ -32,15 +34,15 @@ export async function esperarGravacaoDupla(
 }
 
 /**
- * Para os testes que trocam o perfil com `user.perfilLegado = X` e salvam: o `update`
- * do repositório não grava mais perfil (066/01b), então o perfil vai pela
- * gravação dupla, como no código de produção.
+ * Atualiza o usuário e, com `perfil`, deixa-o só com ele — o `update` do
+ * repositório não grava perfil (066/01b): perfil vai pelo `definirPerfis`,
+ * como no código de produção.
  */
 export async function atualizarComPerfil(
   userRepository: UserRepository,
   user: User,
+  perfil?: { id: string } | null,
 ) {
   await userRepository.update(user);
-  if (user.perfilLegado)
-    await userRepository.definirPerfis(user.id, [user.perfilLegado.id]);
+  if (perfil) await userRepository.definirPerfis(user.id, [perfil.id]);
 }

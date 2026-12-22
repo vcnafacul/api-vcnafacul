@@ -102,11 +102,6 @@ describe('Leituras de perfil com dois perfis (066/02b + 02c)', () => {
     const a = await perfil('A');
     const z = await perfil('Z', flags);
     await userRepository.definirPerfis(u.id, [a.id, z.id]);
-    const [{ roleId }] = await dataSource.query(
-      'SELECT roleId FROM users WHERE id = ?',
-      [u.id],
-    );
-    expect(roleId).toBe(a.id); // a coluna antiga NÃO tem a permissão
     return { u: u as User, a, z };
   }
 

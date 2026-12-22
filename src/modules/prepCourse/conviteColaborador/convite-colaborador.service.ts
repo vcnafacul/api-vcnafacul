@@ -147,9 +147,9 @@ export class ConviteColaboradorService {
             repo.create({
               email,
               partnerPrepCourseId: cursinho.id,
-              // tickets/066 07b: a lista manda; `role_id` é a principal
-              roleId: perfilPrincipal(roles)!.id,
               roles,
+              // 09c1: a principal, só para a imagem anterior num rollback
+              roleId: perfilPrincipal(roles)!.id,
               convidadoPorId: quemPedeId,
               tokenHash: hash,
               status: StatusDoConvite.pendente,
@@ -193,7 +193,7 @@ export class ConviteColaboradorService {
     const cursinho = await this.cursinhoDe(quemPedeId);
     const convites = await this.repo.find({
       where: { partnerPrepCourseId: cursinho.id },
-      relations: ['role', 'roles', 'convidadoPor'],
+      relations: ['roles', 'convidadoPor'],
       order: { createdAt: 'DESC' },
     });
     return convites.map((c) =>
@@ -259,21 +259,25 @@ export class ConviteColaboradorService {
     await this.semEscalada(quemPedeId, paraEscalada(convite));
     await this.semEscalada(quemPedeId, roles);
 
-    // tickets/066 07b: só a principal e a lista, e só se ainda estiver pendente
-    // — um aceite, cancelamento ou reenvio no meio não é desfeito.
+    // tickets/066 07b: troca a lista só se ainda estiver pendente — um aceite,
+    // cancelamento ou reenvio no meio não é desfeito (a trava segura a linha
+    // até o fim da troca).
     await this.dataSource.transaction(async (m) => {
-      const { affected } = await m
-        .getRepository(ConviteColaborador)
-        .update(
-          { id: convite.id, status: StatusDoConvite.pendente },
-          { roleId: perfilPrincipal(roles)!.id },
-        );
-      if (!affected) {
+      const [pendente] = await m.query(
+        'SELECT id FROM convites_colaborador WHERE id = ? AND status = ? FOR UPDATE',
+        [convite.id, StatusDoConvite.pendente],
+      );
+      if (!pendente) {
         throw new HttpException(
           'Este convite não está mais pendente.',
           HttpStatus.BAD_REQUEST,
         );
       }
+      // 09c1: a principal na coluna, só para a imagem anterior num rollback
+      await m.query(
+        'UPDATE convites_colaborador SET role_id = ? WHERE id = ?',
+        [perfilPrincipal(roles)!.id, convite.id],
+      );
       await m.query(
         'DELETE FROM convites_colaborador_roles WHERE convite_id = ?',
         [convite.id],
@@ -286,7 +290,6 @@ export class ConviteColaboradorService {
       );
     });
     convite.roles = roles;
-    convite.roleId = perfilPrincipal(roles)!.id;
     await this.registrar(
       cursinho.id,
       `Funções do convite de ${convite.email} alteradas para ${funcoesEmTexto(nomes(roles), true)}`,
@@ -558,12 +561,7 @@ export class ConviteColaboradorService {
   private async pelaChave(token: string): Promise<ConviteColaborador> {
     const convite = await this.repo.findOne({
       where: { tokenHash: hashDoToken(token) },
-      relations: [
-        'role',
-        'roles',
-        'partnerPrepCourse',
-        'partnerPrepCourse.geo',
-      ],
+      relations: ['roles', 'partnerPrepCourse', 'partnerPrepCourse.geo'],
     });
     if (!convite) {
       throw new HttpException(
@@ -640,7 +638,7 @@ export class ConviteColaboradorService {
   ): Promise<ConviteColaborador> {
     const convite = await this.repo.findOne({
       where: { id, partnerPrepCourseId: cursinho.id },
-      relations: ['role', 'roles', 'convidadoPor'],
+      relations: ['roles', 'convidadoPor'],
     });
     if (!convite) {
       throw new HttpException('Convite não encontrado', HttpStatus.NOT_FOUND);
@@ -714,25 +712,14 @@ export class ConviteColaboradorService {
   }
 }
 
-/**
- * tickets/066 07b: as funções do convite. Até o card 09, a lista só vale se
- * tiver a `role_id` gravada; senão cai na `role`. A api antiga
- * (entre a migration e a troca da imagem, ou num rollback) grava só a
- * `role_id`: convite sem lista, ou com a lista velha depois de uma troca —
- * e a lista velha daria no aceite a função que foi tirada.
- */
+/** tickets/066 07b: as funções do convite (a coluna única saiu no 09c). */
 function funcoesDoConvite(c: ConviteColaborador): Role[] {
-  // ⚠️ Pertinência por id, não pela ordem dos nomes: renomear uma função
-  // muda quem é a principal (066/07c).
-  if (c.roles?.length && c.roles.some((r) => r.id === c.roleId)) {
-    return c.roles;
-  }
-  return c.role ? [c.role] : [];
+  return c.roles ?? [];
 }
 
-/** Para a escalada: a lista E a `role` — o lado mais restritivo. */
+/** Para a escalada: as funções do convite. */
 function paraEscalada(c: ConviteColaborador): Role[] {
-  return [...(c.roles ?? []), ...(c.role ? [c.role] : [])];
+  return funcoesDoConvite(c);
 }
 
 /** Os nomes na ordem das saídas (o principal primeiro). */

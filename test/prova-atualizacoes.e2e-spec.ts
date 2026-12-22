@@ -72,10 +72,10 @@ describe('mssimulado/prova/:id/atualizacoes (e2e)', () => {
     };
     await userService.create(dto);
     const u = await userRepository.findOneBy({ email: dto.email });
-    u.perfilLegado = await dataSource
+    const perfilU = await dataSource
       .getRepository(Role)
       .save({ name: `pa-${randomUUID().slice(0, 8)}`, ...permissoes });
-    await atualizarComPerfil(userRepository, u);
+    await atualizarComPerfil(userRepository, u, perfilU);
     return `Bearer ${await jwt.signAsync({ user: { id: u.id } })}`;
   };
   const ID = '665f0c1a2b3c4d5e6f00abc1';

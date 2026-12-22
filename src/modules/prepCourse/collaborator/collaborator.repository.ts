@@ -93,8 +93,6 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
       .leftJoinAndSelect('user.roles', 'role')
       .leftJoinAndSelect('role.partnerPrepCourse', 'rolePrep')
       .leftJoinAndSelect('entity.partnerPrepCourse', 'prep')
-      .leftJoinAndSelect('entity.roleBeforeInactive', 'anterior')
-      .leftJoinAndSelect('anterior.partnerPrepCourse', 'anteriorPrep')
       // tickets/066 07c: todas as guardadas, com o cursinho de cada uma
       .leftJoinAndSelect('entity.rolesBeforeInactive', 'guardada')
       .leftJoinAndSelect('guardada.partnerPrepCourse', 'guardadaPrep')
@@ -218,8 +216,6 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
         'u.socialName',
         'u.useSocialName',
       ])
-      .leftJoin('c.roleBeforeInactive', 'antes')
-      .addSelect(['antes.id', 'antes.name'])
       .leftJoin('c.rolesBeforeInactive', 'antesLista')
       .addSelect(['antesLista.id', 'antesLista.name'])
       .leftJoin('c.roleGiven', 'dada')
@@ -388,9 +384,9 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
 }
 
 /**
- * tickets/066 07c: grava as funções guardadas do colaborador — a lista e a
- * principal (`role_before_inactive_id`, até o card 09) —, na transação de
- * quem chama.
+ * tickets/066 07c: grava as funções guardadas do colaborador, na transação de
+ * quem chama. 09c1: e a principal em `role_before_inactive_id`, só para a
+ * imagem anterior num rollback; ninguém lê (sai no 09c2).
  */
 export async function guardarFuncoes(
   m: EntityManager,
@@ -401,12 +397,10 @@ export async function guardarFuncoes(
   const roles = ids.length
     ? await m.getRepository(Role).findBy({ id: In(ids) })
     : [];
-  await m
-    .getRepository(Collaborator)
-    .update(
-      { id: collaboratorId },
-      { roleBeforeInactive: (perfilPrincipal(roles) ?? null) as Role | null },
-    );
+  await m.query(
+    'UPDATE collaborators SET role_before_inactive_id = ? WHERE id = ?',
+    [perfilPrincipal(roles)?.id ?? null, collaboratorId],
+  );
   // ⚠️ Só apaga se houver linha: DELETE que não acha nada trava o intervalo
   // do índice e dois INSERTs ao mesmo tempo se matam (ver `gravarPerfis`).
   const [temLinha] = await m.query(

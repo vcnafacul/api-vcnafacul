@@ -75,15 +75,22 @@ describe('Conteúdos: arquivo e estatísticas exigem login (e2e)', () => {
   const rotas: [string, string, string][] = [
     ['/content/file/abc', 'getFile', 'arquivo'],
     ['/content/stats-by-frente', 'getStatsByFrente', 'por frente'],
-    ['/content/snapshot-content-status', 'getSnapshotContentStatus', 'snapshot'],
+    [
+      '/content/snapshot-content-status',
+      'getSnapshotContentStatus',
+      'snapshot',
+    ],
   ];
 
   beforeEach(() => Object.values(proxy).forEach((s) => s.mockClear()));
 
-  it.each(rotas)('%s sem token → 401 e nada chega ao serviço (%s)', async (rota, metodo) => {
-    await request(app.getHttpServer()).get(rota).expect(401);
-    expect(proxy[metodo]).not.toHaveBeenCalled();
-  });
+  it.each(rotas)(
+    '%s sem token → 401 e nada chega ao serviço (%s)',
+    async (rota, metodo) => {
+      await request(app.getHttpServer()).get(rota).expect(401);
+      expect(proxy[metodo]).not.toHaveBeenCalled();
+    },
+  );
 
   it.each(rotas)('%s com aluno logado → 200 (%s)', async (rota, metodo) => {
     await request(app.getHttpServer())

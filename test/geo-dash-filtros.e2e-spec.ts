@@ -51,10 +51,10 @@ describe('GET /geo — filtros do dash (e2e)', () => {
     };
     await userService.create(dto);
     const u = await userRepository.findOneBy({ email: dto.email });
-    u.perfilLegado = await dataSource
+    const perfilU = await dataSource
       .getRepository(Role)
       .save({ name: `geo-${marca}`, validarCursinho: true });
-    await atualizarComPerfil(userRepository, u);
+    await atualizarComPerfil(userRepository, u, perfilU);
     auth = `Bearer ${await moduleFixture
       .get(JwtService)
       .signAsync({ user: { id: u.id } })}`;

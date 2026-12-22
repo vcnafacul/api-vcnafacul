@@ -66,10 +66,10 @@ describe('GET mssimulado/questoes/:id exige ver o banco (e2e)', () => {
     };
     await userService.create(dto);
     const u = await userRepository.findOneBy({ email: dto.email });
-    u.perfilLegado = await dataSource
+    const perfilU = await dataSource
       .getRepository(Role)
       .save({ name: `q16-${randomUUID().slice(0, 8)}`, ...permissoes });
-    await atualizarComPerfil(userRepository, u);
+    await atualizarComPerfil(userRepository, u, perfilU);
     return `Bearer ${await jwt.signAsync({ user: { id: u.id } })}`;
   };
   const ler = () => request(app.getHttpServer()).get('/mssimulado/questoes/q1');

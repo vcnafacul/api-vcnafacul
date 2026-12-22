@@ -215,8 +215,7 @@ describe('StudentCourse (e2e)', () => {
       email: userRepresentativeDto.email,
     });
     const admin = await roleService.findOneBy({ name: 'admin' });
-    userRepresentative.perfilLegado = admin;
-    await atualizarComPerfil(userRepository, userRepresentative);
+    await atualizarComPerfil(userRepository, userRepresentative, admin);
 
     return userRepresentative;
   }
@@ -3587,8 +3586,7 @@ describe('StudentCourse (e2e)', () => {
     papelRestrito.name = `export_gerenciar_${Date.now()}`;
     papelRestrito.gerenciarEstudantes = true;
     const role = await roleService.create(papelRestrito);
-    representative.perfilLegado = role;
-    await atualizarComPerfil(userRepository, representative);
+    await atualizarComPerfil(userRepository, representative, role);
 
     const tokenRestrito = await jwtService.signAsync({
       user: { id: representative.id },
@@ -3754,8 +3752,11 @@ describe('StudentCourse (e2e)', () => {
 
     const papelSemNada = new CreateRoleDtoInput();
     papelSemNada.name = `details_sem_permissao_${Date.now()}`;
-    representative.perfilLegado = await roleService.create(papelSemNada);
-    await atualizarComPerfil(userRepository, representative);
+    await atualizarComPerfil(
+      userRepository,
+      representative,
+      await roleService.create(papelSemNada),
+    );
 
     const token = await jwtService.signAsync({
       user: { id: representative.id },
@@ -4228,8 +4229,11 @@ describe('StudentCourse (e2e)', () => {
     const papelRestrito = new CreateRoleDtoInput();
     papelRestrito.name = `details_visualizar_${Date.now()}`;
     papelRestrito.visualizarEstudantes = true;
-    representative.perfilLegado = await roleService.create(papelRestrito);
-    await atualizarComPerfil(userRepository, representative);
+    await atualizarComPerfil(
+      userRepository,
+      representative,
+      await roleService.create(papelRestrito),
+    );
 
     const tokenRestrito = await jwtService.signAsync({
       user: { id: representative.id },
@@ -4305,8 +4309,11 @@ describe('StudentCourse (e2e)', () => {
     const papelSoVisualiza = new CreateRoleDtoInput();
     papelSoVisualiza.name = `export_so_visualiza_${Date.now()}`;
     papelSoVisualiza.visualizarEstudantes = true;
-    representative.perfilLegado = await roleService.create(papelSoVisualiza);
-    await atualizarComPerfil(userRepository, representative);
+    await atualizarComPerfil(
+      userRepository,
+      representative,
+      await roleService.create(papelSoVisualiza),
+    );
 
     const token = await jwtService.signAsync({
       user: { id: representative.id },
@@ -4336,8 +4343,11 @@ describe('StudentCourse (e2e)', () => {
     const papelGerente = new CreateRoleDtoInput();
     papelGerente.name = `export_colunas_${Date.now()}`;
     papelGerente.gerenciarEstudantes = true;
-    representative.perfilLegado = await roleService.create(papelGerente);
-    await atualizarComPerfil(userRepository, representative);
+    await atualizarComPerfil(
+      userRepository,
+      representative,
+      await roleService.create(papelGerente),
+    );
 
     const token = await jwtService.signAsync({
       user: { id: representative.id },
@@ -4669,8 +4679,11 @@ describe('StudentCourse (e2e)', () => {
       const papel = new CreateRoleDtoInput();
       papel.name = `so_visualiza_${Date.now()}`;
       papel.visualizarEstudantes = true;
-      representative.perfilLegado = await roleService.create(papel);
-      await atualizarComPerfil(userRepository, representative);
+      await atualizarComPerfil(
+        userRepository,
+        representative,
+        await roleService.create(papel),
+      );
       const token = await jwtService.signAsync({
         user: { id: representative.id },
       });
@@ -4907,8 +4920,11 @@ describe('StudentCourse (e2e)', () => {
       papel.name = `estudantes_sem_processo_${Date.now()}`;
       papel.visualizarEstudantes = true;
       papel.gerenciarEstudantes = true;
-      representative.perfilLegado = await roleService.create(papel);
-      await atualizarComPerfil(userRepository, representative);
+      await atualizarComPerfil(
+        userRepository,
+        representative,
+        await roleService.create(papel),
+      );
       const tokenSemProcesso = await jwtService.signAsync({
         user: { id: representative.id },
       });

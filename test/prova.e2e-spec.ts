@@ -105,8 +105,7 @@ describe('Prova — paginacao no gateway (e2e)', () => {
     const userDto = CreateUserDtoInputFaker();
     await userService.create(userDto);
     const user = await userRepository.findOneBy({ email: userDto.email });
-    user.perfilLegado = role;
-    await atualizarComPerfil(userRepository, user);
+    await atualizarComPerfil(userRepository, user, role);
     return user;
   };
 

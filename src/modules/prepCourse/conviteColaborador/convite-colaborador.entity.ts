@@ -42,16 +42,13 @@ export class ConviteColaborador extends BaseEntity {
   partnerPrepCourse: PartnerPrepCourse;
 
   /**
-   * ⚠️ Sempre uma função DESTE cursinho — conferido no service. tickets/066
-   * 07b: é a função **principal** das `roles` (menor nome); a lista manda, e
-   * esta coluna sai no card 09.
+   * tickets/066 09c1: a coluna do perfil único fica no banco até o 09c2 e
+   * ainda é **gravada** (o principal), para voltar a imagem anterior sem
+   * perder nada — mas ninguém a lê e ela fica fora dos SELECTs (`select:
+   * false`): o DROP do 09c2 não derruba esta versão.
    */
-  @Column({ name: 'role_id' })
+  @Column({ name: 'role_id', select: false })
   roleId: string;
-
-  @ManyToOne(() => Role)
-  @JoinColumn({ name: 'role_id' })
-  role: Role;
 
   /**
    * tickets/066 07b: as funções do convite (1 a 5, todas deste cursinho). A

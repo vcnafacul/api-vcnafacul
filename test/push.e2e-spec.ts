@@ -135,8 +135,7 @@ describe('PushService (e2e)', () => {
       enviarNotificacao: true,
     } as CreateRoleDtoInput);
     const u = await novoUsuario();
-    u.perfilLegado = role;
-    await atualizarComPerfil(userRepository, u);
+    await atualizarComPerfil(userRepository, u, role);
     return u;
   };
 
@@ -184,8 +183,7 @@ describe('PushService (e2e)', () => {
   it('roles: quem tem a função', async () => {
     const role = await novaRole();
     const [dentro, fora] = await Promise.all([novoUsuario(), novoUsuario()]);
-    dentro.perfilLegado = role;
-    await atualizarComPerfil(userRepository, dentro);
+    await atualizarComPerfil(userRepository, dentro, role);
     const d = await novoAparelho(dentro.id);
     await novoAparelho(fora.id);
 
@@ -613,11 +611,9 @@ describe('PushService (e2e)', () => {
         novaRole(),
       ]);
       const [a, b] = await Promise.all([novoUsuario(), novoUsuario()]);
-      a.perfilLegado = roleAdmin;
-      b.perfilLegado = roleComum;
       await Promise.all([
-        atualizarComPerfil(userRepository, a),
-        atualizarComPerfil(userRepository, b),
+        atualizarComPerfil(userRepository, a, roleAdmin),
+        atualizarComPerfil(userRepository, b, roleComum),
       ]);
       adminId = a.id;
       admin = await bearer(a.id);
@@ -738,11 +734,9 @@ describe('PushService (e2e)', () => {
     it('⚠️ preview devolve os mesmos números que o envio efetivo', async () => {
       const role = await novaRole();
       const [x, y] = await Promise.all([novoUsuario(), novoUsuario()]);
-      x.perfilLegado = role;
-      y.perfilLegado = role;
       await Promise.all([
-        atualizarComPerfil(userRepository, x),
-        atualizarComPerfil(userRepository, y),
+        atualizarComPerfil(userRepository, x, role),
+        atualizarComPerfil(userRepository, y, role),
       ]);
       await Promise.all([
         novoAparelho(x.id),
@@ -828,8 +822,7 @@ describe('PushService (e2e)', () => {
           novoUsuario(),
         ]);
         for (const u of [comPush, semPush, apagado]) {
-          u.perfilLegado = role;
-          await atualizarComPerfil(userRepository, u);
+          await atualizarComPerfil(userRepository, u, role);
         }
         await novoAparelho(comPush.id);
         await dataSource

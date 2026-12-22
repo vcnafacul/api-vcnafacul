@@ -19,7 +19,8 @@ const montar = (
   } = {},
 ) => {
   const salvos: any[] = [];
-  const dataSourceQuery = jest.fn();
+  // 1ª chamada da troca: o SELECT ... FOR UPDATE do pendente
+  const dataSourceQuery = jest.fn().mockResolvedValue([{ id: 'cv1' }]);
   const repoTx = {
     update: jest.fn().mockResolvedValue({ affected: 1 }),
     findOne: jest.fn().mockResolvedValue(opcoes.vigente ?? null),
@@ -107,7 +108,8 @@ describe('ConviteColaboradorService.criar', () => {
     expect(salvos[0]).toMatchObject({
       email: 'ana@x.com',
       partnerPrepCourseId: 'c1',
-      roleId: 'r1',
+      roles: [expect.objectContaining({ id: 'r1' })],
+      roleId: 'r1', // 09c1: a principal na coluna, só para um rollback
       convidadoPorId: 'gestor',
       status: StatusDoConvite.pendente,
     });
@@ -269,8 +271,6 @@ describe('ConviteColaboradorService — pendente', () => {
     status: StatusDoConvite.pendente,
     tokenHash: 'hash-antigo',
     expiraEm: EM_7_DIAS(),
-    roleId: 'r1',
-    role: FUNCAO,
     roles: [FUNCAO],
     convidadoPor: { firstName: 'Carla', lastName: 'Admin' },
   });
@@ -322,28 +322,34 @@ describe('ConviteColaboradorService — pendente', () => {
     }
   });
 
-  it('066/07b: trocar grava só a principal e a lista, condicionado a pendente', async () => {
-    const { service, repoTx, dataSourceQuery } = montar({
+  it('066/07b: trocar grava a lista, travando o convite ainda pendente', async () => {
+    const { service, dataSourceQuery } = montar({
       convite: pendente(),
     });
     const saida = await service.trocarFuncao('gestor', 'cv1', ['r1']);
-    expect(repoTx.update).toHaveBeenCalledWith(
-      { id: 'cv1', status: StatusDoConvite.pendente },
-      { roleId: 'r1' },
+    expect(dataSourceQuery.mock.calls[0][0]).toMatch(/FOR UPDATE/);
+    expect(dataSourceQuery.mock.calls[0][1]).toEqual([
+      'cv1',
+      StatusDoConvite.pendente,
+    ]);
+    // 09c1: a principal ainda vai para a coluna (só para um rollback)
+    expect(dataSourceQuery.mock.calls[1][0]).toMatch(
+      /UPDATE convites_colaborador SET role_id/,
     );
-    expect(dataSourceQuery.mock.calls[0][0]).toMatch(/^DELETE/);
-    expect(dataSourceQuery.mock.calls[1][1]).toEqual(['cv1', 'r1']);
+    expect(dataSourceQuery.mock.calls[1][1]).toEqual(['r1', 'cv1']);
+    expect(dataSourceQuery.mock.calls[2][0]).toMatch(/^DELETE/);
+    expect(dataSourceQuery.mock.calls[3][1]).toEqual(['cv1', 'r1']);
     expect(saida.funcoes).toEqual([{ id: 'r1', nome: 'Professor' }]);
   });
 
   it('⚠️ 066/07b: convite aceito/cancelado no meio da troca → 400, lista intacta', async () => {
-    const { service, repoTx, dataSourceQuery } = montar({
+    const { service, dataSourceQuery } = montar({
       convite: pendente(),
     });
-    repoTx.update.mockResolvedValueOnce({ affected: 0 });
+    dataSourceQuery.mockResolvedValueOnce([]); // não está mais pendente
     const erro = await erroDe(service.trocarFuncao('gestor', 'cv1', ['r1']));
     expect(erro?.getStatus()).toBe(400);
-    expect(dataSourceQuery).not.toHaveBeenCalled();
+    expect(dataSourceQuery).toHaveBeenCalledTimes(1); // só a trava; lista intacta
   });
 
   it('convite de outro cursinho: 404', async () => {
@@ -388,8 +394,6 @@ describe('ConviteColaboradorService — quem só gerencia colaboradores (correç
         partnerPrepCourseId: 'c1',
         status: StatusDoConvite.pendente,
         expiraEm: EM_7_DIAS(),
-        roleId: 'r-adm',
-        role: FUNCAO_ADMIN,
         roles: [FUNCAO_ADMIN],
         convidadoPor: { firstName: 'A', lastName: 'B' },
       },
@@ -414,8 +418,6 @@ describe('ConviteColaboradorService — quem só gerencia colaboradores (correç
         partnerPrepCourseId: 'c1',
         status: StatusDoConvite.pendente,
         expiraEm: EM_7_DIAS(),
-        roleId: 'r1',
-        role: FUNCAO, // a principal é a comum
         roles: [FUNCAO, ADMIN_Z],
         convidadoPor: { firstName: 'A', lastName: 'B' },
       },
@@ -439,7 +441,6 @@ describe('ConviteColaboradorService — quem só gerencia colaboradores (correç
         partnerPrepCourseId: 'c1',
         status: StatusDoConvite.pendente,
         expiraEm: EM_7_DIAS(),
-        role: FUNCAO,
         roles: [FUNCAO],
         convidadoPor: { firstName: 'A', lastName: 'B' },
       },
@@ -455,45 +456,6 @@ describe('ConviteColaboradorService — quem só gerencia colaboradores (correç
     expect(repoTx.update).not.toHaveBeenCalled();
   });
 
-  it('⚠️ 066/07b: convite gravado pela api antiga (sem lista) cai na `role` — a de admin continua barrando', async () => {
-    const { service } = montar({
-      convite: {
-        id: 'cv1',
-        email: 'x@x.com',
-        partnerPrepCourseId: 'c1',
-        status: StatusDoConvite.pendente,
-        expiraEm: EM_7_DIAS(),
-        role: FUNCAO_ADMIN,
-        roles: [],
-        convidadoPor: { firstName: 'A', lastName: 'B' },
-      },
-    });
-    expect((await erroDe(service.cancelar('gestor', 'cv1')))?.getStatus()).toBe(
-      403,
-    );
-  });
-
-  it('⚠️ 066/07b: a api antiga trocou só a role_id (lista velha com a de admin) — a escalada olha as duas', async () => {
-    const { service } = montar({
-      convite: {
-        id: 'cv1',
-        email: 'x@x.com',
-        partnerPrepCourseId: 'c1',
-        status: StatusDoConvite.pendente,
-        expiraEm: EM_7_DIAS(),
-        roleId: 'r1',
-        role: FUNCAO,
-        roles: [FUNCAO_ADMIN], // lista velha: principal ≠ role_id
-        convidadoPor: { firstName: 'A', lastName: 'B' },
-      },
-    });
-    // 066/07c: a escalada olha a lista E a role_id (o lado mais restritivo):
-    // com uma de admin em qualquer das duas, quem não é admin não mexe
-    expect((await erroDe(service.cancelar('gestor', 'cv1')))?.getStatus()).toBe(
-      403,
-    );
-  });
-
   it.each([
     ['repetida', ['r1', 'r1']],
     ['com 6 diferentes', ['a', 'b', 'c', 'd', 'e', 'f']],
@@ -507,8 +469,6 @@ describe('ConviteColaboradorService — quem só gerencia colaboradores (correç
           partnerPrepCourseId: 'c1',
           status: StatusDoConvite.pendente,
           expiraEm: EM_7_DIAS(),
-          roleId: 'r1',
-          role: FUNCAO,
           roles: [FUNCAO],
           convidadoPor: { firstName: 'A', lastName: 'B' },
         },

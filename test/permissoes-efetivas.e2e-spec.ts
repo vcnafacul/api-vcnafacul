@@ -96,7 +96,7 @@ describe('Permissões efetivas pela users_roles (066/02a)', () => {
   it('⚠️ a permissão segue a users_roles, não a coluna antiga', async () => {
     const { u, token } = await usuario();
     const com = await perfil('C com', { alterarPermissao: true });
-    // só a coluna (o que o código antigo gravaria): não dá permissão
+    // só a coluna (que o 09c1 ainda grava, para um rollback): não dá permissão
     await dataSource.query('UPDATE users SET roleId = ? WHERE id = ?', [
       com.id,
       u.id,
