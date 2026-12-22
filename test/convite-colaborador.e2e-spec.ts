@@ -146,6 +146,27 @@ describe('Convite de colaborador (e2e)', () => {
       .getRepository(ConviteColaborador)
       .count({ where: { email, status: 'pendente' as any } });
 
+  it('066/09b: só com o `roleId` antigo, criar e trocar a função do convite ❌ 400', async () => {
+    const { token, funcao } = await cursinhoComAdmin();
+    const email = `antigo.${Date.now()}@x.com`;
+    // antes do 09b o `roleId` virava `[roleId]` e criava o convite
+    await request(app.getHttpServer())
+      .post('/convites-colaborador')
+      .set({ Authorization: `Bearer ${token}` })
+      .send({ email, roleId: funcao.id })
+      .expect(400);
+    expect(await pendentes(email)).toBe(0);
+
+    const { body: criado } = await convidar(token, email, funcao.id).expect(
+      201,
+    );
+    await request(app.getHttpServer())
+      .patch(`/convites-colaborador/${criado.id}`)
+      .set({ Authorization: `Bearer ${token}` })
+      .send({ roleId: funcao.id })
+      .expect(400);
+  }, 30000);
+
   it('cria o convite pendente e lista', async () => {
     const { token, funcao } = await cursinhoComAdmin();
     const email = `nova.${Date.now()}@x.com`;
