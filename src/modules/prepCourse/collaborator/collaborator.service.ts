@@ -309,16 +309,22 @@ export class CollaboratorService extends BaseService<Collaborator> {
     };
     let funcaoRestaurada = false;
     let devolvidas: Role[] = [];
+    let jaEstava: Collaborator | null = null;
     await this.repository.naTravaDoUsuario(user.id, async (m) => {
       const agora = await this.repository.findOneParaAtivacao(
         collaborator.id,
         m,
       );
-      if (!agora || agora.actived !== collaborator.actived) {
+      if (!agora) {
         throw new HttpException(
           'O colaborador mudou enquanto você pedia — atualize a tela e tente de novo.',
           HttpStatus.CONFLICT,
         );
+      }
+      // Clique duplo: outro pedido igual gravou primeiro — já está como pedido.
+      if (agora.actived === ativar) {
+        jaEstava = agora;
+        return;
       }
       recusarSe(agora);
       if (!ativar) {
@@ -343,6 +349,7 @@ export class CollaboratorService extends BaseService<Collaborator> {
         }
       }
     });
+    if (jaEstava) return this.resultadoDaAtivacao(jaEstava, false);
     collaborator.actived = ativar;
 
     const nome = `${user.firstName} ${user.lastName}`;

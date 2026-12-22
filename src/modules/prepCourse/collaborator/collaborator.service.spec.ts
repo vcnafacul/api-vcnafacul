@@ -727,10 +727,20 @@ describe('CollaboratorService — photo handling', () => {
       ]);
     });
 
-    it('⚠️ 066/07c: o colaborador mudou entre a leitura e a trava → 409, sem gravar', async () => {
+    it('066/07c: clique duplo — outro pedido igual já inativou → devolve o estado, sem gravar nem log', async () => {
       repository.findOneParaAtivacao
         .mockResolvedValueOnce(colaborador())
         .mockResolvedValueOnce(colaborador({ actived: false }));
+      const r = await service.changeActive('c-1', 'gestor', false);
+      expect(r.actived).toBe(false);
+      expect(repository.inativar).not.toHaveBeenCalled();
+      expect(logPartnerRepository.create).not.toHaveBeenCalled();
+    });
+
+    it('⚠️ 066/07c: excluído entre a leitura e a trava → 409, sem gravar', async () => {
+      repository.findOneParaAtivacao
+        .mockResolvedValueOnce(colaborador())
+        .mockResolvedValueOnce(null);
       const e = await erro(service.changeActive('c-1', 'gestor', false));
       expect(e.getStatus()).toBe(409);
       expect(repository.inativar).not.toHaveBeenCalled();
