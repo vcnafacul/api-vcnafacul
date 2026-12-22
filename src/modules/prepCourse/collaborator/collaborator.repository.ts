@@ -4,9 +4,9 @@ import { Permissions } from 'src/modules/role/permissions/permissions';
 import { BaseRepository } from 'src/shared/modules/base/base.repository';
 import { GetAllWhereInput } from 'src/shared/modules/base/interfaces/get-all.input';
 import { GetAllOutput } from 'src/shared/modules/base/interfaces/get-all.output';
-import { EntityManager } from 'typeorm';
+import { EntityManager, In } from 'typeorm';
 import { Role } from 'src/modules/role/role.entity';
-import { gravarPerfis } from 'src/modules/user/perfis';
+import { gravarPerfisNoEscopo, perfilPrincipal } from 'src/modules/user/perfis';
 import { User } from 'src/modules/user/user.entity';
 import { Collaborator } from './collaborator.entity';
 
@@ -16,8 +16,8 @@ export interface ExclusaoDoColaborador {
   userId: string;
   /** O perfil que a pessoa recebe; `null` = sai sem perfil (tickets/066 05a). */
   roleId: string | null;
-  /** A função que ela tinha — vira a "função que tinha" dos ex-membros. */
-  funcaoAnteriorId: string | null;
+  /** As funções do cursinho que ela tinha — as "funções que tinha" dos ex-membros. */
+  funcoesAnterioresIds: string[];
   excluidoPorId: string;
 }
 
@@ -88,11 +88,35 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
       .createQueryBuilder('entity')
       .leftJoinAndSelect('entity.user', 'user')
       .leftJoinAndSelect('user.roles', 'role')
+      .leftJoinAndSelect('role.partnerPrepCourse', 'rolePrep')
       .leftJoinAndSelect('entity.partnerPrepCourse', 'prep')
       .leftJoinAndSelect('entity.roleBeforeInactive', 'anterior')
       .leftJoinAndSelect('anterior.partnerPrepCourse', 'anteriorPrep')
+      // tickets/066 07c: todas as guardadas, com o cursinho de cada uma
+      .leftJoinAndSelect('entity.rolesBeforeInactive', 'guardada')
+      .leftJoinAndSelect('guardada.partnerPrepCourse', 'guardadaPrep')
       .where('entity.id = :id', { id })
       .getOne();
+  }
+
+  /** tickets/066 07c: inativa guardando as funções do cursinho, numa transação. */
+  async inativar(collaboratorId: string, funcoesIds: string[]): Promise<void> {
+    await this._entityManager.transaction(async (m) => {
+      await guardarFuncoes(m, collaboratorId, funcoesIds);
+      await m
+        .getRepository(Collaborator)
+        .update({ id: collaboratorId }, { actived: false });
+    });
+  }
+
+  /** tickets/066 07c: reativa limpando as funções guardadas. */
+  async reativar(collaboratorId: string): Promise<void> {
+    await this._entityManager.transaction(async (m) => {
+      await guardarFuncoes(m, collaboratorId, []);
+      await m
+        .getRepository(Collaborator)
+        .update({ id: collaboratorId }, { actived: true });
+    });
   }
 
   /**
@@ -102,14 +126,19 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
    */
   async excluir(e: ExclusaoDoColaborador): Promise<void> {
     await this._entityManager.transaction(async (m) => {
-      await gravarPerfis(m, e.userId, e.roleId ? [e.roleId] : []);
+      // tickets/066 07c (D6): sai todo perfil de cursinho; fica o de
+      // plataforma, mais o recomendado escolhido
+      await gravarPerfisNoEscopo(
+        m,
+        e.userId,
+        'cursinhos',
+        e.roleId ? [e.roleId] : [],
+      );
+      await guardarFuncoes(m, e.collaboratorId, e.funcoesAnterioresIds);
       await m.getRepository(Collaborator).update(
         { id: e.collaboratorId },
         {
           actived: false,
-          roleBeforeInactive: e.funcaoAnteriorId
-            ? ({ id: e.funcaoAnteriorId } as Role)
-            : null,
           excludedBy: { id: e.excluidoPorId } as User,
           roleGiven: e.roleId ? ({ id: e.roleId } as Role) : null,
         },
@@ -145,6 +174,8 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
       ])
       .leftJoin('c.roleBeforeInactive', 'antes')
       .addSelect(['antes.id', 'antes.name'])
+      .leftJoin('c.rolesBeforeInactive', 'antesLista')
+      .addSelect(['antesLista.id', 'antesLista.name'])
       .leftJoin('c.roleGiven', 'dada')
       .addSelect(['dada.id', 'dada.name'])
       .leftJoin('c.excludedBy', 'por')
@@ -307,5 +338,39 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
         prepCourseId,
       })
       .getMany();
+  }
+}
+
+/**
+ * tickets/066 07c: grava as funções guardadas do colaborador — a lista e a
+ * principal (`role_before_inactive_id`, até o card 09) —, na transação de
+ * quem chama.
+ */
+export async function guardarFuncoes(
+  m: EntityManager,
+  collaboratorId: string,
+  roleIds: string[],
+): Promise<void> {
+  const ids = [...new Set(roleIds)];
+  const roles = ids.length
+    ? await m.getRepository(Role).findBy({ id: In(ids) })
+    : [];
+  await m
+    .getRepository(Collaborator)
+    .update(
+      { id: collaboratorId },
+      { roleBeforeInactive: (perfilPrincipal(roles) ?? null) as Role | null },
+    );
+  await m.query(
+    'DELETE FROM collaborators_roles_before_inactive WHERE collaborator_id = ?',
+    [collaboratorId],
+  );
+  if (ids.length) {
+    await m.query(
+      `INSERT INTO collaborators_roles_before_inactive (collaborator_id, role_id) VALUES ${ids
+        .map(() => '(?, ?)')
+        .join(', ')}`,
+      ids.flatMap((id) => [collaboratorId, id]),
+    );
   }
 }

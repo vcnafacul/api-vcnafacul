@@ -23,6 +23,7 @@ import * as request from 'supertest';
 import {
   atualizarComPerfil,
   esperarGravacaoDupla,
+  perfisDoUsuario,
 } from './utils/gravacao-dupla';
 import { DataSource, Repository } from 'typeorm';
 import { CreateGeoDTOInputFaker } from './faker/create-geo.dto.input.faker';
@@ -420,6 +421,135 @@ describe('Ativar e inativar colaborador (e2e)', () => {
         .set({ Authorization: `Bearer ${gestor.token}` })
         .send({ frenteIds: ['qualquer'] })
         .expect(404);
+    });
+  });
+
+  // ── tickets/066 07c: inativar, reativar e excluir com vários perfis ──
+
+  describe('vários perfis (066/07c)', () => {
+    const tabela = async (userId: string) =>
+      (await perfisDoUsuario(dataSource, userId)).tabela.sort();
+    const guardadas = async (colabId: string) =>
+      (
+        await dataSource.query(
+          'SELECT role_id AS id FROM collaborators_roles_before_inactive WHERE collaborator_id = ?',
+          [colabId],
+        )
+      )
+        .map((r: { id: string }) => r.id)
+        .sort();
+    const dePlataforma = () =>
+      dataSource.getRepository(Role).save({
+        name: `plat-${Date.now()}-${Math.random()}`,
+        criarQuestao: true,
+        isRecommended: true,
+      });
+
+    it('2 funções do cursinho: inativar fica sem as duas (guardadas); reativar volta com as duas', async () => {
+      const c = await cursinho();
+      const coord = await membro(c.id, c.coordenacao);
+      const prof = await membro(c.id, c.professor);
+      await userRepository.definirPerfis(prof.userId, [
+        c.professor.id,
+        c.gestao.id,
+      ]);
+
+      await ativo(coord.token, prof.colabId, { actived: false }).expect(200);
+      expect(await tabela(prof.userId)).toEqual([]);
+      expect(await guardadas(prof.colabId)).toEqual(
+        [c.professor.id, c.gestao.id].sort(),
+      );
+
+      const { body } = await ativo(coord.token, prof.colabId, {
+        actived: true,
+      }).expect(200);
+      expect(body.funcaoRestaurada).toBe(true);
+      expect(await tabela(prof.userId)).toEqual(
+        [c.professor.id, c.gestao.id].sort(),
+      );
+      expect(await guardadas(prof.colabId)).toEqual([]);
+    });
+
+    it('⚠️ D6: com perfil de plataforma + 1 do cursinho, inativar MANTÉM o de plataforma', async () => {
+      const c = await cursinho();
+      const coord = await membro(c.id, c.coordenacao);
+      const prof = await membro(c.id, c.professor);
+      const plat = await dePlataforma();
+      await userRepository.definirPerfis(prof.userId, [
+        c.professor.id,
+        plat.id,
+      ]);
+
+      await ativo(coord.token, prof.colabId, { actived: false }).expect(200);
+      expect(await tabela(prof.userId)).toEqual([plat.id]);
+      await ativo(coord.token, prof.colabId, { actived: true }).expect(200);
+      expect(await tabela(prof.userId)).toEqual(
+        [c.professor.id, plat.id].sort(),
+      );
+    });
+
+    it('reativar quando uma das guardadas foi apagada: volta com as que sobraram', async () => {
+      const c = await cursinho();
+      const coord = await membro(c.id, c.coordenacao);
+      const prof = await membro(c.id, c.professor);
+      await userRepository.definirPerfis(prof.userId, [
+        c.professor.id,
+        c.aComum.id,
+      ]);
+      await ativo(coord.token, prof.colabId, { actived: false }).expect(200);
+
+      await dataSource.getRepository(Role).delete({ id: c.aComum.id });
+
+      const { body } = await ativo(coord.token, prof.colabId, {
+        actived: true,
+      }).expect(200);
+      expect(body.funcaoRestaurada).toBe(true);
+      expect(await tabela(prof.userId)).toEqual([c.professor.id]);
+    });
+
+    it('excluir sem e com perfil recomendado; ex-membros mostram as duas funções', async () => {
+      const c = await cursinho();
+      const coord = await membro(c.id, c.coordenacao);
+      const semPerfil = await membro(c.id, c.professor);
+      await userRepository.definirPerfis(semPerfil.userId, [
+        c.professor.id,
+        c.gestao.id,
+      ]);
+      const comPerfil = await membro(c.id, c.professor);
+      const plat = await dePlataforma();
+      const recomendado = await dePlataforma();
+      await userRepository.definirPerfis(comPerfil.userId, [
+        c.professor.id,
+        plat.id,
+      ]);
+
+      await request(app.getHttpServer())
+        .patch(`/collaborator/${semPerfil.colabId}/excluir`)
+        .set({ Authorization: `Bearer ${coord.token}` })
+        .send({})
+        .expect(200);
+      expect(await tabela(semPerfil.userId)).toEqual([]);
+
+      await request(app.getHttpServer())
+        .patch(`/collaborator/${comPerfil.colabId}/excluir`)
+        .set({ Authorization: `Bearer ${coord.token}` })
+        .send({ roleId: recomendado.id })
+        .expect(200);
+      // fica com o de plataforma + o recomendado; sai o do cursinho
+      expect(await tabela(comPerfil.userId)).toEqual(
+        [plat.id, recomendado.id].sort(),
+      );
+
+      const { body } = await request(app.getHttpServer())
+        .get('/collaborator/ex-membros')
+        .set({ Authorization: `Bearer ${coord.token}` })
+        .expect(200);
+      const ex = body.data.find(
+        (m: { id: string }) => m.id === semPerfil.colabId,
+      );
+      expect(ex.funcoesQueTinha.sort()).toEqual(
+        [c.professor.name, c.gestao.name].sort(),
+      );
     });
   });
 });
