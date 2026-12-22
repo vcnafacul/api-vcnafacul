@@ -19,8 +19,9 @@ const montar = (
   } = {},
 ) => {
   const salvos: any[] = [];
+  const dataSourceQuery = jest.fn();
   const repoTx = {
-    update: jest.fn(),
+    update: jest.fn().mockResolvedValue({ affected: 1 }),
     findOne: jest.fn().mockResolvedValue(opcoes.vigente ?? null),
     create: jest.fn((x) => x),
     save: jest.fn(async (x) => {
@@ -37,7 +38,10 @@ const montar = (
   };
   const dataSource = {
     getRepository: () => repo,
-    transaction: jest.fn(async (fn) => fn({ getRepository: () => repoTx })),
+    query: jest.fn(),
+    transaction: jest.fn(async (fn) =>
+      fn({ getRepository: () => repoTx, query: dataSourceQuery }),
+    ),
   };
   const userService = {
     findOneBy: jest.fn(async (where: { id?: string; email?: string }) =>
@@ -77,7 +81,15 @@ const montar = (
     { create: jest.fn() } as any,
     { lerCadastro: jest.fn() } as any,
   );
-  return { service, repoTx, repo, emailService, salvos, dataSource };
+  return {
+    service,
+    repoTx,
+    repo,
+    emailService,
+    salvos,
+    dataSource,
+    dataSourceQuery,
+  };
 };
 
 const erroDe = (p: Promise<unknown>) =>
@@ -90,7 +102,7 @@ describe('ConviteColaboradorService.criar', () => {
   it('cria pendente por 7 dias, com o email normalizado, e manda o email', async () => {
     const { service, salvos, emailService } = montar();
 
-    const saida = await service.criar('gestor', '  Ana@X.com ', 'r1');
+    const saida = await service.criar('gestor', '  Ana@X.com ', ['r1']);
 
     expect(salvos[0]).toMatchObject({
       email: 'ana@x.com',
@@ -112,7 +124,7 @@ describe('ConviteColaboradorService.criar', () => {
   it('⚠️ grava o HASH do token — e o token do email é o que gera esse hash', async () => {
     const { service, salvos, emailService } = montar();
 
-    await service.criar('gestor', 'ana@x.com', 'r1');
+    await service.criar('gestor', 'ana@x.com', ['r1']);
 
     const { token } = emailService.sendConviteColaborador.mock.calls[0][0];
     expect(salvos[0].tokenHash).toBe(hashDoToken(token));
@@ -124,7 +136,7 @@ describe('ConviteColaboradorService.criar', () => {
       usuario: { id: 'u-ana', firstName: 'Ana' },
     });
 
-    await service.criar('gestor', 'ana@x.com', 'r1');
+    await service.criar('gestor', 'ana@x.com', ['r1']);
 
     expect(emailService.sendConviteColaborador).toHaveBeenCalledWith(
       expect.objectContaining({ temConta: true, nome: 'Ana' }),
@@ -136,7 +148,7 @@ describe('ConviteColaboradorService.criar', () => {
       vigente: { expiraEm: new Date('2026-10-01T15:00:00Z') },
     });
 
-    const erro = await erroDe(service.criar('gestor', 'ana@x.com', 'r1'));
+    const erro = await erroDe(service.criar('gestor', 'ana@x.com', ['r1']));
 
     expect(erro?.getStatus()).toBe(409);
     expect(erro?.message).toBe(
@@ -148,7 +160,7 @@ describe('ConviteColaboradorService.criar', () => {
   it('⚠️ o vencido é marcado expirado ANTES de procurar o vigente — libera a chave', async () => {
     const { service, repoTx } = montar();
 
-    await service.criar('gestor', 'ana@x.com', 'r1');
+    await service.criar('gestor', 'ana@x.com', ['r1']);
 
     expect(repoTx.update).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -165,7 +177,7 @@ describe('ConviteColaboradorService.criar', () => {
   it('⚠️ a corrida que passa pela checagem: o índice único vira o mesmo 409', async () => {
     const { service } = montar({ erroAoSalvar: { code: 'ER_DUP_ENTRY' } });
 
-    const erro = await erroDe(service.criar('gestor', 'ana@x.com', 'r1'));
+    const erro = await erroDe(service.criar('gestor', 'ana@x.com', ['r1']));
 
     expect(erro?.getStatus()).toBe(409);
   });
@@ -180,7 +192,7 @@ describe('ConviteColaboradorService.criar', () => {
       .mockRejectedValueOnce({ code: 'ER_LOCK_DEADLOCK' })
       .mockImplementation(original);
 
-    const erro = await erroDe(service.criar('gestor', 'ana@x.com', 'r1'));
+    const erro = await erroDe(service.criar('gestor', 'ana@x.com', ['r1']));
 
     expect(erro?.getStatus()).toBe(409);
     expect(dataSource.transaction).toHaveBeenCalledTimes(2);
@@ -194,7 +206,7 @@ describe('ConviteColaboradorService.criar', () => {
       .mockRejectedValueOnce({ code: 'ER_LOCK_DEADLOCK' })
       .mockImplementation(original);
 
-    await service.criar('gestor', 'ana@x.com', 'r1');
+    await service.criar('gestor', 'ana@x.com', ['r1']);
 
     expect(dataSource.transaction).toHaveBeenCalledTimes(2);
     expect(salvos).toHaveLength(1);
@@ -204,7 +216,7 @@ describe('ConviteColaboradorService.criar', () => {
     const { service, dataSource } = montar();
     dataSource.transaction.mockRejectedValueOnce(new Error('caiu o banco'));
 
-    await expect(service.criar('gestor', 'ana@x.com', 'r1')).rejects.toThrow(
+    await expect(service.criar('gestor', 'ana@x.com', ['r1'])).rejects.toThrow(
       'caiu o banco',
     );
     expect(dataSource.transaction).toHaveBeenCalledTimes(1);
@@ -216,7 +228,7 @@ describe('ConviteColaboradorService.criar', () => {
       colaborador: { partnerPrepCourse: { id: 'c1' } },
     });
 
-    const erro = await erroDe(service.criar('gestor', 'ana@x.com', 'r1'));
+    const erro = await erroDe(service.criar('gestor', 'ana@x.com', ['r1']));
 
     expect(erro?.message).toBe('Esta pessoa já é colaboradora deste cursinho.');
   });
@@ -227,7 +239,7 @@ describe('ConviteColaboradorService.criar', () => {
       colaborador: { partnerPrepCourse: { id: 'c2' }, actived: false },
     });
 
-    const erro = await erroDe(service.criar('gestor', 'ana@x.com', 'r1'));
+    const erro = await erroDe(service.criar('gestor', 'ana@x.com', ['r1']));
 
     expect(erro?.message).toBe(
       'Esta pessoa já está vinculada a outro cursinho e não pode ser convidada no momento.',
@@ -242,7 +254,7 @@ describe('ConviteColaboradorService.criar', () => {
     ]) {
       const { service } = montar({ funcao });
 
-      const erro = await erroDe(service.criar('gestor', 'ana@x.com', 'r1'));
+      const erro = await erroDe(service.criar('gestor', 'ana@x.com', ['r1']));
 
       expect(erro?.getStatus()).toBe(400);
     }
@@ -257,7 +269,9 @@ describe('ConviteColaboradorService — pendente', () => {
     status: StatusDoConvite.pendente,
     tokenHash: 'hash-antigo',
     expiraEm: EM_7_DIAS(),
+    roleId: 'r1',
     role: FUNCAO,
+    roles: [FUNCAO],
     convidadoPor: { firstName: 'Carla', lastName: 'Admin' },
   });
 
@@ -289,7 +303,7 @@ describe('ConviteColaboradorService — pendente', () => {
       funcao: { ...FUNCAO, partnerPrepCourse: { id: 'c2' } },
     });
 
-    const erro = await erroDe(service.trocarFuncao('gestor', 'cv1', 'r2'));
+    const erro = await erroDe(service.trocarFuncao('gestor', 'cv1', ['r2']));
 
     expect(erro?.getStatus()).toBe(400);
   });
@@ -302,10 +316,34 @@ describe('ConviteColaboradorService — pendente', () => {
     for (const acao of [
       service.reenviar('gestor', 'cv1'),
       service.cancelar('gestor', 'cv1'),
-      service.trocarFuncao('gestor', 'cv1', 'r1'),
+      service.trocarFuncao('gestor', 'cv1', ['r1']),
     ]) {
       expect((await erroDe(acao))?.getStatus()).toBe(400);
     }
+  });
+
+  it('066/07b: trocar grava só a principal e a lista, condicionado a pendente', async () => {
+    const { service, repoTx, dataSourceQuery } = montar({
+      convite: pendente(),
+    });
+    const saida = await service.trocarFuncao('gestor', 'cv1', ['r1']);
+    expect(repoTx.update).toHaveBeenCalledWith(
+      { id: 'cv1', status: StatusDoConvite.pendente },
+      { roleId: 'r1' },
+    );
+    expect(dataSourceQuery.mock.calls[0][0]).toMatch(/^DELETE/);
+    expect(dataSourceQuery.mock.calls[1][1]).toEqual(['cv1', 'r1']);
+    expect(saida.funcoes).toEqual([{ id: 'r1', nome: 'Professor' }]);
+  });
+
+  it('⚠️ 066/07b: convite aceito/cancelado no meio da troca → 400, lista intacta', async () => {
+    const { service, repoTx, dataSourceQuery } = montar({
+      convite: pendente(),
+    });
+    repoTx.update.mockResolvedValueOnce({ affected: 0 });
+    const erro = await erroDe(service.trocarFuncao('gestor', 'cv1', ['r1']));
+    expect(erro?.getStatus()).toBe(400);
+    expect(dataSourceQuery).not.toHaveBeenCalled();
   });
 
   it('convite de outro cursinho: 404', async () => {
@@ -327,7 +365,7 @@ describe('ConviteColaboradorService — quem só gerencia colaboradores (correç
   it('convida com função comum', async () => {
     const { service, salvos } = montar();
 
-    await service.criar('gestor', 'ana@x.com', 'r1');
+    await service.criar('gestor', 'ana@x.com', ['r1']);
 
     expect(salvos).toHaveLength(1);
   });
@@ -335,7 +373,7 @@ describe('ConviteColaboradorService — quem só gerencia colaboradores (correç
   it('⚠️ NÃO convida com função de admin — seria escalada pelo convite', async () => {
     const { service, salvos, emailService } = montar({ funcao: FUNCAO_ADMIN });
 
-    const erro = await erroDe(service.criar('gestor', 'eu.2@x.com', 'r-adm'));
+    const erro = await erroDe(service.criar('gestor', 'eu.2@x.com', ['r-adm']));
 
     expect(erro?.getStatus()).toBe(403);
     expect(salvos).toHaveLength(0);
@@ -350,7 +388,9 @@ describe('ConviteColaboradorService — quem só gerencia colaboradores (correç
         partnerPrepCourseId: 'c1',
         status: StatusDoConvite.pendente,
         expiraEm: EM_7_DIAS(),
+        roleId: 'r-adm',
         role: FUNCAO_ADMIN,
+        roles: [FUNCAO_ADMIN],
         convidadoPor: { firstName: 'A', lastName: 'B' },
       },
     });
@@ -358,12 +398,129 @@ describe('ConviteColaboradorService — quem só gerencia colaboradores (correç
     for (const acao of [
       service.cancelar('gestor', 'cv1'),
       service.reenviar('gestor', 'cv1'),
-      service.trocarFuncao('gestor', 'cv1', 'r1'),
+      service.trocarFuncao('gestor', 'cv1', ['r1']),
     ]) {
       expect((await erroDe(acao))?.getStatus()).toBe(403);
     }
     expect(repo.update).not.toHaveBeenCalled();
   });
+
+  it('⚠️ 066/07b: convite com UMA função de admin que NÃO é a principal — cancelar, reenviar e trocar: 403', async () => {
+    const ADMIN_Z = { ...FUNCAO_ADMIN, name: 'Z-Coordenação' };
+    const { service, repo, repoTx } = montar({
+      convite: {
+        id: 'cv1',
+        email: 'x@x.com',
+        partnerPrepCourseId: 'c1',
+        status: StatusDoConvite.pendente,
+        expiraEm: EM_7_DIAS(),
+        roleId: 'r1',
+        role: FUNCAO, // a principal é a comum
+        roles: [FUNCAO, ADMIN_Z],
+        convidadoPor: { firstName: 'A', lastName: 'B' },
+      },
+    });
+    for (const acao of [
+      service.cancelar('gestor', 'cv1'),
+      service.reenviar('gestor', 'cv1'),
+      service.trocarFuncao('gestor', 'cv1', ['r1']),
+    ]) {
+      expect((await erroDe(acao))?.getStatus()).toBe(403);
+    }
+    expect(repo.update).not.toHaveBeenCalled();
+    expect(repoTx.update).not.toHaveBeenCalled();
+  });
+
+  it('⚠️ 066/07b: trocar para uma lista com função de admin no meio: 403, sem gravar', async () => {
+    const { service, repoTx } = montar({
+      convite: {
+        id: 'cv1',
+        email: 'x@x.com',
+        partnerPrepCourseId: 'c1',
+        status: StatusDoConvite.pendente,
+        expiraEm: EM_7_DIAS(),
+        role: FUNCAO,
+        roles: [FUNCAO],
+        convidadoPor: { firstName: 'A', lastName: 'B' },
+      },
+    });
+    (service as any).roleService.findOneByIdWithPartner = jest.fn(
+      async (id: string) =>
+        id === 'r-adm' ? { ...FUNCAO_ADMIN, name: 'Z-Coordenação' } : FUNCAO,
+    );
+    const erro = await erroDe(
+      service.trocarFuncao('gestor', 'cv1', ['r1', 'r-adm']),
+    );
+    expect(erro?.getStatus()).toBe(403);
+    expect(repoTx.update).not.toHaveBeenCalled();
+  });
+
+  it('⚠️ 066/07b: convite gravado pela api antiga (sem lista) cai na `role` — a de admin continua barrando', async () => {
+    const { service } = montar({
+      convite: {
+        id: 'cv1',
+        email: 'x@x.com',
+        partnerPrepCourseId: 'c1',
+        status: StatusDoConvite.pendente,
+        expiraEm: EM_7_DIAS(),
+        role: FUNCAO_ADMIN,
+        roles: [],
+        convidadoPor: { firstName: 'A', lastName: 'B' },
+      },
+    });
+    expect((await erroDe(service.cancelar('gestor', 'cv1')))?.getStatus()).toBe(
+      403,
+    );
+  });
+
+  it('⚠️ 066/07b: a api antiga trocou só a role_id (lista velha com a de admin) — vale a role_id', async () => {
+    const { service } = montar({
+      convite: {
+        id: 'cv1',
+        email: 'x@x.com',
+        partnerPrepCourseId: 'c1',
+        status: StatusDoConvite.pendente,
+        expiraEm: EM_7_DIAS(),
+        roleId: 'r1',
+        role: FUNCAO,
+        roles: [FUNCAO_ADMIN], // lista velha: principal ≠ role_id
+        convidadoPor: { firstName: 'A', lastName: 'B' },
+      },
+    });
+    // a lista velha (admin) não vale: quem vale é a role_id (Professor) —
+    // cancelar não é barrado pela escalada
+    await expect(service.cancelar('gestor', 'cv1')).resolves.toBeUndefined();
+  });
+
+  it.each([
+    ['repetida', ['r1', 'r1']],
+    ['com 6 diferentes', ['a', 'b', 'c', 'd', 'e', 'f']],
+  ])(
+    '066/07b: lista %s ❌ 400 no criar e no trocar, sem gravar',
+    async (_, ids) => {
+      const { service, salvos, repoTx } = montar({
+        convite: {
+          id: 'cv1',
+          email: 'x@x.com',
+          partnerPrepCourseId: 'c1',
+          status: StatusDoConvite.pendente,
+          expiraEm: EM_7_DIAS(),
+          roleId: 'r1',
+          role: FUNCAO,
+          roles: [FUNCAO],
+          convidadoPor: { firstName: 'A', lastName: 'B' },
+        },
+      });
+      expect(
+        (await erroDe(service.criar('gestor', 'y@x.com', ids)))?.getStatus(),
+      ).toBe(400);
+      expect(
+        (await erroDe(service.trocarFuncao('gestor', 'cv1', ids)))?.getStatus(),
+      ).toBe(400);
+      expect(salvos).toHaveLength(0);
+      expect(repoTx.update).not.toHaveBeenCalled();
+    },
+  );
 
   it('o admin do cursinho convida com função de admin', async () => {
     const { service, salvos } = montar({
@@ -371,7 +528,7 @@ describe('ConviteColaboradorService — quem só gerencia colaboradores (correç
       quemPedeEhAdmin: true,
     });
 
-    await service.criar('gestor', 'nova.admin@x.com', 'r-adm');
+    await service.criar('gestor', 'nova.admin@x.com', ['r-adm']);
 
     expect(salvos).toHaveLength(1);
   });

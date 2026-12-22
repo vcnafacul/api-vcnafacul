@@ -63,3 +63,14 @@ export const MENSAGEM_DA_SITUACAO: Record<
   aceito: 'Este convite já foi aceito.',
   cancelado: 'Este convite foi cancelado pela coordenação do cursinho.',
 };
+
+/**
+ * tickets/066 07b: os nomes das funções em português corrido — `Professor`,
+ * `Professor e Coordenador`, `A, B e C`. Com `aspas`, cada nome entre aspas
+ * (logs e mensagens: `como "Professor" e "Coordenador"`).
+ */
+export function funcoesEmTexto(nomes: string[], aspas = false): string {
+  const n = aspas ? nomes.map((x) => `"${x}"`) : nomes;
+  if (n.length <= 1) return n[0] ?? '';
+  return `${n.slice(0, -1).join(', ')} e ${n[n.length - 1]}`;
+}

@@ -7,6 +7,7 @@ import {
   OneToMany,
 } from 'typeorm';
 import { BaseEntity } from '../../shared/modules/base/entity.base';
+import { ConviteColaborador } from '../prepCourse/conviteColaborador/convite-colaborador.entity';
 import { PartnerPrepCourse } from '../prepCourse/partnerPrepCourse/partner-prep-course.entity';
 import { User } from '../user/user.entity';
 import { Permissions } from './permissions/permissions';
@@ -199,6 +200,10 @@ export class Role extends BaseEntity {
   /** tickets/066: inverso de `User.roles` (tabela `users_roles`). */
   @ManyToMany(() => User, (user) => user.roles)
   usuarios: User[];
+
+  /** tickets/066 07b: convites de colaborador com esta função. */
+  @ManyToMany(() => ConviteColaborador, (convite) => convite.roles)
+  convites: ConviteColaborador[];
 
   @ManyToOne(
     () => PartnerPrepCourse,

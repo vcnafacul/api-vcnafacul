@@ -103,7 +103,15 @@ export function conferirListaDePerfis(roleIds: string[]): void {
  * cursinho mexe só nos perfis **daquele** cursinho; a do admin, só nos **de
  * plataforma** (sem cursinho). O resto do que a pessoa tem fica.
  */
-export type EscopoDosPerfis = { cursinhoId: string } | 'plataforma';
+export type EscopoDosPerfis =
+  | { cursinhoId: string }
+  | 'plataforma'
+  /**
+   * 07b: **todos** os perfis de cursinho (de qualquer cursinho) — o aceite do
+   * convite. Quem aceita não é colaborador de cursinho nenhum: perfil de outro
+   * cursinho que sobrou é lixo e daria as permissões dele no cursinho novo.
+   */
+  | 'cursinhos';
 
 /**
  * Troca só os perfis do `escopo` por `roleIds` e mantém os outros. Trava a
@@ -134,7 +142,9 @@ export async function gravarPerfisNoEscopo(
     .filter((a) =>
       escopo === 'plataforma'
         ? a.cursinhoId !== null
-        : a.cursinhoId !== escopo.cursinhoId,
+        : escopo === 'cursinhos'
+          ? a.cursinhoId === null
+          : a.cursinhoId !== escopo.cursinhoId,
     )
     .map((a) => a.id);
   const ids = [...new Set([...ficam, ...roleIds])];
