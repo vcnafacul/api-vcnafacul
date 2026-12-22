@@ -331,8 +331,12 @@ describe('ConviteColaboradorService — pendente', () => {
       'cv1',
       StatusDoConvite.pendente,
     ]);
-    expect(dataSourceQuery.mock.calls[1][0]).toMatch(/^DELETE/);
-    expect(dataSourceQuery.mock.calls[2][1]).toEqual(['cv1', 'r1']);
+    // 09c1: a principal ainda vai para a coluna (só para um rollback)
+    expect(dataSourceQuery.mock.calls[1][0]).toMatch(
+      /UPDATE convites_colaborador SET role_id/,
+    );
+    expect(dataSourceQuery.mock.calls[2][0]).toMatch(/^DELETE/);
+    expect(dataSourceQuery.mock.calls[3][1]).toEqual(['cv1', 'r1']);
     expect(saida.funcoes).toEqual([{ id: 'r1', nome: 'Professor' }]);
   });
 

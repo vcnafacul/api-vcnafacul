@@ -7,6 +7,7 @@ import { RoleService } from '../../role/role.service';
 import {
   conferirListaDePerfis,
   gravarPerfisNoEscopo,
+  perfilPrincipal,
   perfisParaSaida,
 } from '../../user/perfis';
 import { User } from '../../user/user.entity';
@@ -147,6 +148,8 @@ export class ConviteColaboradorService {
               email,
               partnerPrepCourseId: cursinho.id,
               roles,
+              // 09c1: a principal, só para a imagem anterior num rollback
+              roleId: perfilPrincipal(roles)!.id,
               convidadoPorId: quemPedeId,
               tokenHash: hash,
               status: StatusDoConvite.pendente,
@@ -270,6 +273,11 @@ export class ConviteColaboradorService {
           HttpStatus.BAD_REQUEST,
         );
       }
+      // 09c1: a principal na coluna, só para a imagem anterior num rollback
+      await m.query(
+        'UPDATE convites_colaborador SET role_id = ? WHERE id = ?',
+        [perfilPrincipal(roles)!.id, convite.id],
+      );
       await m.query(
         'DELETE FROM convites_colaborador_roles WHERE convite_id = ?',
         [convite.id],

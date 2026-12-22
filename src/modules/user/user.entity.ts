@@ -80,6 +80,21 @@ export class User extends BaseEntity {
   public emailConfirmSended?: Date;
 
   /**
+   * tickets/066 09c1: a coluna do perfil único fica no banco até o 09c2 e
+   * ainda é **gravada** (o principal), para voltar a imagem anterior sem
+   * perder nada — mas ninguém a lê e ela fica fora dos SELECTs (`select:
+   * false`): o DROP do 09c2 não derruba esta versão.
+   */
+  @Column({
+    name: 'roleId',
+    type: 'varchar',
+    length: 36,
+    nullable: true,
+    select: false,
+  })
+  perfilLegadoId: string | null;
+
+  /**
    * tickets/066: perfis do usuário (N:N). Na fase 1 é sempre igual a `role`
    * (gravação dupla, card 01b); as permissões passam a vir daqui no 02a.
    */

@@ -42,6 +42,15 @@ export class ConviteColaborador extends BaseEntity {
   partnerPrepCourse: PartnerPrepCourse;
 
   /**
+   * tickets/066 09c1: a coluna do perfil único fica no banco até o 09c2 e
+   * ainda é **gravada** (o principal), para voltar a imagem anterior sem
+   * perder nada — mas ninguém a lê e ela fica fora dos SELECTs (`select:
+   * false`): o DROP do 09c2 não derruba esta versão.
+   */
+  @Column({ name: 'role_id', select: false })
+  roleId: string;
+
+  /**
    * tickets/066 07b: as funções do convite (1 a 5, todas deste cursinho). A
    * FK do perfil fica NO ACTION, como a de `role_id`: função em uso por um
    * convite não é apagada por baixo.
