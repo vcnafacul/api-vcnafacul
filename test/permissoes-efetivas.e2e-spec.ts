@@ -115,22 +115,23 @@ describe('Permissões efetivas pela users_roles (066/02a)', () => {
     );
     const claims = jwtService.decode(sessao.access_token) as {
       roles: string[];
-      roleId: string;
+      roleId?: string;
     };
     expect(claims.roles).toEqual(
       expect.arrayContaining(['gerenciarEstudantes', 'gerenciarTurmas']),
     );
-    expect(claims.roleId).toBe(a.id);
+    // 066/09b: o claim do perfil único saiu
+    expect(claims.roleId).toBeUndefined();
 
     // o refresh (a cada 15 min) devolve o mesmo
     const renovada = await userService.refresh(sessao.refresh_token);
     const renovados = jwtService.decode(renovada.access_token) as {
       roles: string[];
-      roleId: string;
+      roleId?: string;
     };
     expect(renovados.roles).toEqual(
       expect.arrayContaining(['gerenciarEstudantes', 'gerenciarTurmas']),
     );
-    expect(renovados.roleId).toBe(a.id);
+    expect(renovados.roleId).toBeUndefined();
   }, 30000);
 });

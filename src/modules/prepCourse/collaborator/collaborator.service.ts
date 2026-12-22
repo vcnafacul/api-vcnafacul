@@ -40,7 +40,7 @@ import {
   TEXTO_DO_MOTIVO_DE_EXCLUSAO,
 } from '../partnerPrepCourse/atribuicao-de-funcao';
 import { tem } from 'src/modules/role/permissoes-efetivas';
-import { perfilPrincipal, perfisParaSaida } from 'src/modules/user/perfis';
+import { perfisParaSaida } from 'src/modules/user/perfis';
 import { Permissions } from 'src/modules/role/permissions/permissions';
 import { Role } from 'src/modules/role/role.entity';
 
@@ -55,8 +55,6 @@ export type ResultadoDaExclusao = {
 export type ResultadoDaAtivacao = {
   id: string;
   actived: boolean;
-  /** A função do usuário depois da ação (principal), para a tela atualizar. */
-  role: { id: string; name: string } | null;
   /** tickets/066: todas as funções depois da ação; vazio = sem perfil. */
   roles: { id: string; name: string }[];
   /** Reativou devolvendo a função de antes da inativação. */
@@ -114,9 +112,7 @@ export class CollaboratorService extends BaseService<Collaborator> {
           : `${c.user.firstName} ${c.user.lastName}`,
         email: c.user.email,
         phone: c.user.phone,
-        // tickets/066: `role` = principal até o client trocar (08a); `roles`
-        // é a lista (vazia: inativo/sem perfil).
-        role: paraSaida(perfilPrincipal(c.user.roles)),
+        // tickets/066: a lista (vazia: inativo/sem perfil)
         roles: perfisParaSaida(c.user.roles),
         lastAccess: c.user.lastAccess,
       },
@@ -485,8 +481,7 @@ export class CollaboratorService extends BaseService<Collaborator> {
         foto: c.photo ?? null,
         entrada: c.createdAt,
         saida: c.deletedAt,
-        funcaoQueTinha: c.roleBeforeInactive?.name ?? null,
-        // tickets/066 07c: todas; o campo de cima (a principal) sai no 09
+        // tickets/066 07c: todas (a principal sozinha saiu no 09b)
         funcoesQueTinha: perfisParaSaida(funcoesGuardadas(c)).map(
           (r) => r.name,
         ),
@@ -517,7 +512,6 @@ export class CollaboratorService extends BaseService<Collaborator> {
     return {
       id: c.id,
       actived: c.actived,
-      role: paraSaida(perfilPrincipal(c.user.roles)),
       roles: perfisParaSaida(c.user.roles),
       funcaoRestaurada,
     };

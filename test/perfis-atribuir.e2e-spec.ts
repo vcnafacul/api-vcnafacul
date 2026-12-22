@@ -278,11 +278,18 @@ describe('Vários perfis: atribuir (066/07a)', () => {
       userId: alvo.userId,
       roleIds: [c.gestao.id],
     }).expect(400);
-    // o `roleId` antigo também passa pela mesma regra
-    await daPlataforma(admin, {
-      userId: alvo.userId,
-      roleId: c.gestao.id,
-    }).expect(400);
+    expect(await perfis(alvo.userId)).toEqual([c.professor.id]);
+  });
+
+  it('066/09b: PATCH /user/updateRole só com o `roleId` antigo (perfil de plataforma) ❌ 400 e nada muda', async () => {
+    const c = await cursinho();
+    const alvo = await membro(c.id, c.professor);
+    const admin = await comoAdmin();
+    const plat = await dePlataforma();
+    // antes do 09b isto dava 200 e o alvo ganhava `plat`
+    await daPlataforma(admin, { userId: alvo.userId, roleId: plat.id }).expect(
+      400,
+    );
     expect(await perfis(alvo.userId)).toEqual([c.professor.id]);
   });
 
@@ -361,14 +368,14 @@ describe('Vários perfis: atribuir (066/07a)', () => {
     expect(await perfis(alvo.userId)).toEqual([]);
   });
 
-  it('o `roleId` antigo (client de antes do 08a) continua funcionando', async () => {
+  it('066/09b: o `roleId` antigo (sem `roleIds`) ❌ 400 e não muda nada', async () => {
     const c = await cursinho();
     const coord = await membro(c.id, c.coordenacao);
     const alvo = await membro(c.id, c.professor);
     await atribuir(coord.token, {
       userId: alvo.userId,
       roleId: c.gestao.id,
-    }).expect(200);
-    expect(await perfis(alvo.userId)).toEqual([c.gestao.id]);
+    }).expect(400);
+    expect(await perfis(alvo.userId)).toEqual([c.professor.id]);
   });
 });

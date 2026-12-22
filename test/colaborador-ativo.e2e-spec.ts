@@ -187,10 +187,10 @@ describe('Ativar e inativar colaborador (e2e)', () => {
     // 066/05a: inativado fica sem perfil (era o `aluno`)
     expect(inativou.body).toMatchObject({
       actived: false,
-      role: { id: null, name: 'Sem perfil' },
       roles: [],
       funcaoRestaurada: false,
     });
+    expect(inativou.body).not.toHaveProperty('role'); // 066/09b: só a lista
     expect(await estado(prof.colabId, prof.userId)).toEqual({
       actived: false,
       guardada: c.professor.id,
@@ -203,7 +203,7 @@ describe('Ativar e inativar colaborador (e2e)', () => {
     }).expect(200);
     expect(reativou.body).toMatchObject({
       actived: true,
-      role: { id: c.professor.id },
+      roles: [expect.objectContaining({ id: c.professor.id })],
       funcaoRestaurada: true,
     });
     expect(await estado(prof.colabId, prof.userId)).toEqual({

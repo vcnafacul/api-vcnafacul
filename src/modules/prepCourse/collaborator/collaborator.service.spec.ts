@@ -464,7 +464,6 @@ describe('CollaboratorService — photo handling', () => {
         id: 'c-1',
         actived: false,
         // nunca `null`: o client lê `role.name` sem `?.`
-        role: { id: null, name: 'Sem perfil' },
         roles: [],
         funcaoRestaurada: false,
       });
@@ -494,7 +493,6 @@ describe('CollaboratorService — photo handling', () => {
       );
       expect(r).toMatchObject({
         actived: true,
-        role: { id: 'r-prof', name: 'Professor' },
         funcaoRestaurada: true,
       });
     });
@@ -514,7 +512,8 @@ describe('CollaboratorService — photo handling', () => {
       const r = await service.changeActive('c-1', 'gestor', true);
 
       expect(r).toMatchObject({ actived: true, funcaoRestaurada: false });
-      expect(r.role).toEqual({ id: 'r-aluno', name: 'aluno' });
+      expect(r.roles).toEqual([{ id: 'r-aluno', name: 'aluno' }]);
+      expect(r).not.toHaveProperty('role'); // 066/09b: só a lista
       expect(repository.reativar).toHaveBeenCalledWith(
         {},
         expect.anything(),
@@ -538,7 +537,7 @@ describe('CollaboratorService — photo handling', () => {
       const r = await service.changeActive('c-1', 'gestor', true);
 
       expect(r.funcaoRestaurada).toBe(false);
-      expect(r.role?.name).toBe('aluno');
+      expect(r.roles.map((x) => x.name)).toEqual(['aluno']);
     });
 
     it('sem `actived` alterna (client antigo)', async () => {
@@ -994,7 +993,6 @@ describe('CollaboratorService — photo handling', () => {
         foto: 'collaborators/x.webp',
         entrada: new Date('2025-01-01'),
         saida: new Date('2026-06-01'),
-        funcaoQueTinha: 'Professor',
         funcoesQueTinha: ['Professor'],
         funcaoDada: 'Revisor',
         excluidoPor: 'Gestor G',

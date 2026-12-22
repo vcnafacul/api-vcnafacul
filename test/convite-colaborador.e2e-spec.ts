@@ -139,12 +139,33 @@ describe('Convite de colaborador (e2e)', () => {
     request(app.getHttpServer())
       .post('/convites-colaborador')
       .set({ Authorization: `Bearer ${token}` })
-      .send({ email, roleId });
+      .send({ email, roleIds: [roleId] });
 
   const pendentes = (email: string) =>
     dataSource
       .getRepository(ConviteColaborador)
       .count({ where: { email, status: 'pendente' as any } });
+
+  it('066/09b: só com o `roleId` antigo, criar e trocar a função do convite ❌ 400', async () => {
+    const { token, funcao } = await cursinhoComAdmin();
+    const email = `antigo.${Date.now()}@x.com`;
+    // antes do 09b o `roleId` virava `[roleId]` e criava o convite
+    await request(app.getHttpServer())
+      .post('/convites-colaborador')
+      .set({ Authorization: `Bearer ${token}` })
+      .send({ email, roleId: funcao.id })
+      .expect(400);
+    expect(await pendentes(email)).toBe(0);
+
+    const { body: criado } = await convidar(token, email, funcao.id).expect(
+      201,
+    );
+    await request(app.getHttpServer())
+      .patch(`/convites-colaborador/${criado.id}`)
+      .set({ Authorization: `Bearer ${token}` })
+      .send({ roleId: funcao.id })
+      .expect(400);
+  }, 30000);
 
   it('cria o convite pendente e lista', async () => {
     const { token, funcao } = await cursinhoComAdmin();
@@ -159,8 +180,9 @@ describe('Convite de colaborador (e2e)', () => {
     expect(lista.body[0]).toMatchObject({
       email,
       situacao: 'pendente',
-      funcao: { id: funcao.id },
+      funcoes: [expect.objectContaining({ id: funcao.id })],
     });
+    expect(lista.body[0]).not.toHaveProperty('funcao'); // 066/09b
   }, 30000);
 
   it('o segundo convite para o mesmo email é recusado com 409', async () => {
@@ -293,8 +315,9 @@ describe('Convite de colaborador (e2e)', () => {
       .get(`/convites-colaborador/por-token/${tokenDoConvite}`)
       .expect(200);
 
+    expect(body).not.toHaveProperty('funcao'); // 066/09b: só a lista
     expect(body).toMatchObject({
-      funcao: funcao.name,
+      funcoes: [funcao.name],
       email: convidada.email.toLowerCase(),
       situacao: 'pendente',
       temConta: true,

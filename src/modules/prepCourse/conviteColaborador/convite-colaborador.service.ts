@@ -318,7 +318,6 @@ export class ConviteColaboradorService {
     const usuario = await this.userService.findOneBy({ email: convite.email });
     return {
       nomeCursinho: convite.partnerPrepCourse?.geo?.name ?? '',
-      funcao: funcoesEmTexto(nomes(funcoesDoConvite(convite))),
       funcoes: nomes(funcoesDoConvite(convite)),
       email: convite.email,
       situacao: situacaoDoConvite(convite, new Date()),
@@ -697,7 +696,6 @@ export class ConviteColaboradorService {
     roles: Role[],
     convidadoPor: User | null,
   ): ConviteDtoOutput {
-    // tickets/066 07b: `funcoes` é a lista; `funcao` (a principal) sai no 09
     const funcoes = perfisParaSaida(roles).map((r) => ({
       id: r.id,
       nome: r.name,
@@ -705,7 +703,6 @@ export class ConviteColaboradorService {
     return {
       id: convite.id,
       email: convite.email,
-      funcao: funcoes[0] ?? { id: convite.roleId, nome: '' },
       funcoes,
       convidadoPor: convidadoPor
         ? `${convidadoPor.firstName} ${convidadoPor.lastName}`

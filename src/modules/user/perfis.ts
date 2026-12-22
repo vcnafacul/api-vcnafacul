@@ -4,8 +4,8 @@ import { Role } from '../role/role.entity';
 import { User } from './user.entity';
 
 /**
- * tickets/066: onde ainda é preciso **um** perfil (`users.roleId`, campos
- * antigos dos DTOs, claim `roleId`), vale o principal — menor `name`,
+ * tickets/066: onde ainda é preciso **um** perfil (a coluna `users.roleId`,
+ * que sai no 09c), vale o principal — menor `name`,
  * desempate por `id`. N:N não tem ordem: sem critério fixo, o "um perfil"
  * mudaria de um request para outro.
  */
@@ -153,17 +153,4 @@ export async function gravarPerfisNoEscopo(
     ? await manager.getRepository(Role).findBy({ id: In(ids) })
     : [];
   return perfisParaSaida(roles);
-}
-
-/**
- * tickets/066 07a: a lista do corpo — `roleIds`, ou o `roleId` antigo (client
- * de antes do 08a) como `[roleId]`. Nenhum dos dois ❌ 400.
- */
-export function listaDoPedido(dto: {
-  roleIds?: string[];
-  roleId?: string;
-}): string[] {
-  if (dto.roleIds) return dto.roleIds;
-  if (dto.roleId) return [dto.roleId];
-  throw new HttpException('Informe roleIds', HttpStatus.BAD_REQUEST);
 }
