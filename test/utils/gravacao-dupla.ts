@@ -2,33 +2,24 @@ import { UserRepository } from 'src/modules/user/user.repository';
 import { User } from 'src/modules/user/user.entity';
 import { DataSource } from 'typeorm';
 
-/**
- * tickets/066: os perfis do usuário na `users_roles` e a coluna antiga
- * `users.roleId`, que ninguém lê mas o 09c1 ainda grava (o principal) para um
- * rollback para a 1.19.0 — sai no 09c2.
- */
+/** tickets/066: os perfis do usuário na `users_roles` (a coluna saiu no 09c2). */
 export async function perfisDoUsuario(dataSource: DataSource, userId: string) {
-  const [u] = await dataSource.query('SELECT roleId FROM users WHERE id = ?', [
-    userId,
-  ]);
   const linhas = await dataSource.query(
     'SELECT role_id AS roleId FROM users_roles WHERE user_id = ?',
     [userId],
   );
   return {
-    coluna: (u?.roleId as string | null) ?? null,
     tabela: linhas.map((l: { roleId: string }) => l.roleId) as string[],
   };
 }
 
-/** O usuário tem exatamente `roleId` (ou nenhum perfil), na lista e na coluna. */
+/** O usuário tem exatamente `roleId` (ou nenhum perfil, com `null`). */
 export async function esperarGravacaoDupla(
   dataSource: DataSource,
   userId: string,
   roleId: string | null,
 ) {
   expect(await perfisDoUsuario(dataSource, userId)).toEqual({
-    coluna: roleId,
     tabela: roleId ? [roleId] : [],
   });
 }
