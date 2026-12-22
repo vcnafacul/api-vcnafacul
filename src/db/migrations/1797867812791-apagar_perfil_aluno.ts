@@ -15,6 +15,10 @@ const COPIA = '_066_05b_perfil_aluno';
  * usuário sem nenhum perfil — inclusive quem ficou sem perfil por outro motivo
  * depois do 05a (é o que eram antes). `role_given_id`/`role_before_inactive_id`
  * zerados não voltam.
+ *
+ * ⚠️ Rollback: `migration:revert` **antes** de voltar a imagem. Se a api
+ * antiga subir primeiro, o seed dela cria outro `aluno` (outro id); o `down`
+ * junta esse no original (move as pessoas e apaga o recriado).
  */
 export class ApagarPerfilAluno1797867812791 implements MigrationInterface {
   name = 'ApagarPerfilAluno1797867812791';
@@ -84,6 +88,35 @@ export class ApagarPerfilAluno1797867812791 implements MigrationInterface {
       [COPIA],
     );
     if (Number(copia.n) === 0) return; // o `up` não apagou nada
+
+    // `aluno` recriado pelo seed da api antiga (outro id): as pessoas dele vão
+    // para o original, e ele sai — senão o nome único barra o INSERT abaixo.
+    const recriados: { id: string }[] = await queryRunner.query(
+      `SELECT \`r\`.\`id\` FROM \`roles\` \`r\` JOIN \`${COPIA}\` \`c\`
+         ON \`c\`.\`name\` = \`r\`.\`name\` AND \`c\`.\`id\` <> \`r\`.\`id\``,
+    );
+    if (recriados.length) {
+      const ids = recriados.map((r) => r.id);
+      await queryRunner.query(
+        `DELETE FROM \`users_roles\` WHERE \`role_id\` IN (?)`,
+        [ids],
+      );
+      await queryRunner.query(
+        `UPDATE \`users\` SET \`roleId\` = NULL WHERE \`roleId\` IN (?)`,
+        [ids],
+      );
+      await queryRunner.query(
+        `UPDATE \`collaborators\` SET \`role_given_id\` = NULL WHERE \`role_given_id\` IN (?)`,
+        [ids],
+      );
+      await queryRunner.query(
+        `UPDATE \`collaborators\` SET \`role_before_inactive_id\` = NULL WHERE \`role_before_inactive_id\` IN (?)`,
+        [ids],
+      );
+      await queryRunner.query(`DELETE FROM \`roles\` WHERE \`id\` IN (?)`, [
+        ids,
+      ]);
+    }
 
     await queryRunner.query(
       `INSERT INTO \`roles\` SELECT * FROM \`${COPIA}\`
