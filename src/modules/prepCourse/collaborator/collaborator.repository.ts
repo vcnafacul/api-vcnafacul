@@ -4,9 +4,9 @@ import { Permissions } from 'src/modules/role/permissions/permissions';
 import { BaseRepository } from 'src/shared/modules/base/base.repository';
 import { GetAllWhereInput } from 'src/shared/modules/base/interfaces/get-all.input';
 import { GetAllOutput } from 'src/shared/modules/base/interfaces/get-all.output';
-import { EntityManager, In } from 'typeorm';
+import { EntityManager } from 'typeorm';
 import { Role } from 'src/modules/role/role.entity';
-import { gravarPerfisNoEscopo, perfilPrincipal } from 'src/modules/user/perfis';
+import { gravarPerfisNoEscopo } from 'src/modules/user/perfis';
 import { User } from 'src/modules/user/user.entity';
 import { Collaborator } from './collaborator.entity';
 

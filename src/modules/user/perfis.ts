@@ -1,7 +1,6 @@
 import { HttpException, HttpStatus } from '@nestjs/common';
 import { EntityManager, In } from 'typeorm';
 import { Role } from '../role/role.entity';
-import { User } from './user.entity';
 
 /**
  * tickets/066: onde ainda é preciso **um** perfil (a coluna `users.roleId`,

@@ -7,7 +7,6 @@ import { RoleService } from '../../role/role.service';
 import {
   conferirListaDePerfis,
   gravarPerfisNoEscopo,
-  perfilPrincipal,
   perfisParaSaida,
 } from '../../user/perfis';
 import { User } from '../../user/user.entity';
@@ -554,11 +553,7 @@ export class ConviteColaboradorService {
   private async pelaChave(token: string): Promise<ConviteColaborador> {
     const convite = await this.repo.findOne({
       where: { tokenHash: hashDoToken(token) },
-      relations: [
-        'roles',
-        'partnerPrepCourse',
-        'partnerPrepCourse.geo',
-      ],
+      relations: ['roles', 'partnerPrepCourse', 'partnerPrepCourse.geo'],
     });
     if (!convite) {
       throw new HttpException(
