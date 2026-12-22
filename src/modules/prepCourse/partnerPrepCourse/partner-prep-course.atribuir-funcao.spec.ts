@@ -44,7 +44,18 @@ const montar = (opcoes: {
         ? usuario('gestor', quemPedeEhAdmin)
         : usuario(id, alvoEhAdmin),
     ),
-    updateRole: jest.fn().mockResolvedValue(undefined),
+    // 066/07a: a função vem da lista pedida, com o cursinho de cada uma
+    perfisPedidos: jest.fn(async (ids: string[]) =>
+      ids.map((id) => ({
+        id,
+        name: 'Professor',
+        cursinhoId: funcaoCursinho,
+        ehDeAdmin: funcaoDeAdmin,
+      })),
+    ),
+    definirPerfisDoCursinho: jest
+      .fn()
+      .mockResolvedValue([{ id: 'r1', name: 'Professor' }]),
   };
   const collaboratorRepository = {
     findOneByUserId: jest.fn().mockResolvedValue(
@@ -57,12 +68,6 @@ const montar = (opcoes: {
     ),
   };
   const roleService = {
-    findOneByIdWithPartner: jest.fn().mockResolvedValue({
-      id: 'r1',
-      name: 'Professor',
-      gerenciarPermissoesCursinho: funcaoDeAdmin,
-      partnerPrepCourse: funcaoCursinho && { id: funcaoCursinho },
-    }),
     findAllBy: jest.fn().mockResolvedValue({
       data: [
         { id: 'r-admin', gerenciarPermissoesCursinho: true },
@@ -92,23 +97,31 @@ describe('PartnerPrepCourseService.atribuirFuncao', () => {
   it('pedido válido: troca a função e registra no log do cursinho', async () => {
     const { service, userService, logPartnerRepository } = montar({});
 
-    await service.atribuirFuncao('gestor', 'ana', 'r1');
+    await service.atribuirFuncao('gestor', 'ana', ['r1']);
 
-    expect(userService.updateRole).toHaveBeenCalledWith('ana', 'r1');
-    expect(logPartnerRepository.create).toHaveBeenCalled();
+    expect(userService.definirPerfisDoCursinho).toHaveBeenCalledWith(
+      'ana',
+      'c1',
+      ['r1'],
+    );
+    expect(logPartnerRepository.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        description: 'Funções de ana Silva alteradas para "Professor"',
+      }),
+    );
   });
 
   it('⚠️ alvo de OUTRO cursinho: 403 e não escreve', async () => {
     const { service, userService } = montar({ alvoCursinho: 'c2' });
 
     const erro = await service
-      .atribuirFuncao('gestor', 'ana', 'r1')
+      .atribuirFuncao('gestor', 'ana', ['r1'])
       .catch((e) => e);
 
     expect(erro).toBeInstanceOf(HttpException);
     expect(erro.getStatus()).toBe(403);
     expect(erro.message).toContain('não é colaboradora deste cursinho');
-    expect(userService.updateRole).not.toHaveBeenCalled();
+    expect(userService.definirPerfisDoCursinho).not.toHaveBeenCalled();
   });
 
   it('⚠️ função da PLATAFORMA (sem cursinho): recusa mesmo para o admin', async () => {
@@ -118,18 +131,45 @@ describe('PartnerPrepCourseService.atribuirFuncao', () => {
       funcaoCursinho: null,
     });
 
-    await expect(service.atribuirFuncao('gestor', 'ana', 'r1')).rejects.toThrow(
-      /não pertence a este cursinho/,
+    await expect(
+      service.atribuirFuncao('gestor', 'ana', ['r1']),
+    ).rejects.toThrow(/têm de ser deste cursinho/);
+    expect(userService.definirPerfisDoCursinho).not.toHaveBeenCalled();
+  });
+
+  it('066/07a: lista vazia tira as funções do cursinho e registra "sem função"', async () => {
+    const { service, userService, logPartnerRepository } = montar({});
+    await service.atribuirFuncao('gestor', 'ana', []);
+    expect(userService.definirPerfisDoCursinho).toHaveBeenCalledWith(
+      'ana',
+      'c1',
+      [],
     );
-    expect(userService.updateRole).not.toHaveBeenCalled();
+    expect(logPartnerRepository.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        description: 'Funções de ana Silva alteradas para sem função',
+      }),
+    );
+  });
+
+  it.each([
+    ['repetida', ['r1', 'r1']],
+    ['mais de 5', ['a', 'b', 'c', 'd', 'e', 'f']],
+  ])('066/07a: lista %s ❌ 400, sem escrever', async (_, ids) => {
+    const { service, userService } = montar({});
+    const erro = await service
+      .atribuirFuncao('gestor', 'ana', ids)
+      .catch((e) => e);
+    expect(erro.getStatus()).toBe(400);
+    expect(userService.definirPerfisDoCursinho).not.toHaveBeenCalled();
   });
 
   it('⚠️ quem só gerencia colaboradores não dá função de admin', async () => {
     const { service } = montar({ funcaoDeAdmin: true });
 
-    await expect(service.atribuirFuncao('gestor', 'ana', 'r1')).rejects.toThrow(
-      /Só o administrador/,
-    );
+    await expect(
+      service.atribuirFuncao('gestor', 'ana', ['r1']),
+    ).rejects.toThrow(/Só o administrador/);
   });
 
   it('o admin do cursinho dá função de admin', async () => {
@@ -138,9 +178,9 @@ describe('PartnerPrepCourseService.atribuirFuncao', () => {
       funcaoDeAdmin: true,
     });
 
-    await service.atribuirFuncao('gestor', 'ana', 'r1');
+    await service.atribuirFuncao('gestor', 'ana', ['r1']);
 
-    expect(userService.updateRole).toHaveBeenCalled();
+    expect(userService.definirPerfisDoCursinho).toHaveBeenCalled();
   });
 });
 
@@ -164,9 +204,9 @@ describe('PartnerPrepCourseService.getRolesAtribuiveis', () => {
   it('⚠️ alvo com o perfil de admin no SEGUNDO perfil: quem não é admin não troca a função (066/02b)', async () => {
     const { service, userService } = montar({ alvoEhAdmin: true });
     await expect(
-      service.atribuirFuncao('gestor', 'alvo', 'r1'),
+      service.atribuirFuncao('gestor', 'alvo', ['r1']),
     ).rejects.toBeInstanceOf(HttpException);
-    expect(userService.updateRole).not.toHaveBeenCalled();
+    expect(userService.definirPerfisDoCursinho).not.toHaveBeenCalled();
   });
 
   it('quem pede com o perfil de admin no SEGUNDO perfil: troca a função de um admin (066/02b)', async () => {
@@ -174,7 +214,7 @@ describe('PartnerPrepCourseService.getRolesAtribuiveis', () => {
       quemPedeEhAdmin: true,
       alvoEhAdmin: true,
     });
-    await service.atribuirFuncao('gestor', 'alvo', 'r1');
-    expect(userService.updateRole).toHaveBeenCalled();
+    await service.atribuirFuncao('gestor', 'alvo', ['r1']);
+    expect(userService.definirPerfisDoCursinho).toHaveBeenCalled();
   });
 });

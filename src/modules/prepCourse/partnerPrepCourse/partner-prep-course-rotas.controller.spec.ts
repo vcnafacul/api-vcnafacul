@@ -81,7 +81,25 @@ describe('PartnerPrepCourseController — rotas da troca de função', () => {
       .send({ userId: 'ana', roleId: 'r1' })
       .expect(200);
 
-    expect(service.atribuirFuncao).toHaveBeenCalledWith('gestor', 'ana', 'r1');
+    // 066/07a: o `roleId` antigo vira lista
+    expect(service.atribuirFuncao).toHaveBeenCalledWith('gestor', 'ana', [
+      'r1',
+    ]);
+  });
+
+  it('066/07a: PATCH collaborator-role com roleIds repassa a lista; sem nenhum ❌ 400', async () => {
+    await request(app.getHttpServer())
+      .patch('/partner-prep-course/collaborator-role')
+      .send({ userId: 'ana', roleIds: ['r1', 'r2'] })
+      .expect(200);
+    expect(service.atribuirFuncao).toHaveBeenLastCalledWith('gestor', 'ana', [
+      'r1',
+      'r2',
+    ]);
+    await request(app.getHttpServer())
+      .patch('/partner-prep-course/collaborator-role')
+      .send({ userId: 'ana' })
+      .expect(400);
   });
 
   // ---- tickets/025, card 01 ----

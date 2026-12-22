@@ -1,3 +1,4 @@
+import { conferirListaDePerfis } from 'src/modules/user/perfis';
 import {
   HttpException,
   HttpStatus,
@@ -489,19 +490,20 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
   async atribuirFuncao(
     quemPedeId: string,
     alvoUserId: string,
-    roleId: string,
-  ): Promise<void> {
+    roleIds: string[],
+  ): Promise<{ roles: { id: string; name: string }[] }> {
     const cursinho = await this.repository.findOneByUserId(quemPedeId);
     if (!cursinho) {
       throw new HttpException('Cursinho não encontrado', HttpStatus.NOT_FOUND);
     }
-    const [quemPede, colaborador, alvo, role] = await Promise.all([
+    conferirListaDePerfis(roleIds);
+    const [quemPede, colaborador, alvo, funcoes] = await Promise.all([
       this.userService.findOneBy({ id: quemPedeId }),
       this.collaboratorRepository.findOneByUserId(alvoUserId),
       this.userService.findOneBy({ id: alvoUserId }),
-      this.roleService.findOneByIdWithPartner(roleId),
+      this.userService.perfisPedidos(roleIds),
     ]);
-    if (!role) {
+    if (funcoes.length !== roleIds.length) {
       throw new HttpException('Função não encontrada', HttpStatus.NOT_FOUND);
     }
 
@@ -521,10 +523,7 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
               ehAdmin: tem(alvo.roles, Permissions.gerenciarPermissoesCursinho),
             }
           : null,
-      funcao: {
-        cursinhoId: role.partnerPrepCourse?.id ?? null,
-        ehDeAdmin: !!role.gerenciarPermissoesCursinho,
-      },
+      funcoes,
     });
     if (motivos.length > 0) {
       throw new HttpException(
@@ -533,12 +532,19 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
       );
     }
 
-    await this.userService.updateRole(alvoUserId, roleId);
+    // tickets/066 07a (D6): só as funções deste cursinho; as outras ficam
+    const roles = await this.userService.definirPerfisDoCursinho(
+      alvoUserId,
+      cursinho.id,
+      roleIds,
+    );
 
+    const nomes = funcoes.map((f) => `"${f.name}"`).join(', ');
     const logPartner = new LogPartner();
     logPartner.partnerId = cursinho.id;
-    logPartner.description = `Função de ${alvo!.firstName} ${alvo!.lastName} alterada para "${role.name}"`;
+    logPartner.description = `Funções de ${alvo!.firstName} ${alvo!.lastName} alteradas para ${nomes || 'sem função'}`;
     await this.logPartnerRepository.create(logPartner);
+    return { roles };
   }
 
   async updateRole(dto: UpdateRoleDtoInput, userId: string) {

@@ -81,3 +81,73 @@ export async function gravarPerfis(
     );
   }
 }
+
+/** tickets/066 07a (D4): no máximo isto de perfis por atribuição. */
+export const MAXIMO_DE_PERFIS = 5;
+
+/** Lista de perfis pedida numa rota: sem repetidos, até `MAXIMO_DE_PERFIS`. */
+export function conferirListaDePerfis(roleIds: string[]): void {
+  if (new Set(roleIds).size !== roleIds.length) {
+    throw new HttpException('Perfil repetido na lista', HttpStatus.BAD_REQUEST);
+  }
+  if (roleIds.length > MAXIMO_DE_PERFIS) {
+    throw new HttpException(
+      `No máximo ${MAXIMO_DE_PERFIS} perfis`,
+      HttpStatus.BAD_REQUEST,
+    );
+  }
+}
+
+/**
+ * tickets/066 07a (D6): de quem é a lista que uma rota troca. A rota do
+ * cursinho mexe só nos perfis **daquele** cursinho; a do admin, só nos **de
+ * plataforma** (sem cursinho). O resto do que a pessoa tem fica.
+ */
+export type EscopoDosPerfis = { cursinhoId: string } | 'plataforma';
+
+/**
+ * Troca só os perfis do `escopo` por `roleIds` e mantém os outros. Trava a
+ * linha do usuário: duas trocas ao mesmo tempo (cursinho e admin) não se
+ * apagam. Devolve os perfis que ficaram, na ordem de saída.
+ */
+export async function gravarPerfisNoEscopo(
+  manager: EntityManager,
+  userId: string,
+  escopo: EscopoDosPerfis,
+  roleIds: string[],
+): Promise<{ id: string; name: string }[]> {
+  await manager.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [userId]);
+  const atuais: { id: string; cursinhoId: string | null }[] =
+    await manager.query(
+      `SELECT ur.role_id AS id, r.partnerPrepCourseId AS cursinhoId
+       FROM users_roles ur JOIN roles r ON r.id = ur.role_id
+       WHERE ur.user_id = ?`,
+      [userId],
+    );
+  const ficam = atuais
+    .filter((a) =>
+      escopo === 'plataforma'
+        ? a.cursinhoId !== null
+        : a.cursinhoId !== escopo.cursinhoId,
+    )
+    .map((a) => a.id);
+  const ids = [...new Set([...ficam, ...roleIds])];
+  await gravarPerfis(manager, userId, ids);
+  const roles = ids.length
+    ? await manager.getRepository(Role).findBy({ id: In(ids) })
+    : [];
+  return perfisParaSaida(roles);
+}
+
+/**
+ * tickets/066 07a: a lista do corpo — `roleIds`, ou o `roleId` antigo (client
+ * de antes do 08a) como `[roleId]`. Nenhum dos dois ❌ 400.
+ */
+export function listaDoPedido(dto: {
+  roleIds?: string[];
+  roleId?: string;
+}): string[] {
+  if (dto.roleIds) return dto.roleIds;
+  if (dto.roleId) return [dto.roleId];
+  throw new HttpException('Informe roleIds', HttpStatus.BAD_REQUEST);
+}

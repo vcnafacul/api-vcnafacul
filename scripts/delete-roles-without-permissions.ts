@@ -3,7 +3,6 @@ import * as fs from 'fs';
 import * as readline from 'readline';
 import { DataSource } from 'typeorm';
 import { Role } from '../src/modules/role/role.entity';
-import { User } from '../src/modules/user/user.entity';
 import { Permissions } from '../src/modules/role/permissions/permissions';
 
 /**
@@ -82,13 +81,11 @@ async function main() {
     });
 
     // Contagem de usuários por role (sem carregar as linhas de users).
-    const userCounts = await ds
-      .createQueryBuilder()
-      .select('u.roleId', 'roleId')
-      .addSelect('COUNT(*)', 'cnt')
-      .from(User, 'u')
-      .groupBy('u.roleId')
-      .getRawMany<{ roleId: string; cnt: string }>();
+    // ⚠️ tickets/066 07a: pela `users_roles`, não por `users.roleId` — um
+    // perfil que é só o SEGUNDO de alguém apareceria com 0 e seria apagado.
+    const userCounts: { roleId: string; cnt: string }[] = await ds.query(
+      'SELECT role_id AS roleId, COUNT(*) AS cnt FROM users_roles GROUP BY role_id',
+    );
     const usersByRole = new Map(
       userCounts.map((c) => [c.roleId, Number(c.cnt)]),
     );

@@ -34,7 +34,11 @@ import { CreateFlow } from './enum/create-flow';
 import { ProfileDetectorService } from './services/profile-detector.service';
 import { RefreshTokenService } from './services/refresh-token.service';
 import { User } from './user.entity';
-import { perfilPrincipal, perfisParaSaida } from './perfis';
+import {
+  conferirListaDePerfis,
+  perfilPrincipal,
+  perfisParaSaida,
+} from './perfis';
 import { UserRepository } from './user.repository';
 import { PropositoDoToken } from 'src/shared/auth/token-de-email';
 import { EntityManager } from 'typeorm';
@@ -449,13 +453,57 @@ export class UserService extends BaseService<User> {
     });
   }
 
-  async updateRole(id: string, roleId: string): Promise<void> {
+  /**
+   * tickets/066 07a: o admin da plataforma troca os perfis **de plataforma**
+   * do usuário (D6); os de cursinho ficam. Perfil de cursinho aqui ❌ 400 —
+   * a função no cursinho é dada pela tela do cursinho.
+   */
+  async updateRole(
+    id: string,
+    roleIds: string[],
+  ): Promise<{ roles: { id: string; name: string }[] }> {
     const user = await this.userRepository.findOneBy({ id });
     if (!user) {
       throw new HttpException('User not found', HttpStatus.NOT_FOUND);
     }
-    // tickets/066 01b: `definirPerfis` responde 404 se o perfil não existe.
-    await this.userRepository.definirPerfis(id, [roleId]);
+    conferirListaDePerfis(roleIds);
+    const pedidos = await this.userRepository.perfisPedidos(roleIds);
+    if (pedidos.length !== roleIds.length) {
+      throw new HttpException('Role not found', HttpStatus.NOT_FOUND);
+    }
+    if (pedidos.some((p) => p.cursinhoId !== null)) {
+      throw new HttpException(
+        'Perfil de cursinho não é dado aqui: use a tela de colaboradores do cursinho.',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    const roles = await this.userRepository.definirPerfisNoEscopo(
+      id,
+      'plataforma',
+      roleIds,
+    );
+    return { roles };
+  }
+
+  /** Os perfis pedidos, com o cursinho de cada um (`null` = de plataforma). */
+  perfisPedidos(ids: string[]) {
+    return this.userRepository.perfisPedidos(ids);
+  }
+
+  /**
+   * tickets/066 07a (D6): troca só os perfis **daquele cursinho**; os de
+   * plataforma (e de outro cursinho) ficam. Quem chama já validou a lista.
+   */
+  async definirPerfisDoCursinho(
+    userId: string,
+    cursinhoId: string,
+    roleIds: string[],
+  ): Promise<{ id: string; name: string }[]> {
+    return await this.userRepository.definirPerfisNoEscopo(
+      userId,
+      { cursinhoId },
+      roleIds,
+    );
   }
 
   async aggregateUsersByPeriod({
