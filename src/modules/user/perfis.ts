@@ -3,9 +3,8 @@ import { EntityManager, In } from 'typeorm';
 import { Role } from '../role/role.entity';
 
 /**
- * tickets/066: onde ainda é preciso **um** perfil (a coluna `users.roleId`,
- * que sai no 09c), vale o principal — menor `name`,
- * desempate por `id`. N:N não tem ordem: sem critério fixo, o "um perfil"
+ * tickets/066: onde ainda é preciso **um** perfil (nome na tela, mensagem de
+ * log), vale o principal — menor `name`, desempate por `id`. N:N não tem ordem: sem critério fixo, o "um perfil"
  * mudaria de um request para outro.
  */
 export function perfilPrincipal<T extends Pick<Role, 'id' | 'name'>>(
