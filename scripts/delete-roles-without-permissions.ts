@@ -8,7 +8,7 @@ import { Permissions } from '../src/modules/role/permissions/permissions';
 
 /**
  * Deleta roles "inúteis": aquelas em que TODAS as colunas de permissão são
- * false (equivalentes à role "aluno"), criadas como teste na fase beta.
+ * false (equivalentes a não ter perfil, tickets/066), criadas como teste na fase beta.
  *
  * Uso:
  *   node --require ts-node/register scripts/delete-roles-without-permissions.ts            # dry-run (só lista)
@@ -25,7 +25,7 @@ import { Permissions } from '../src/modules/role/permissions/permissions';
 const PERMISSION_PROPS = Object.keys(Permissions) as (keyof Role)[];
 
 // Roles que nunca devem ser deletadas, mesmo sem permissões.
-const PROTECTED_ROLE_NAMES = new Set(['aluno', 'admin']);
+const PROTECTED_ROLE_NAMES = new Set(['admin']);
 
 interface Args {
   apply: boolean;

@@ -102,10 +102,11 @@ describe('permissões efetivas (066/02a)', () => {
       }
     });
 
-    it('05a: aluno → [] — o mesmo token de quem não tem perfil', () => {
-      const aluno = perfil({ name: 'aluno', isRecommended: true });
-      expect(chavesDoToken([aluno])).toEqual([]);
-      expect(chavesDoToken([aluno])).toEqual(chavesDoToken([]));
+    it('05b: o nome `aluno` não tem mais caso especial', () => {
+      const aluno = perfil({ name: 'aluno' });
+      expect(chavesDoToken([aluno])).toEqual(
+        mapperRoleAntigo({ ...aluno, name: 'x' } as Role),
+      );
     });
 
     it('dois perfis → união sem repetir', () => {

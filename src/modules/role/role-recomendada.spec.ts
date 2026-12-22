@@ -45,7 +45,6 @@ describe('RoleService.setRecommended', () => {
 
   it.each([
     ['perfil de cursinho', { partnerPrepCourse: { id: 'c1' } }],
-    ['o perfil aluno', { name: 'aluno' }],
     ['perfil com alterarPermissao', { alterarPermissao: true }],
   ])('recusa %s', async (_, over) => {
     const { service, roleRepository } = makeService(doProjeto(over));

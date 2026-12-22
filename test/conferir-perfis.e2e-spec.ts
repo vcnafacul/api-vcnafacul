@@ -236,13 +236,11 @@ describe('scripts/conferir-perfis (066/04)', () => {
     expect((await perfisDoUsuario(ds, fora)).coluna).toBe(doCursinho.id);
 
     await corrigirForaDoCursinho(ds, { aplicar: true, ...escopo });
-    const aluno = await ds
-      .getRepository(Role)
-      .findOneByOrFail({ name: 'aluno' });
+    // 05b: sem perfil é aluno
     for (const id of [fora, exMembro]) {
       expect(await perfisDoUsuario(ds, id)).toEqual({
-        coluna: aluno.id,
-        tabela: [aluno.id],
+        coluna: null,
+        tabela: [],
       });
     }
     for (const id of [ativo, inativo]) {

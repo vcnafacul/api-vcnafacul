@@ -46,12 +46,9 @@ export function permissoesEfetivas(
 /**
  * A lista `roles` do JWT. ⚠️ Reproduz o `mapperRole` antigo: toda chave
  * verdadeira menos id/datas/nome — `base` e `isRecommended` vão junto, como
- * sempre foram. Sem perfil e só o `aluno` dão `[]` (era `['aluno']`, até o
- * card 05a): os dois têm de dar o mesmo token. O `aluno` vai pelo nome porque
- * `base`/`isRecommended` dele entrariam na lista.
+ * sempre foram. Sem perfil dá `[]` (o perfil `aluno` saiu no card 05b).
  */
 export function chavesDoToken(roles: Role[] | undefined | null): string[] {
-  if (roles?.length && roles.every((r) => r.name === 'aluno')) return [];
   return chavesVerdadeiras(roles);
 }
 

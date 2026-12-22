@@ -2,8 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Role } from 'src/modules/role/role.entity';
 import { RoleRepository } from 'src/modules/role/role.repository';
 
+// tickets/066 05b: sem o `aluno` — sem perfil é aluno.
 const RoleData = [
-  { name: 'aluno' },
   {
     name: 'admin',
     validarCursinho: true,
