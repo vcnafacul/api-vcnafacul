@@ -4,9 +4,9 @@ import { Permissions } from 'src/modules/role/permissions/permissions';
 import { BaseRepository } from 'src/shared/modules/base/base.repository';
 import { GetAllWhereInput } from 'src/shared/modules/base/interfaces/get-all.input';
 import { GetAllOutput } from 'src/shared/modules/base/interfaces/get-all.output';
-import { EntityManager } from 'typeorm';
+import { EntityManager, In } from 'typeorm';
 import { Role } from 'src/modules/role/role.entity';
-import { gravarPerfis } from 'src/modules/user/perfis';
+import { gravarPerfisNoEscopo, perfilPrincipal } from 'src/modules/user/perfis';
 import { User } from 'src/modules/user/user.entity';
 import { Collaborator } from './collaborator.entity';
 
@@ -16,8 +16,8 @@ export interface ExclusaoDoColaborador {
   userId: string;
   /** O perfil que a pessoa recebe; `null` = sai sem perfil (tickets/066 05a). */
   roleId: string | null;
-  /** A função que ela tinha — vira a "função que tinha" dos ex-membros. */
-  funcaoAnteriorId: string | null;
+  /** As funções do cursinho que ela tinha — as "funções que tinha" dos ex-membros. */
+  funcoesAnterioresIds: string[];
   excluidoPorId: string;
 }
 
@@ -83,16 +83,86 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
    * O que inativar/reativar precisa (tickets-documentacao, card 02): a função
    * atual, a guardada e o cursinho de cada uma.
    */
-  async findOneParaAtivacao(id: string): Promise<Collaborator | null> {
-    return await this.repository
+  async findOneParaAtivacao(
+    id: string,
+    m?: EntityManager,
+  ): Promise<Collaborator | null> {
+    return await (m ? m.getRepository(Collaborator) : this.repository)
       .createQueryBuilder('entity')
       .leftJoinAndSelect('entity.user', 'user')
       .leftJoinAndSelect('user.roles', 'role')
+      .leftJoinAndSelect('role.partnerPrepCourse', 'rolePrep')
       .leftJoinAndSelect('entity.partnerPrepCourse', 'prep')
       .leftJoinAndSelect('entity.roleBeforeInactive', 'anterior')
       .leftJoinAndSelect('anterior.partnerPrepCourse', 'anteriorPrep')
+      // tickets/066 07c: todas as guardadas, com o cursinho de cada uma
+      .leftJoinAndSelect('entity.rolesBeforeInactive', 'guardada')
+      .leftJoinAndSelect('guardada.partnerPrepCourse', 'guardadaPrep')
       .where('entity.id = :id', { id })
       .getOne();
+  }
+
+  /** tickets/066 07c: inativa guardando as funções do cursinho, numa transação. */
+  /**
+   * tickets/066 07c: abre a transação da ativação e trava a linha do usuário
+   * alvo ANTES de `fn` — quem decide relê o colaborador dentro dela.
+   */
+  async naTravaDoUsuario<T>(
+    userId: string,
+    fn: (m: EntityManager) => Promise<T>,
+  ): Promise<T> {
+    return await this._entityManager.transaction(async (m) => {
+      await m.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [userId]);
+      return await fn(m);
+    });
+  }
+
+  /**
+   * tickets/066 07c: inativa na transação `m` — guarda `funcoesIds` (as do
+   * cursinho), tira só as do cursinho (D6: a de plataforma fica) e marca
+   * inativo. Devolve os perfis que ficaram.
+   */
+  async inativar(
+    m: EntityManager,
+    e: { collaboratorId: string; userId: string; cursinhoId: string },
+    funcoesIds: string[],
+  ): Promise<{ id: string; name: string }[]> {
+    await guardarFuncoes(m, e.collaboratorId, funcoesIds);
+    const roles = await gravarPerfisNoEscopo(
+      m,
+      e.userId,
+      { cursinhoId: e.cursinhoId },
+      [],
+    );
+    await m
+      .getRepository(Collaborator)
+      .update({ id: e.collaboratorId }, { actived: false });
+    return roles;
+  }
+
+  /**
+   * tickets/066 07c: reativa na transação `m` — devolve `funcoesIds` (as
+   * guardadas que ainda são do cursinho), limpa a lista e marca ativo.
+   * Devolve os perfis que ficaram, ou `null` se não havia o que devolver.
+   */
+  async reativar(
+    m: EntityManager,
+    e: { collaboratorId: string; userId: string; cursinhoId: string },
+    funcoesIds: string[],
+  ): Promise<{ id: string; name: string }[] | null> {
+    const roles = funcoesIds.length
+      ? await gravarPerfisNoEscopo(
+          m,
+          e.userId,
+          { cursinhoId: e.cursinhoId },
+          funcoesIds,
+        )
+      : null;
+    await guardarFuncoes(m, e.collaboratorId, []);
+    await m
+      .getRepository(Collaborator)
+      .update({ id: e.collaboratorId }, { actived: true });
+    return roles;
   }
 
   /**
@@ -102,14 +172,19 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
    */
   async excluir(e: ExclusaoDoColaborador): Promise<void> {
     await this._entityManager.transaction(async (m) => {
-      await gravarPerfis(m, e.userId, e.roleId ? [e.roleId] : []);
+      // tickets/066 07c (D6): sai todo perfil de cursinho; fica o de
+      // plataforma, mais o recomendado escolhido
+      await gravarPerfisNoEscopo(
+        m,
+        e.userId,
+        'cursinhos',
+        e.roleId ? [e.roleId] : [],
+      );
+      await guardarFuncoes(m, e.collaboratorId, e.funcoesAnterioresIds);
       await m.getRepository(Collaborator).update(
         { id: e.collaboratorId },
         {
           actived: false,
-          roleBeforeInactive: e.funcaoAnteriorId
-            ? ({ id: e.funcaoAnteriorId } as Role)
-            : null,
           excludedBy: { id: e.excluidoPorId } as User,
           roleGiven: e.roleId ? ({ id: e.roleId } as Role) : null,
         },
@@ -145,6 +220,8 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
       ])
       .leftJoin('c.roleBeforeInactive', 'antes')
       .addSelect(['antes.id', 'antes.name'])
+      .leftJoin('c.rolesBeforeInactive', 'antesLista')
+      .addSelect(['antesLista.id', 'antesLista.name'])
       .leftJoin('c.roleGiven', 'dada')
       .addSelect(['dada.id', 'dada.name'])
       .leftJoin('c.excludedBy', 'por')
@@ -307,5 +384,47 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
         prepCourseId,
       })
       .getMany();
+  }
+}
+
+/**
+ * tickets/066 07c: grava as funções guardadas do colaborador — a lista e a
+ * principal (`role_before_inactive_id`, até o card 09) —, na transação de
+ * quem chama.
+ */
+export async function guardarFuncoes(
+  m: EntityManager,
+  collaboratorId: string,
+  roleIds: string[],
+): Promise<void> {
+  const ids = [...new Set(roleIds)];
+  const roles = ids.length
+    ? await m.getRepository(Role).findBy({ id: In(ids) })
+    : [];
+  await m
+    .getRepository(Collaborator)
+    .update(
+      { id: collaboratorId },
+      { roleBeforeInactive: (perfilPrincipal(roles) ?? null) as Role | null },
+    );
+  // ⚠️ Só apaga se houver linha: DELETE que não acha nada trava o intervalo
+  // do índice e dois INSERTs ao mesmo tempo se matam (ver `gravarPerfis`).
+  const [temLinha] = await m.query(
+    'SELECT 1 AS existe FROM collaborators_roles_before_inactive WHERE collaborator_id = ? LIMIT 1',
+    [collaboratorId],
+  );
+  if (temLinha) {
+    await m.query(
+      'DELETE FROM collaborators_roles_before_inactive WHERE collaborator_id = ?',
+      [collaboratorId],
+    );
+  }
+  if (ids.length) {
+    await m.query(
+      `INSERT INTO collaborators_roles_before_inactive (collaborator_id, role_id) VALUES ${ids
+        .map(() => '(?, ?)')
+        .join(', ')}`,
+      ids.flatMap((id) => [collaboratorId, id]),
+    );
   }
 }

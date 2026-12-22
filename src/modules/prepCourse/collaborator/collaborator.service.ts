@@ -237,8 +237,9 @@ export class CollaboratorService extends BaseService<Collaborator> {
    * Inativa ou reativa um colaborador do cursinho de quem pede
    * (tickets-documentacao, card 02).
    *
-   * - Inativar guarda a função atual e troca para `aluno`; reativar devolve a
-   *   guardada (se ainda for do cursinho) — `funcaoRestaurada` diz se deu.
+   * - Inativar guarda as funções do cursinho e tira só elas (o perfil de
+   *   plataforma fica — tickets/066 07c); reativar devolve as guardadas que
+   *   ainda são do cursinho — `funcaoRestaurada` diz se deu.
    * - `actived` é a intenção explícita; sem ele, alterna (o client antigo).
    *   Pedir o estado que já está não muda nada.
    *
@@ -264,57 +265,92 @@ export class CollaboratorService extends BaseService<Collaborator> {
     }
     const ativar = actived ?? !collaborator.actived;
     const user = collaborator.user;
-    // tickets/066: o que se guarda ao inativar ainda é um perfil (a lista é do
-    // 07c); a escalada já olha todos: o alvo é admin se ALGUM perfil é.
-    const funcaoAtual = perfilPrincipal(user.roles) ?? null;
-    const alvoEhAdmin = ativar
-      ? !!collaborator.roleBeforeInactive?.gerenciarPermissoesCursinho
-      : tem(user.roles, Permissions.gerenciarPermissoesCursinho);
-
-    const motivos = motivosParaNaoAtivar({
-      quemPedeId,
-      quemPedeEhAdmin: tem(
-        quemPede?.roles,
-        Permissions.gerenciarPermissoesCursinho,
-      ),
-      cursinhoId: cursinho.id,
-      alvo: {
-        userId: user.id,
-        cursinhoId: collaborator.partnerPrepCourse?.id ?? null,
-        ehAdmin: alvoEhAdmin,
-      },
-    });
-    if (motivos.length > 0) {
-      throw new HttpException(
-        motivos.map((m) => TEXTO_DO_MOTIVO_DE_ATIVACAO[m]).join(' '),
-        HttpStatus.FORBIDDEN,
-      );
-    }
+    // tickets/066 07c: o alvo é admin se ALGUM perfil em jogo é — os atuais
+    // ao inativar, os guardados ao reativar.
+    const quemPedeEhAdmin = tem(
+      quemPede?.roles,
+      Permissions.gerenciarPermissoesCursinho,
+    );
+    const recusarSe = (c: Collaborator) => {
+      const motivos = motivosParaNaoAtivar({
+        quemPedeId,
+        quemPedeEhAdmin,
+        cursinhoId: cursinho.id,
+        alvo: {
+          userId: c.user.id,
+          cursinhoId: c.partnerPrepCourse?.id ?? null,
+          // 066/07c: admin se ALGUMA em jogo é — atuais ao inativar, guardadas
+          // (lista e coluna) ao reativar
+          ehAdmin: ativar
+            ? paraEscalada(c).some((r) => r.gerenciarPermissoesCursinho)
+            : tem(c.user.roles, Permissions.gerenciarPermissoesCursinho),
+        },
+      });
+      if (motivos.length > 0) {
+        throw new HttpException(
+          motivos.map((m) => TEXTO_DO_MOTIVO_DE_ATIVACAO[m]).join(' '),
+          HttpStatus.FORBIDDEN,
+        );
+      }
+    };
+    recusarSe(collaborator);
 
     if (ativar === collaborator.actived) {
       return this.resultadoDaAtivacao(collaborator, false);
     }
 
+    // tickets/066 07c: tudo numa transação, com a linha do usuário travada e
+    // o colaborador relido ali — outra ativação, atribuição ou falha no meio
+    // não deixa inativo com permissão nem perde função guardada.
+    const alvo = {
+      collaboratorId: collaborator.id,
+      userId: user.id,
+      cursinhoId: cursinho.id,
+    };
     let funcaoRestaurada = false;
-    if (!ativar) {
-      collaborator.roleBeforeInactive = funcaoAtual;
-      collaborator.actived = false;
-      await this.repository.update(collaborator);
-      // tickets/066 05a: inativado fica sem perfil (era o `aluno`).
-      user.roles = [];
-      await this.userRepository.definirPerfis(user.id, []);
-    } else {
-      const anterior = collaborator.roleBeforeInactive;
-      // Só função do próprio cursinho volta: uma da plataforma não é dele dar.
-      if (anterior && anterior.partnerPrepCourse?.id === cursinho.id) {
-        user.roles = [anterior];
-        await this.userRepository.definirPerfis(user.id, [anterior.id]);
-        funcaoRestaurada = true;
+    let devolvidas: Role[] = [];
+    let jaEstava: Collaborator | null = null;
+    await this.repository.naTravaDoUsuario(user.id, async (m) => {
+      const agora = await this.repository.findOneParaAtivacao(
+        collaborator.id,
+        m,
+      );
+      if (!agora) {
+        throw new HttpException(
+          'O colaborador mudou enquanto você pedia — atualize a tela e tente de novo.',
+          HttpStatus.CONFLICT,
+        );
       }
-      collaborator.roleBeforeInactive = null;
-      collaborator.actived = true;
-      await this.repository.update(collaborator);
-    }
+      // Clique duplo: outro pedido igual gravou primeiro — já está como pedido.
+      if (agora.actived === ativar) {
+        jaEstava = agora;
+        return;
+      }
+      recusarSe(agora);
+      if (!ativar) {
+        // D6: guarda e tira SÓ as funções deste cursinho; a de plataforma fica
+        user.roles = (await this.repository.inativar(
+          m,
+          alvo,
+          doCursinho(agora.user.roles, cursinho.id).map((r) => r.id),
+        )) as Role[];
+      } else {
+        // Só função do próprio cursinho volta: uma da plataforma não é dele dar.
+        // Guardada que foi apagada no meio tempo já saiu da lista (CASCADE).
+        devolvidas = doCursinho(funcoesGuardadas(agora), cursinho.id);
+        const roles = await this.repository.reativar(
+          m,
+          alvo,
+          devolvidas.map((r) => r.id),
+        );
+        if (roles) {
+          user.roles = roles as Role[];
+          funcaoRestaurada = true;
+        }
+      }
+    });
+    if (jaEstava) return this.resultadoDaAtivacao(jaEstava, false);
+    collaborator.actived = ativar;
 
     const nome = `${user.firstName} ${user.lastName}`;
     const log = new LogPartner();
@@ -322,7 +358,11 @@ export class CollaboratorService extends BaseService<Collaborator> {
     log.description = !ativar
       ? `Colaborador ${nome} inativado`
       : funcaoRestaurada
-        ? `Colaborador ${nome} reativado com a função "${perfilPrincipal(user.roles)?.name ?? ''}"`
+        ? `Colaborador ${nome} reativado com as funções ${perfisParaSaida(
+            devolvidas,
+          )
+            .map((r) => `"${r.name}"`)
+            .join(', ')}`
         : `Colaborador ${nome} reativado sem função anterior para devolver`;
     await this.logPartnerRepository.create(log);
 
@@ -333,7 +373,8 @@ export class CollaboratorService extends BaseService<Collaborator> {
   /**
    * Exclui um colaborador do cursinho de quem pede (tickets/040, card 04): ele
    * vira **ex-membro** — some da lista e deixa de ser colaborador para tudo —,
-   * recebe `roleId` (um perfil recomendado) ou `aluno`, e sai das turmas.
+   * fica com os perfis de plataforma mais `roleId` (um perfil recomendado), se
+   * houver — sai todo perfil de cursinho (tickets/066 07c) —, e sai das turmas.
    *
    * Mesmas regras de escopo e escalada de inativar (`motivosParaNaoAtivar`),
    * mais: o representante do cursinho não sai, e o perfil tem de estar em
@@ -359,10 +400,11 @@ export class CollaboratorService extends BaseService<Collaborator> {
       );
     }
     const user = collaborator.user;
-    // Inativo já perdeu a função: a que vale é a de antes da inativação.
-    const funcaoAnterior = collaborator.actived
-      ? (perfilPrincipal(user.roles) ?? null)
-      : collaborator.roleBeforeInactive;
+    // Inativo já perdeu as funções: valem as de antes da inativação.
+    // tickets/066 07c: todas as do cursinho, não só a principal.
+    const funcoesAnteriores = collaborator.actived
+      ? doCursinho(user.roles, cursinho.id)
+      : funcoesGuardadas(collaborator);
 
     const motivos = motivosParaNaoAtivar({
       quemPedeId,
@@ -374,10 +416,13 @@ export class CollaboratorService extends BaseService<Collaborator> {
       alvo: {
         userId: user.id,
         cursinhoId: cursinho.id,
-        // tickets/066: ativo é admin se ALGUM perfil é; inativo, pelo guardado
+        // tickets/066: ativo é admin se ALGUM perfil é; inativo, se alguma
+        // guardada é (lista e coluna — renomear não esconde a de admin)
         ehAdmin: collaborator.actived
           ? tem(user.roles, Permissions.gerenciarPermissoesCursinho)
-          : !!collaborator.roleBeforeInactive?.gerenciarPermissoesCursinho,
+          : paraEscalada(collaborator).some(
+              (r) => r.gerenciarPermissoesCursinho,
+            ),
       },
     }).map((m) => TEXTO_DO_MOTIVO_DE_EXCLUSAO[m]);
     if (
@@ -396,7 +441,7 @@ export class CollaboratorService extends BaseService<Collaborator> {
       collaboratorId: collaborator.id,
       userId: user.id,
       roleId: role?.id ?? null,
-      funcaoAnteriorId: funcaoAnterior?.id ?? null,
+      funcoesAnterioresIds: funcoesAnteriores.map((r) => r.id),
       excluidoPorId: quemPedeId,
     });
 
@@ -441,6 +486,10 @@ export class CollaboratorService extends BaseService<Collaborator> {
         entrada: c.createdAt,
         saida: c.deletedAt,
         funcaoQueTinha: c.roleBeforeInactive?.name ?? null,
+        // tickets/066 07c: todas; o campo de cima (a principal) sai no 09
+        funcoesQueTinha: perfisParaSaida(funcoesGuardadas(c)).map(
+          (r) => r.name,
+        ),
         funcaoDada: c.roleGiven?.name ?? null,
         excluidoPor: nome(c.excludedBy),
       })),
@@ -704,4 +753,38 @@ function paraSaida(role?: Pick<Role, 'id' | 'name'> | null): {
   return role
     ? { id: role.id, name: role.name }
     : { id: null, name: SEM_PERFIL_NOME };
+}
+
+/**
+ * tickets/066 07c: as funções guardadas ao inativar/excluir. Até o card 09, a
+ * lista só vale se tiver a `role_before_inactive_id`; senão cai nela (a api antiga, entre a migration e a troca da imagem ou num
+ * rollback, grava só a coluna). Coluna nula com lista é a principal que foi
+ * apagada: aí vale a lista.
+ */
+function funcoesGuardadas(c: Collaborator): Role[] {
+  const lista = c.rolesBeforeInactive ?? [];
+  const principal = c.roleBeforeInactive;
+  // ⚠️ Pertinência por id, não pela ordem dos nomes: renomear uma função
+  // muda quem é a principal. Coluna nula com lista: a principal foi apagada
+  // (SET NULL) — vale a lista.
+  if (
+    lista.length &&
+    (!principal || lista.some((r) => r.id === principal.id))
+  ) {
+    return lista;
+  }
+  return principal ? [principal] : [];
+}
+
+/** Para a escalada: a lista E a coluna — o lado mais restritivo. */
+function paraEscalada(c: Collaborator): Role[] {
+  return [
+    ...(c.rolesBeforeInactive ?? []),
+    ...(c.roleBeforeInactive ? [c.roleBeforeInactive] : []),
+  ];
+}
+
+/** As funções de `roles` que são do cursinho `cursinhoId`. */
+function doCursinho(roles: Role[] | undefined, cursinhoId: string): Role[] {
+  return (roles ?? []).filter((r) => r.partnerPrepCourse?.id === cursinhoId);
 }

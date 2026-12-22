@@ -12,6 +12,8 @@ export class ExMembroDtoOutput {
   @ApiProperty() entrada: Date;
   @ApiProperty() saida: Date;
   @ApiPropertyOptional() funcaoQueTinha: string | null;
+  /** tickets/066 07c: as funções do cursinho que tinha, a principal primeiro. */
+  @ApiProperty({ type: [String] }) funcoesQueTinha: string[];
   @ApiPropertyOptional() funcaoDada: string | null;
   @ApiPropertyOptional() excluidoPor: string | null;
 }

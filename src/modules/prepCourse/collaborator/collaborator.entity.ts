@@ -5,6 +5,7 @@ import {
   Entity,
   Index,
   JoinColumn,
+  JoinTable,
   ManyToMany,
   ManyToOne,
   OneToMany,
@@ -118,6 +119,19 @@ export class Collaborator {
   @ManyToOne(() => Role, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'role_before_inactive_id' })
   public roleBeforeInactive: Role | null;
+
+  /**
+   * tickets/066 07c: as funções do cursinho guardadas ao inativar (ou ao
+   * excluir — a "função que tinha" dos ex-membros). `roleBeforeInactive` é a
+   * principal delas até o card 09. Função apagada sai da lista (CASCADE).
+   */
+  @ManyToMany(() => Role)
+  @JoinTable({
+    name: 'collaborators_roles_before_inactive',
+    joinColumn: { name: 'collaborator_id', referencedColumnName: 'id' },
+    inverseJoinColumn: { name: 'role_id', referencedColumnName: 'id' },
+  })
+  public rolesBeforeInactive: Role[];
 
   @ManyToMany(() => Class, (classes) => classes.admins)
   public Class: Class[];
