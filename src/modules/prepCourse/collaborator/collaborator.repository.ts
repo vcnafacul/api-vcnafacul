@@ -4,9 +4,9 @@ import { Permissions } from 'src/modules/role/permissions/permissions';
 import { BaseRepository } from 'src/shared/modules/base/base.repository';
 import { GetAllWhereInput } from 'src/shared/modules/base/interfaces/get-all.input';
 import { GetAllOutput } from 'src/shared/modules/base/interfaces/get-all.output';
-import { EntityManager, In } from 'typeorm';
+import { EntityManager } from 'typeorm';
 import { Role } from 'src/modules/role/role.entity';
-import { gravarPerfisNoEscopo, perfilPrincipal } from 'src/modules/user/perfis';
+import { gravarPerfisNoEscopo } from 'src/modules/user/perfis';
 import { User } from 'src/modules/user/user.entity';
 import { Collaborator } from './collaborator.entity';
 
@@ -385,8 +385,7 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
 
 /**
  * tickets/066 07c: grava as funções guardadas do colaborador, na transação de
- * quem chama. 09c1: e a principal em `role_before_inactive_id`, só para a
- * imagem anterior num rollback; ninguém lê (sai no 09c2).
+ * quem chama.
  */
 export async function guardarFuncoes(
   m: EntityManager,
@@ -394,13 +393,6 @@ export async function guardarFuncoes(
   roleIds: string[],
 ): Promise<void> {
   const ids = [...new Set(roleIds)];
-  const roles = ids.length
-    ? await m.getRepository(Role).findBy({ id: In(ids) })
-    : [];
-  await m.query(
-    'UPDATE collaborators SET role_before_inactive_id = ? WHERE id = ?',
-    [perfilPrincipal(roles)?.id ?? null, collaboratorId],
-  );
   // ⚠️ Só apaga se houver linha: DELETE que não acha nada trava o intervalo
   // do índice e dois INSERTs ao mesmo tempo se matam (ver `gravarPerfis`).
   const [temLinha] = await m.query(

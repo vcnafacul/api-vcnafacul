@@ -249,20 +249,6 @@ describe('Leituras de perfil com dois perfis (066/02b + 02c)', () => {
         essay().validatePrepCourseAccess(cursinhoQualquer, u.id),
       ).rejects.toBeInstanceOf(ForbiddenException);
     });
-
-    it('⚠️ admin só na coluna antiga (sem linha na users_roles) → 403', async () => {
-      const u = await soComum();
-      const admin = await dataSource
-        .getRepository(Role)
-        .findOneByOrFail({ name: 'admin' });
-      await dataSource.query('UPDATE users SET roleId = ? WHERE id = ?', [
-        admin.id,
-        u.id,
-      ]);
-      await expect(
-        essay().validatePrepCourseAccess(cursinhoQualquer, u.id),
-      ).rejects.toBeInstanceOf(ForbiddenException);
-    });
   });
 
   describe('usuário sem nenhum perfil não quebra nem some (066/03)', () => {

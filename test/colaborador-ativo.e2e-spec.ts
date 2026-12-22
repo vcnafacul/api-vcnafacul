@@ -167,12 +167,10 @@ describe('Ativar e inativar colaborador (e2e)', () => {
 
   const estado = async (colabId: string, userId: string) => {
     const [c] = await dataSource.query(
-      // 09c1: a lista manda; a coluna ainda guarda a principal (rollback) e
-      // as duas têm de bater — uma função só nestes testes
-      `SELECT actived, role_before_inactive_id AS coluna, (SELECT GROUP_CONCAT(role_id) FROM collaborators_roles_before_inactive WHERE collaborator_id = c.id) AS guardada FROM collaborators c WHERE c.id = ?`,
+      // as guardadas moram na lista (a coluna saiu no 09c2); uma só nos testes
+      `SELECT actived, (SELECT GROUP_CONCAT(role_id) FROM collaborators_roles_before_inactive WHERE collaborator_id = c.id) AS guardada FROM collaborators c WHERE c.id = ?`,
       [colabId],
     );
-    expect(c.coluna).toBe(c.guardada);
     const u = await userRepository.findOneBy({ id: userId });
     return {
       actived: !!Number(c.actived),
@@ -269,18 +267,10 @@ describe('Ativar e inativar colaborador (e2e)', () => {
     await esperarGravacaoDupla(dataSource, prof.userId, c.professor.id);
   });
 
-  /**
-   * O perfil principal é o de menor nome — e é o que o 09c1 grava na coluna
-   * antiga (só para um rollback): as duas leituras têm de bater.
-   */
+  /** O perfil principal é o de menor nome. */
   const principalDe = async (userId: string) => {
     const u = await userRepository.findOneBy({ id: userId });
-    const [col] = await dataSource.query(
-      'SELECT roleId FROM users WHERE id = ?',
-      [userId],
-    );
-    expect(col.roleId).toBe(perfilPrincipal(u.roles)?.id);
-    return col.roleId as string;
+    return perfilPrincipal(u.roles)?.id as string;
   };
 
   it('⚠️ escalada com dois perfis: o de admin NÃO é o principal → a gestão não inativa nem exclui (066/02b)', async () => {
