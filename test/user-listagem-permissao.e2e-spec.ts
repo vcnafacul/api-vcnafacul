@@ -271,7 +271,7 @@ describe('GET /user e GET /user/:id — permissão (e2e)', () => {
         email: aluno.email,
         emailConfirmado: false,
         desativada: false,
-        funcao: null, // 066/05a: conta nova sem perfil
+        funcoes: [], // 066/05a: conta nova sem perfil
       });
       expect(body.colaborador).toBeNull();
       expect(body.estudante).toEqual({ atual: [], historico: [] });

@@ -387,7 +387,6 @@ describe('StudentCourse (e2e)', () => {
     );
     expect(jwtService.decode(sessao.access_token)).toMatchObject({
       roles: ['visualizarMinhasInscricoes'],
-      roleId: null,
     });
   }, 30000);
 

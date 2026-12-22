@@ -37,7 +37,6 @@ import { UserWithRoleName } from './dto/userWithRoleName';
 import { User } from './user.entity';
 import { UserService } from './user.service';
 import { ResumoDoUsuarioService } from './resumo/resumo-do-usuario.service';
-import { listaDoPedido } from './perfis';
 import { ResumoDoUsuarioDtoOutput } from './resumo/resumo-do-usuario.output.dto';
 import {
   PropositoDoToken,
@@ -289,7 +288,7 @@ export class UserController {
   @UseGuards(PermissionsGuard)
   @SetMetadata(PermissionsGuard.name, Permissions.alterarPermissao)
   async updateRole(@Body() dto: UpdateUserRoleInput) {
-    return await this.userService.updateRole(dto.userId, listaDoPedido(dto));
+    return await this.userService.updateRole(dto.userId, dto.roleIds);
   }
 
   @Post('send-bulk-email')

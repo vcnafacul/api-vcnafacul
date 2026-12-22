@@ -1,4 +1,4 @@
-import { INestApplication } from '@nestjs/common';
+import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import * as request from 'supertest';
 import { PermissionsGuard } from 'src/shared/guards/permission.guard';
@@ -59,6 +59,10 @@ describe('PartnerPrepCourseController — rotas da troca de função', () => {
       .compile();
 
     app = modulo.createNestApplication();
+    // a mesma validação do main.ts: sem ela o corpo inválido chega ao serviço
+    app.useGlobalPipes(
+      new ValidationPipe({ transform: true, whitelist: true }),
+    );
     await app.init();
   });
 
@@ -78,13 +82,16 @@ describe('PartnerPrepCourseController — rotas da troca de função', () => {
   it('PATCH collaborator-role repassa quem pede, o alvo e a função', async () => {
     await request(app.getHttpServer())
       .patch('/partner-prep-course/collaborator-role')
-      .send({ userId: 'ana', roleId: 'r1' })
+      .send({ userId: 'ana', roleIds: ['r1'] })
       .expect(200);
-
-    // 066/07a: o `roleId` antigo vira lista
     expect(service.atribuirFuncao).toHaveBeenCalledWith('gestor', 'ana', [
       'r1',
     ]);
+    // 066/09b: o `roleId` antigo não vale mais
+    await request(app.getHttpServer())
+      .patch('/partner-prep-course/collaborator-role')
+      .send({ userId: 'ana', roleId: 'r1' })
+      .expect(400);
   });
 
   it('066/07a: PATCH collaborator-role com roleIds repassa a lista; sem nenhum ❌ 400', async () => {

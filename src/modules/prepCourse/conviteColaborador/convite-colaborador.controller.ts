@@ -1,4 +1,3 @@
-import { listaDoPedido } from 'src/modules/user/perfis';
 import {
   applyDecorators,
   Body,
@@ -71,7 +70,7 @@ export class ConviteColaboradorController {
     return await this.service.criar(
       (req.user as User).id,
       dto.email,
-      listaDoPedido(dto),
+      dto.roleIds,
     );
   }
 
@@ -202,7 +201,7 @@ export class ConviteColaboradorController {
     return await this.service.trocarFuncao(
       (req.user as User).id,
       id,
-      listaDoPedido(dto),
+      dto.roleIds,
     );
   }
 

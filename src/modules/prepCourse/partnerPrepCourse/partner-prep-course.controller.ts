@@ -33,7 +33,6 @@ import { PartnerPrepCourseService } from './partner-prep-course.service';
 import { AtribuirFuncaoDtoInput } from './dtos/atribuir-funcao.input.dto';
 import { CursinhoPaginaService } from './pagina/cursinho-pagina.service';
 import { SalvarPaginaDtoInput } from './pagina/dtos/salvar-pagina.dto';
-import { listaDoPedido } from 'src/modules/user/perfis';
 import { AlertaEvasaoService } from './alertaEvasao/alerta-evasao.service';
 import { SalvarAlertaEvasaoDtoInput } from './alertaEvasao/dtos/alerta-evasao.dto';
 
@@ -172,7 +171,7 @@ export class PartnerPrepCourseController {
     return await this.service.atribuirFuncao(
       (req.user as User).id,
       dto.userId,
-      listaDoPedido(dto),
+      dto.roleIds,
     );
   }
 

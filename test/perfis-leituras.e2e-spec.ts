@@ -287,11 +287,8 @@ describe('Leituras de perfil com dois perfis (066/02b + 02c)', () => {
         partnerId: undefined,
       } as any);
       expect(lista.data.map((l) => l.user.id)).toEqual([u.id]);
-      expect(lista.data[0]).toMatchObject({
-        roleId: null,
-        roleName: '',
-        roles: [],
-      });
+      expect(lista.data[0]).toMatchObject({ roles: [] });
+      expect(lista.data[0]).not.toHaveProperty('roleId'); // 066/09b
 
       const filtrada = await userService.findAllByWithRoleName({
         page: 1,
@@ -314,24 +311,19 @@ describe('Leituras de perfil com dois perfis (066/02b + 02c)', () => {
       expect(Number(linha?.total)).toBeGreaterThanOrEqual(1);
     });
 
-    it('loga com roles [] e roleId null, inclusive no refresh', async () => {
+    it('loga com roles [] (sem o claim roleId, 09b), inclusive no refresh', async () => {
       const u = await semPerfil();
       const jwt = app.get(JwtService);
       const sessao = await userService.emitirSessao(
         await userRepository.findOneBy({ id: u.id }),
       );
-      expect(jwt.decode(sessao.access_token)).toMatchObject({
-        roles: [],
-        roleId: null,
-      });
+      expect(jwt.decode(sessao.access_token)).toMatchObject({ roles: [] });
+      expect(jwt.decode(sessao.access_token)).not.toHaveProperty('roleId');
       const renovada = await userService.refresh(sessao.refresh_token);
-      expect(jwt.decode(renovada.access_token)).toMatchObject({
-        roles: [],
-        roleId: null,
-      });
+      expect(jwt.decode(renovada.access_token)).toMatchObject({ roles: [] });
     });
 
-    it('colaborador sem perfil aparece na lista do cursinho, com role "Sem perfil" (nunca null, 05a) e roles []', async () => {
+    it('colaborador sem perfil aparece na lista do cursinho com roles [] (sem `role`, 09b)', async () => {
       const u = await semPerfil();
       await cursinhoComColaborador(u.id);
       const { data } = await app.get(CollaboratorService).getCollaborator({
@@ -340,10 +332,8 @@ describe('Leituras de perfil com dois perfis (066/02b + 02c)', () => {
         userId: representanteId,
       } as any);
       const linha = data.find((c) => c.user.id === u.id);
-      expect(linha?.user).toMatchObject({
-        role: { id: null, name: 'Sem perfil' },
-        roles: [],
-      });
+      expect(linha?.user).toMatchObject({ roles: [] });
+      expect(linha?.user).not.toHaveProperty('role');
     });
 
     it('⚠️ rota com PermissionsGuard (HTTP): sem perfil → 403; com o perfil → 200', async () => {
@@ -414,16 +404,14 @@ describe('Leituras de perfil com dois perfis (066/02b + 02c)', () => {
         roleId: '',
       } as any);
       expect(lista.data[0]).toMatchObject({
-        roleId: a.id,
-        roleName: a.name,
         roles: [
           { id: a.id, name: a.name },
           { id: z.id, name: z.name },
         ],
       });
       const resumo = await app.get(ResumoDoUsuarioService).resumo(u.id);
+      expect(resumo.conta).not.toHaveProperty('funcao'); // 066/09b
       expect(resumo.conta).toMatchObject({
-        funcao: { id: a.id, nome: a.name },
         funcoes: [
           { id: a.id, nome: a.name },
           { id: z.id, nome: z.name },

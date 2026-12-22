@@ -161,7 +161,7 @@ describe('User e2e', () => {
 
       const semPerfil = await entrar();
       expect(semPerfil.roles).toEqual([]);
-      expect(semPerfil.roleId).toBeNull();
+      expect(semPerfil.roleId).toBeUndefined(); // 066/09b: claim saiu
     }, 30000);
   });
 

@@ -139,7 +139,7 @@ describe('Convite de colaborador (e2e)', () => {
     request(app.getHttpServer())
       .post('/convites-colaborador')
       .set({ Authorization: `Bearer ${token}` })
-      .send({ email, roleId });
+      .send({ email, roleIds: [roleId] });
 
   const pendentes = (email: string) =>
     dataSource
@@ -159,8 +159,9 @@ describe('Convite de colaborador (e2e)', () => {
     expect(lista.body[0]).toMatchObject({
       email,
       situacao: 'pendente',
-      funcao: { id: funcao.id },
+      funcoes: [expect.objectContaining({ id: funcao.id })],
     });
+    expect(lista.body[0]).not.toHaveProperty('funcao'); // 066/09b
   }, 30000);
 
   it('o segundo convite para o mesmo email é recusado com 409', async () => {
@@ -293,8 +294,9 @@ describe('Convite de colaborador (e2e)', () => {
       .get(`/convites-colaborador/por-token/${tokenDoConvite}`)
       .expect(200);
 
+    expect(body).not.toHaveProperty('funcao'); // 066/09b: só a lista
     expect(body).toMatchObject({
-      funcao: funcao.name,
+      funcoes: [funcao.name],
       email: convidada.email.toLowerCase(),
       situacao: 'pendente',
       temConta: true,
