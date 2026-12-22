@@ -193,10 +193,12 @@ export class ConviteColaboradorService {
     const cursinho = await this.cursinhoDe(quemPedeId);
     const convites = await this.repo.find({
       where: { partnerPrepCourseId: cursinho.id },
-      relations: ['roles', 'convidadoPor'],
+      relations: ['role', 'roles', 'convidadoPor'],
       order: { createdAt: 'DESC' },
     });
-    return convites.map((c) => this.paraSaida(c, c.roles, c.convidadoPor));
+    return convites.map((c) =>
+      this.paraSaida(c, funcoesDoConvite(c), c.convidadoPor),
+    );
   }
 
   /**
@@ -209,7 +211,7 @@ export class ConviteColaboradorService {
   async reenviar(quemPedeId: string, id: string): Promise<ConviteDtoOutput> {
     const cursinho = await this.cursinhoDe(quemPedeId);
     const convite = await this.pendenteDoCursinho(id, cursinho);
-    await this.semEscalada(quemPedeId, convite.roles);
+    await this.semEscalada(quemPedeId, funcoesDoConvite(convite));
 
     const { token, hash } = gerarTokenDeConvite();
     convite.tokenHash = hash;
@@ -228,14 +230,18 @@ export class ConviteColaboradorService {
       token,
       usuario ?? null,
       cursinho,
-      convite.roles,
+      funcoesDoConvite(convite),
       quemPede,
     );
     await this.registrar(
       cursinho.id,
       `Convite reenviado para ${convite.email}`,
     );
-    return this.paraSaida(convite, convite.roles, convite.convidadoPor);
+    return this.paraSaida(
+      convite,
+      funcoesDoConvite(convite),
+      convite.convidadoPor,
+    );
   }
 
   /**
@@ -250,13 +256,37 @@ export class ConviteColaboradorService {
     const cursinho = await this.cursinhoDe(quemPedeId);
     const convite = await this.pendenteDoCursinho(id, cursinho);
     const roles = await this.funcoesDoCursinho(roleIds, cursinho);
-    await this.semEscalada(quemPedeId, convite.roles);
+    await this.semEscalada(quemPedeId, funcoesDoConvite(convite));
     await this.semEscalada(quemPedeId, roles);
 
-    // tickets/066 07b: a lista e a principal juntas
+    // tickets/066 07b: só a principal e a lista, e só se ainda estiver pendente
+    // — um aceite, cancelamento ou reenvio no meio não é desfeito.
+    await this.dataSource.transaction(async (m) => {
+      const { affected } = await m
+        .getRepository(ConviteColaborador)
+        .update(
+          { id: convite.id, status: StatusDoConvite.pendente },
+          { roleId: perfilPrincipal(roles)!.id },
+        );
+      if (!affected) {
+        throw new HttpException(
+          'Este convite não está mais pendente.',
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+      await m.query(
+        'DELETE FROM convites_colaborador_roles WHERE convite_id = ?',
+        [convite.id],
+      );
+      await m.query(
+        `INSERT INTO convites_colaborador_roles (convite_id, role_id) VALUES ${roles
+          .map(() => '(?, ?)')
+          .join(', ')}`,
+        roles.flatMap((r) => [convite.id, r.id]),
+      );
+    });
     convite.roles = roles;
     convite.roleId = perfilPrincipal(roles)!.id;
-    await this.repo.save(convite);
     await this.registrar(
       cursinho.id,
       `Funções do convite de ${convite.email} alteradas para ${funcoesEmTexto(nomes(roles), true)}`,
@@ -267,7 +297,7 @@ export class ConviteColaboradorService {
   async cancelar(quemPedeId: string, id: string): Promise<void> {
     const cursinho = await this.cursinhoDe(quemPedeId);
     const convite = await this.pendenteDoCursinho(id, cursinho);
-    await this.semEscalada(quemPedeId, convite.roles);
+    await this.semEscalada(quemPedeId, funcoesDoConvite(convite));
 
     await this.repo.update(
       { id: convite.id },
@@ -288,8 +318,8 @@ export class ConviteColaboradorService {
     const usuario = await this.userService.findOneBy({ email: convite.email });
     return {
       nomeCursinho: convite.partnerPrepCourse?.geo?.name ?? '',
-      funcao: funcoesEmTexto(nomes(convite.roles)),
-      funcoes: nomes(convite.roles),
+      funcao: funcoesEmTexto(nomes(funcoesDoConvite(convite))),
+      funcoes: nomes(funcoesDoConvite(convite)),
       email: convite.email,
       situacao: situacaoDoConvite(convite, new Date()),
       expiraEm: convite.expiraEm,
@@ -349,7 +379,7 @@ export class ConviteColaboradorService {
 
     await this.registrar(
       convite.partnerPrepCourseId,
-      `${usuario.firstName} ${usuario.lastName} (${usuario.email}) aceitou o convite como ${funcoesEmTexto(nomes(convite.roles), true)}`,
+      `${usuario.firstName} ${usuario.lastName} (${usuario.email}) aceitou o convite como ${funcoesEmTexto(nomes(funcoesDoConvite(convite)), true)}`,
     );
   }
 
@@ -467,7 +497,7 @@ export class ConviteColaboradorService {
     const usuario = await this.userService.findOneBy({ id: userId! });
     await this.registrar(
       convite.partnerPrepCourseId,
-      `${usuario.firstName} ${usuario.lastName} (${usuario.email}) ${comoEntrou} e entrou como ${funcoesEmTexto(nomes(convite.roles), true)}`,
+      `${usuario.firstName} ${usuario.lastName} (${usuario.email}) ${comoEntrou} e entrou como ${funcoesEmTexto(nomes(funcoesDoConvite(convite)), true)}`,
     );
     return await this.userService.emitirSessao(usuario);
   }
@@ -504,13 +534,14 @@ export class ConviteColaboradorService {
         description: '',
       }),
     );
-    // tickets/066 07b (D6): as funções do convite entram como as deste
-    // cursinho; quem já tinha perfil de plataforma fica com ele.
+    // tickets/066 07b (D6): as funções do convite entram; quem já tinha
+    // perfil de plataforma fica com ele. Perfil de QUALQUER cursinho sai: quem
+    // aceita não é colaborador de nenhum (conferido antes).
     await gravarPerfisNoEscopo(
       manager,
       userId,
-      { cursinhoId: convite.partnerPrepCourseId },
-      convite.roles.map((r) => r.id),
+      'cursinhos',
+      funcoesDoConvite(convite).map((r) => r.id),
     );
   }
 
@@ -528,7 +559,12 @@ export class ConviteColaboradorService {
   private async pelaChave(token: string): Promise<ConviteColaborador> {
     const convite = await this.repo.findOne({
       where: { tokenHash: hashDoToken(token) },
-      relations: ['roles', 'partnerPrepCourse', 'partnerPrepCourse.geo'],
+      relations: [
+        'role',
+        'roles',
+        'partnerPrepCourse',
+        'partnerPrepCourse.geo',
+      ],
     });
     if (!convite) {
       throw new HttpException(
@@ -605,7 +641,7 @@ export class ConviteColaboradorService {
   ): Promise<ConviteColaborador> {
     const convite = await this.repo.findOne({
       where: { id, partnerPrepCourseId: cursinho.id },
-      relations: ['roles', 'convidadoPor'],
+      relations: ['role', 'roles', 'convidadoPor'],
     });
     if (!convite) {
       throw new HttpException('Convite não encontrado', HttpStatus.NOT_FOUND);
@@ -679,6 +715,16 @@ export class ConviteColaboradorService {
       createdAt: convite.createdAt,
     };
   }
+}
+
+/**
+ * tickets/066 07b: as funções do convite. Até o card 09, sem lista cai na
+ * `role` (convite gravado pela api antiga entre a migration e a troca da
+ * imagem, ou num rollback): ele nunca fica sem função.
+ */
+function funcoesDoConvite(c: ConviteColaborador): Role[] {
+  if (c.roles?.length) return c.roles;
+  return c.role ? [c.role] : [];
 }
 
 /** Os nomes na ordem das saídas (o principal primeiro). */

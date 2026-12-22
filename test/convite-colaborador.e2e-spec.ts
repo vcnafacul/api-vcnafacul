@@ -849,7 +849,9 @@ describe('Convite de colaborador (e2e)', () => {
       const funcaoGestor = await outraFuncao(cursinho.admin.id, {
         gerenciarColaboradores: true,
       });
+      // `zz`: a de admin NÃO é a principal (menor nome) — não basta olhar a 1ª
       const funcaoAdmin = await outraFuncao(cursinho.admin.id, {
+        name: `zz-Coordenação ${Date.now()}`,
         gerenciarPermissoesCursinho: true,
       });
       const dto = CreateUserDtoInputFaker();
@@ -871,6 +873,50 @@ describe('Convite de colaborador (e2e)', () => {
         funcaoAdmin.id,
       ]).expect(403);
       expect(await pendentes(email)).toBe(0);
+
+      // trocar um convite pendente para uma lista com a de admin no meio
+      const { body: criado } = await convidarCom(
+        tokenDoGestor,
+        `comum2.${Date.now()}@x.com`,
+        [cursinho.funcao.id],
+      ).expect(201);
+      await request(app.getHttpServer())
+        .patch(`/convites-colaborador/${criado.id}`)
+        .set({ Authorization: `Bearer ${tokenDoGestor}` })
+        .send({ roleIds: [cursinho.funcao.id, funcaoAdmin.id] })
+        .expect(403);
+    }, 30000);
+
+    it('⚠️ quem aceita NÃO fica com perfil de OUTRO cursinho (sobra de antes) — só o de plataforma fica', async () => {
+      const cursinho = await cursinhoComAdmin();
+      const outro = await cursinhoComAdmin();
+      const dto = CreateUserDtoInputFaker();
+      await userService.create(dto);
+      const convidada = await userRepository.findOneBy({ email: dto.email });
+      const plataforma = await dataSource.getRepository('Role').save({
+        name: `plat-${Date.now()}`,
+        criarQuestao: true,
+      });
+      // perfil do outro cursinho SEM vínculo (como o dashRoles dava até o 07a)
+      await userRepository.definirPerfis(convidada.id, [
+        outro.funcao.id,
+        plataforma.id,
+      ]);
+
+      moduleEmail().sendConviteColaborador.mockClear();
+      await convidarCom(cursinho.token, dto.email, [cursinho.funcao.id]).expect(
+        201,
+      );
+      const { token } = moduleEmail().sendConviteColaborador.mock.calls[0][0];
+      await aceitar(
+        await jwtService.signAsync({ user: { id: convidada.id } }),
+        token,
+      ).expect(201);
+
+      const usuario = await userRepository.findOneBy({ id: convidada.id });
+      expect(usuario.roles.map((r) => r.id).sort()).toEqual(
+        [cursinho.funcao.id, plataforma.id].sort(),
+      );
     }, 30000);
   });
 });

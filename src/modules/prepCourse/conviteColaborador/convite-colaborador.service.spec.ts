@@ -19,8 +19,9 @@ const montar = (
   } = {},
 ) => {
   const salvos: any[] = [];
+  const dataSourceQuery = jest.fn();
   const repoTx = {
-    update: jest.fn(),
+    update: jest.fn().mockResolvedValue({ affected: 1 }),
     findOne: jest.fn().mockResolvedValue(opcoes.vigente ?? null),
     create: jest.fn((x) => x),
     save: jest.fn(async (x) => {
@@ -37,7 +38,10 @@ const montar = (
   };
   const dataSource = {
     getRepository: () => repo,
-    transaction: jest.fn(async (fn) => fn({ getRepository: () => repoTx })),
+    query: jest.fn(),
+    transaction: jest.fn(async (fn) =>
+      fn({ getRepository: () => repoTx, query: dataSourceQuery }),
+    ),
   };
   const userService = {
     findOneBy: jest.fn(async (where: { id?: string; email?: string }) =>
@@ -77,7 +81,15 @@ const montar = (
     { create: jest.fn() } as any,
     { lerCadastro: jest.fn() } as any,
   );
-  return { service, repoTx, repo, emailService, salvos, dataSource };
+  return {
+    service,
+    repoTx,
+    repo,
+    emailService,
+    salvos,
+    dataSource,
+    dataSourceQuery,
+  };
 };
 
 const erroDe = (p: Promise<unknown>) =>
@@ -309,6 +321,30 @@ describe('ConviteColaboradorService — pendente', () => {
     }
   });
 
+  it('066/07b: trocar grava só a principal e a lista, condicionado a pendente', async () => {
+    const { service, repoTx, dataSourceQuery } = montar({
+      convite: pendente(),
+    });
+    const saida = await service.trocarFuncao('gestor', 'cv1', ['r1']);
+    expect(repoTx.update).toHaveBeenCalledWith(
+      { id: 'cv1', status: StatusDoConvite.pendente },
+      { roleId: 'r1' },
+    );
+    expect(dataSourceQuery.mock.calls[0][0]).toMatch(/^DELETE/);
+    expect(dataSourceQuery.mock.calls[1][1]).toEqual(['cv1', 'r1']);
+    expect(saida.funcoes).toEqual([{ id: 'r1', nome: 'Professor' }]);
+  });
+
+  it('⚠️ 066/07b: convite aceito/cancelado no meio da troca → 400, lista intacta', async () => {
+    const { service, repoTx, dataSourceQuery } = montar({
+      convite: pendente(),
+    });
+    repoTx.update.mockResolvedValueOnce({ affected: 0 });
+    const erro = await erroDe(service.trocarFuncao('gestor', 'cv1', ['r1']));
+    expect(erro?.getStatus()).toBe(400);
+    expect(dataSourceQuery).not.toHaveBeenCalled();
+  });
+
   it('convite de outro cursinho: 404', async () => {
     const { service } = montar({ convite: null });
 
@@ -365,6 +401,73 @@ describe('ConviteColaboradorService — quem só gerencia colaboradores (correç
       expect((await erroDe(acao))?.getStatus()).toBe(403);
     }
     expect(repo.update).not.toHaveBeenCalled();
+  });
+
+  it('⚠️ 066/07b: convite com UMA função de admin que NÃO é a principal — cancelar, reenviar e trocar: 403', async () => {
+    const ADMIN_Z = { ...FUNCAO_ADMIN, name: 'Z-Coordenação' };
+    const { service, repo, repoTx } = montar({
+      convite: {
+        id: 'cv1',
+        email: 'x@x.com',
+        partnerPrepCourseId: 'c1',
+        status: StatusDoConvite.pendente,
+        expiraEm: EM_7_DIAS(),
+        role: FUNCAO, // a principal é a comum
+        roles: [FUNCAO, ADMIN_Z],
+        convidadoPor: { firstName: 'A', lastName: 'B' },
+      },
+    });
+    for (const acao of [
+      service.cancelar('gestor', 'cv1'),
+      service.reenviar('gestor', 'cv1'),
+      service.trocarFuncao('gestor', 'cv1', ['r1']),
+    ]) {
+      expect((await erroDe(acao))?.getStatus()).toBe(403);
+    }
+    expect(repo.update).not.toHaveBeenCalled();
+    expect(repoTx.update).not.toHaveBeenCalled();
+  });
+
+  it('⚠️ 066/07b: trocar para uma lista com função de admin no meio: 403, sem gravar', async () => {
+    const { service, repoTx } = montar({
+      convite: {
+        id: 'cv1',
+        email: 'x@x.com',
+        partnerPrepCourseId: 'c1',
+        status: StatusDoConvite.pendente,
+        expiraEm: EM_7_DIAS(),
+        role: FUNCAO,
+        roles: [FUNCAO],
+        convidadoPor: { firstName: 'A', lastName: 'B' },
+      },
+    });
+    (service as any).roleService.findOneByIdWithPartner = jest.fn(
+      async (id: string) =>
+        id === 'r-adm' ? { ...FUNCAO_ADMIN, name: 'Z-Coordenação' } : FUNCAO,
+    );
+    const erro = await erroDe(
+      service.trocarFuncao('gestor', 'cv1', ['r1', 'r-adm']),
+    );
+    expect(erro?.getStatus()).toBe(403);
+    expect(repoTx.update).not.toHaveBeenCalled();
+  });
+
+  it('⚠️ 066/07b: convite gravado pela api antiga (sem lista) cai na `role` — a de admin continua barrando', async () => {
+    const { service } = montar({
+      convite: {
+        id: 'cv1',
+        email: 'x@x.com',
+        partnerPrepCourseId: 'c1',
+        status: StatusDoConvite.pendente,
+        expiraEm: EM_7_DIAS(),
+        role: FUNCAO_ADMIN,
+        roles: [],
+        convidadoPor: { firstName: 'A', lastName: 'B' },
+      },
+    });
+    expect((await erroDe(service.cancelar('gestor', 'cv1')))?.getStatus()).toBe(
+      403,
+    );
   });
 
   it('o admin do cursinho convida com função de admin', async () => {
