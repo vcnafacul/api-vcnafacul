@@ -718,12 +718,16 @@ export class ConviteColaboradorService {
 }
 
 /**
- * tickets/066 07b: as funções do convite. Até o card 09, sem lista cai na
- * `role` (convite gravado pela api antiga entre a migration e a troca da
- * imagem, ou num rollback): ele nunca fica sem função.
+ * tickets/066 07b: as funções do convite. Até o card 09, a lista só vale se a
+ * principal dela for a `role_id` gravada; senão cai na `role`. A api antiga
+ * (entre a migration e a troca da imagem, ou num rollback) grava só a
+ * `role_id`: convite sem lista, ou com a lista velha depois de uma troca —
+ * e a lista velha daria no aceite a função que foi tirada.
  */
 function funcoesDoConvite(c: ConviteColaborador): Role[] {
-  if (c.roles?.length) return c.roles;
+  if (c.roles?.length && perfilPrincipal(c.roles)?.id === c.roleId) {
+    return c.roles;
+  }
   return c.role ? [c.role] : [];
 }
 

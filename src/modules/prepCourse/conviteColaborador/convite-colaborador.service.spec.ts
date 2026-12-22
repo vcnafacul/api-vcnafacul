@@ -269,6 +269,7 @@ describe('ConviteColaboradorService — pendente', () => {
     status: StatusDoConvite.pendente,
     tokenHash: 'hash-antigo',
     expiraEm: EM_7_DIAS(),
+    roleId: 'r1',
     role: FUNCAO,
     roles: [FUNCAO],
     convidadoPor: { firstName: 'Carla', lastName: 'Admin' },
@@ -387,6 +388,7 @@ describe('ConviteColaboradorService — quem só gerencia colaboradores (correç
         partnerPrepCourseId: 'c1',
         status: StatusDoConvite.pendente,
         expiraEm: EM_7_DIAS(),
+        roleId: 'r-adm',
         role: FUNCAO_ADMIN,
         roles: [FUNCAO_ADMIN],
         convidadoPor: { firstName: 'A', lastName: 'B' },
@@ -412,6 +414,7 @@ describe('ConviteColaboradorService — quem só gerencia colaboradores (correç
         partnerPrepCourseId: 'c1',
         status: StatusDoConvite.pendente,
         expiraEm: EM_7_DIAS(),
+        roleId: 'r1',
         role: FUNCAO, // a principal é a comum
         roles: [FUNCAO, ADMIN_Z],
         convidadoPor: { firstName: 'A', lastName: 'B' },
@@ -469,6 +472,55 @@ describe('ConviteColaboradorService — quem só gerencia colaboradores (correç
       403,
     );
   });
+
+  it('⚠️ 066/07b: a api antiga trocou só a role_id (lista velha com a de admin) — vale a role_id', async () => {
+    const { service } = montar({
+      convite: {
+        id: 'cv1',
+        email: 'x@x.com',
+        partnerPrepCourseId: 'c1',
+        status: StatusDoConvite.pendente,
+        expiraEm: EM_7_DIAS(),
+        roleId: 'r1',
+        role: FUNCAO,
+        roles: [FUNCAO_ADMIN], // lista velha: principal ≠ role_id
+        convidadoPor: { firstName: 'A', lastName: 'B' },
+      },
+    });
+    // a lista velha (admin) não vale: quem vale é a role_id (Professor) —
+    // cancelar não é barrado pela escalada
+    await expect(service.cancelar('gestor', 'cv1')).resolves.toBeUndefined();
+  });
+
+  it.each([
+    ['repetida', ['r1', 'r1']],
+    ['com 6 diferentes', ['a', 'b', 'c', 'd', 'e', 'f']],
+  ])(
+    '066/07b: lista %s ❌ 400 no criar e no trocar, sem gravar',
+    async (_, ids) => {
+      const { service, salvos, repoTx } = montar({
+        convite: {
+          id: 'cv1',
+          email: 'x@x.com',
+          partnerPrepCourseId: 'c1',
+          status: StatusDoConvite.pendente,
+          expiraEm: EM_7_DIAS(),
+          roleId: 'r1',
+          role: FUNCAO,
+          roles: [FUNCAO],
+          convidadoPor: { firstName: 'A', lastName: 'B' },
+        },
+      });
+      expect(
+        (await erroDe(service.criar('gestor', 'y@x.com', ids)))?.getStatus(),
+      ).toBe(400);
+      expect(
+        (await erroDe(service.trocarFuncao('gestor', 'cv1', ids)))?.getStatus(),
+      ).toBe(400);
+      expect(salvos).toHaveLength(0);
+      expect(repoTx.update).not.toHaveBeenCalled();
+    },
+  );
 
   it('o admin do cursinho convida com função de admin', async () => {
     const { service, salvos } = montar({

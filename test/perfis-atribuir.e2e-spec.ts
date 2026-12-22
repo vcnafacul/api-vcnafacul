@@ -212,7 +212,19 @@ describe('Vários perfis: atribuir (066/07a)', () => {
 
   it.each([
     ['repetida', (c: { gestao: Role }) => [c.gestao.id, c.gestao.id]],
-    ['com 6', (c: { gestao: Role }) => Array(6).fill(c.gestao.id)],
+    // 6 DIFERENTES: iguais cairiam no "repetido" e o teto de 5 não rodaria
+    [
+      'com 6 diferentes',
+      (c: Record<string, Role>) =>
+        [
+          c.coordenacao,
+          c.gestao,
+          c.professor,
+          c.aComum,
+          c.zAdmin,
+          c.zGestao,
+        ].map((r) => r.id),
+    ],
   ])('lista %s ❌ 400', async (_, lista) => {
     const c = await cursinho();
     const coord = await membro(c.id, c.coordenacao);
