@@ -83,8 +83,11 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
    * O que inativar/reativar precisa (tickets-documentacao, card 02): a função
    * atual, a guardada e o cursinho de cada uma.
    */
-  async findOneParaAtivacao(id: string): Promise<Collaborator | null> {
-    return await this.repository
+  async findOneParaAtivacao(
+    id: string,
+    m?: EntityManager,
+  ): Promise<Collaborator | null> {
+    return await (m ? m.getRepository(Collaborator) : this.repository)
       .createQueryBuilder('entity')
       .leftJoinAndSelect('entity.user', 'user')
       .leftJoinAndSelect('user.roles', 'role')
@@ -100,23 +103,66 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
   }
 
   /** tickets/066 07c: inativa guardando as funções do cursinho, numa transação. */
-  async inativar(collaboratorId: string, funcoesIds: string[]): Promise<void> {
-    await this._entityManager.transaction(async (m) => {
-      await guardarFuncoes(m, collaboratorId, funcoesIds);
-      await m
-        .getRepository(Collaborator)
-        .update({ id: collaboratorId }, { actived: false });
+  /**
+   * tickets/066 07c: abre a transação da ativação e trava a linha do usuário
+   * alvo ANTES de `fn` — quem decide relê o colaborador dentro dela.
+   */
+  async naTravaDoUsuario<T>(
+    userId: string,
+    fn: (m: EntityManager) => Promise<T>,
+  ): Promise<T> {
+    return await this._entityManager.transaction(async (m) => {
+      await m.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [userId]);
+      return await fn(m);
     });
   }
 
-  /** tickets/066 07c: reativa limpando as funções guardadas. */
-  async reativar(collaboratorId: string): Promise<void> {
-    await this._entityManager.transaction(async (m) => {
-      await guardarFuncoes(m, collaboratorId, []);
-      await m
-        .getRepository(Collaborator)
-        .update({ id: collaboratorId }, { actived: true });
-    });
+  /**
+   * tickets/066 07c: inativa na transação `m` — guarda `funcoesIds` (as do
+   * cursinho), tira só as do cursinho (D6: a de plataforma fica) e marca
+   * inativo. Devolve os perfis que ficaram.
+   */
+  async inativar(
+    m: EntityManager,
+    e: { collaboratorId: string; userId: string; cursinhoId: string },
+    funcoesIds: string[],
+  ): Promise<{ id: string; name: string }[]> {
+    await guardarFuncoes(m, e.collaboratorId, funcoesIds);
+    const roles = await gravarPerfisNoEscopo(
+      m,
+      e.userId,
+      { cursinhoId: e.cursinhoId },
+      [],
+    );
+    await m
+      .getRepository(Collaborator)
+      .update({ id: e.collaboratorId }, { actived: false });
+    return roles;
+  }
+
+  /**
+   * tickets/066 07c: reativa na transação `m` — devolve `funcoesIds` (as
+   * guardadas que ainda são do cursinho), limpa a lista e marca ativo.
+   * Devolve os perfis que ficaram, ou `null` se não havia o que devolver.
+   */
+  async reativar(
+    m: EntityManager,
+    e: { collaboratorId: string; userId: string; cursinhoId: string },
+    funcoesIds: string[],
+  ): Promise<{ id: string; name: string }[] | null> {
+    const roles = funcoesIds.length
+      ? await gravarPerfisNoEscopo(
+          m,
+          e.userId,
+          { cursinhoId: e.cursinhoId },
+          funcoesIds,
+        )
+      : null;
+    await guardarFuncoes(m, e.collaboratorId, []);
+    await m
+      .getRepository(Collaborator)
+      .update({ id: e.collaboratorId }, { actived: true });
+    return roles;
   }
 
   /**
@@ -361,10 +407,18 @@ export async function guardarFuncoes(
       { id: collaboratorId },
       { roleBeforeInactive: (perfilPrincipal(roles) ?? null) as Role | null },
     );
-  await m.query(
-    'DELETE FROM collaborators_roles_before_inactive WHERE collaborator_id = ?',
+  // ⚠️ Só apaga se houver linha: DELETE que não acha nada trava o intervalo
+  // do índice e dois INSERTs ao mesmo tempo se matam (ver `gravarPerfis`).
+  const [temLinha] = await m.query(
+    'SELECT 1 AS existe FROM collaborators_roles_before_inactive WHERE collaborator_id = ? LIMIT 1',
     [collaboratorId],
   );
+  if (temLinha) {
+    await m.query(
+      'DELETE FROM collaborators_roles_before_inactive WHERE collaborator_id = ?',
+      [collaboratorId],
+    );
+  }
   if (ids.length) {
     await m.query(
       `INSERT INTO collaborators_roles_before_inactive (collaborator_id, role_id) VALUES ${ids

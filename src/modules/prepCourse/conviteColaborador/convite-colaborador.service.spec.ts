@@ -473,7 +473,7 @@ describe('ConviteColaboradorService — quem só gerencia colaboradores (correç
     );
   });
 
-  it('⚠️ 066/07b: a api antiga trocou só a role_id (lista velha com a de admin) — vale a role_id', async () => {
+  it('⚠️ 066/07b: a api antiga trocou só a role_id (lista velha com a de admin) — a escalada olha as duas', async () => {
     const { service } = montar({
       convite: {
         id: 'cv1',
@@ -487,9 +487,11 @@ describe('ConviteColaboradorService — quem só gerencia colaboradores (correç
         convidadoPor: { firstName: 'A', lastName: 'B' },
       },
     });
-    // a lista velha (admin) não vale: quem vale é a role_id (Professor) —
-    // cancelar não é barrado pela escalada
-    await expect(service.cancelar('gestor', 'cv1')).resolves.toBeUndefined();
+    // 066/07c: a escalada olha a lista E a role_id (o lado mais restritivo):
+    // com uma de admin em qualquer das duas, quem não é admin não mexe
+    expect((await erroDe(service.cancelar('gestor', 'cv1')))?.getStatus()).toBe(
+      403,
+    );
   });
 
   it.each([

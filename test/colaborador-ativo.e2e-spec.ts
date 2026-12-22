@@ -488,6 +488,26 @@ describe('Ativar e inativar colaborador (e2e)', () => {
       );
     });
 
+    it('⚠️ renomear uma guardada (muda quem é a principal por nome) e reativar: volta com as duas', async () => {
+      const c = await cursinho();
+      const coord = await membro(c.id, c.coordenacao);
+      const prof = await membro(c.id, c.professor);
+      await userRepository.definirPerfis(prof.userId, [
+        c.aComum.id, // "A-comum…" é a principal
+        c.professor.id,
+      ]);
+      await ativo(coord.token, prof.colabId, { actived: false }).expect(200);
+
+      await dataSource
+        .getRepository(Role)
+        .update({ id: c.aComum.id }, { name: `zz-renomeada ${Date.now()}` });
+
+      await ativo(coord.token, prof.colabId, { actived: true }).expect(200);
+      expect(await tabela(prof.userId)).toEqual(
+        [c.aComum.id, c.professor.id].sort(),
+      );
+    });
+
     it('reativar quando uma das guardadas foi apagada: volta com as que sobraram', async () => {
       const c = await cursinho();
       const coord = await membro(c.id, c.coordenacao);
@@ -539,6 +559,8 @@ describe('Ativar e inativar colaborador (e2e)', () => {
       expect(await tabela(comPerfil.userId)).toEqual(
         [plat.id, recomendado.id].sort(),
       );
+      // guarda só a do cursinho (não a de plataforma)
+      expect(await guardadas(comPerfil.colabId)).toEqual([c.professor.id]);
 
       const { body } = await request(app.getHttpServer())
         .get('/collaborator/ex-membros')

@@ -211,7 +211,7 @@ export class ConviteColaboradorService {
   async reenviar(quemPedeId: string, id: string): Promise<ConviteDtoOutput> {
     const cursinho = await this.cursinhoDe(quemPedeId);
     const convite = await this.pendenteDoCursinho(id, cursinho);
-    await this.semEscalada(quemPedeId, funcoesDoConvite(convite));
+    await this.semEscalada(quemPedeId, paraEscalada(convite));
 
     const { token, hash } = gerarTokenDeConvite();
     convite.tokenHash = hash;
@@ -256,7 +256,7 @@ export class ConviteColaboradorService {
     const cursinho = await this.cursinhoDe(quemPedeId);
     const convite = await this.pendenteDoCursinho(id, cursinho);
     const roles = await this.funcoesDoCursinho(roleIds, cursinho);
-    await this.semEscalada(quemPedeId, funcoesDoConvite(convite));
+    await this.semEscalada(quemPedeId, paraEscalada(convite));
     await this.semEscalada(quemPedeId, roles);
 
     // tickets/066 07b: só a principal e a lista, e só se ainda estiver pendente
@@ -297,7 +297,7 @@ export class ConviteColaboradorService {
   async cancelar(quemPedeId: string, id: string): Promise<void> {
     const cursinho = await this.cursinhoDe(quemPedeId);
     const convite = await this.pendenteDoCursinho(id, cursinho);
-    await this.semEscalada(quemPedeId, funcoesDoConvite(convite));
+    await this.semEscalada(quemPedeId, paraEscalada(convite));
 
     await this.repo.update(
       { id: convite.id },
@@ -718,17 +718,24 @@ export class ConviteColaboradorService {
 }
 
 /**
- * tickets/066 07b: as funções do convite. Até o card 09, a lista só vale se a
- * principal dela for a `role_id` gravada; senão cai na `role`. A api antiga
+ * tickets/066 07b: as funções do convite. Até o card 09, a lista só vale se
+ * tiver a `role_id` gravada; senão cai na `role`. A api antiga
  * (entre a migration e a troca da imagem, ou num rollback) grava só a
  * `role_id`: convite sem lista, ou com a lista velha depois de uma troca —
  * e a lista velha daria no aceite a função que foi tirada.
  */
 function funcoesDoConvite(c: ConviteColaborador): Role[] {
-  if (c.roles?.length && perfilPrincipal(c.roles)?.id === c.roleId) {
+  // ⚠️ Pertinência por id, não pela ordem dos nomes: renomear uma função
+  // muda quem é a principal (066/07c).
+  if (c.roles?.length && c.roles.some((r) => r.id === c.roleId)) {
     return c.roles;
   }
   return c.role ? [c.role] : [];
+}
+
+/** Para a escalada: a lista E a `role` — o lado mais restritivo. */
+function paraEscalada(c: ConviteColaborador): Role[] {
+  return [...(c.roles ?? []), ...(c.role ? [c.role] : [])];
 }
 
 /** Os nomes na ordem das saídas (o principal primeiro). */

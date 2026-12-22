@@ -29,6 +29,7 @@ describe('CollaboratorService — photo handling', () => {
     update: jest.Mock;
     inativar: jest.Mock;
     reativar: jest.Mock;
+    naTravaDoUsuario: jest.Mock;
   };
   let partnerPrepCourseService: { getByUserId: jest.Mock };
   let userRepository: {
@@ -53,8 +54,18 @@ describe('CollaboratorService — photo handling', () => {
       findOneBy: jest.fn(),
       findOneParaAtivacao: jest.fn(),
       update: jest.fn(),
-      inativar: jest.fn(),
-      reativar: jest.fn(),
+      // 066/07c: a transação só repassa um manager falso
+      naTravaDoUsuario: jest.fn(async (_u, fn) => fn({})),
+      inativar: jest.fn().mockResolvedValue([]),
+      // devolve os perfis que ficaram — aqui, só os pedidos
+      reativar: jest.fn(async (_m, _e, ids: string[]) =>
+        ids.length
+          ? ids.map((id) => ({
+              id,
+              name: id === 'r-prof' ? 'Professor' : id,
+            }))
+          : null,
+      ),
       cursinhoDoColaborador: jest.fn().mockResolvedValue('cursinho-A'),
     };
     partnerPrepCourseService = {
@@ -439,13 +450,16 @@ describe('CollaboratorService — photo handling', () => {
 
       const r = await service.changeActive('c-1', 'gestor', false);
 
-      expect(repository.inativar).toHaveBeenCalledWith('c-1', ['r-prof']);
-      expect(c.user.roles).toEqual([]);
-      expect(userRepository.definirPerfisNoEscopo).toHaveBeenCalledWith(
+      expect(repository.naTravaDoUsuario).toHaveBeenCalledWith(
         'u-1',
-        { cursinhoId: 'cursinho-A' },
-        [],
+        expect.any(Function),
       );
+      expect(repository.inativar).toHaveBeenCalledWith(
+        {},
+        { collaboratorId: 'c-1', userId: 'u-1', cursinhoId: 'cursinho-A' },
+        ['r-prof'],
+      );
+      expect(c.user.roles).toEqual([]);
       expect(r).toEqual({
         id: 'c-1',
         actived: false,
@@ -473,12 +487,11 @@ describe('CollaboratorService — photo handling', () => {
 
       const r = await service.changeActive('c-1', 'gestor', true);
 
-      expect(userRepository.definirPerfisNoEscopo).toHaveBeenCalledWith(
-        'u-1',
-        { cursinhoId: 'cursinho-A' },
+      expect(repository.reativar).toHaveBeenCalledWith(
+        {},
+        { collaboratorId: 'c-1', userId: 'u-1', cursinhoId: 'cursinho-A' },
         ['r-prof'],
       );
-      expect(repository.reativar).toHaveBeenCalledWith('c-1');
       expect(r).toMatchObject({
         actived: true,
         role: { id: 'r-prof', name: 'Professor' },
@@ -502,7 +515,11 @@ describe('CollaboratorService — photo handling', () => {
 
       expect(r).toMatchObject({ actived: true, funcaoRestaurada: false });
       expect(r.role).toEqual({ id: 'r-aluno', name: 'aluno' });
-      expect(userRepository.definirPerfisNoEscopo).not.toHaveBeenCalled();
+      expect(repository.reativar).toHaveBeenCalledWith(
+        {},
+        expect.anything(),
+        [],
+      );
     });
 
     it('função guardada de fora do cursinho não volta', async () => {
@@ -535,7 +552,6 @@ describe('CollaboratorService — photo handling', () => {
       expect(r.actived).toBe(true);
       expect(repository.inativar).not.toHaveBeenCalled();
       expect(repository.reativar).not.toHaveBeenCalled();
-      expect(userRepository.definirPerfisNoEscopo).not.toHaveBeenCalled();
       expect(logPartnerRepository.create).not.toHaveBeenCalled();
     });
 
@@ -547,7 +563,6 @@ describe('CollaboratorService — photo handling', () => {
       expect(e.getStatus()).toBe(403);
       expect(e.message).toBe('Esta pessoa não é colaboradora deste cursinho.');
       expect(repository.inativar).not.toHaveBeenCalled();
-      expect(userRepository.definirPerfisNoEscopo).not.toHaveBeenCalled();
     });
 
     it('colaborador inexistente → 404', async () => {
@@ -611,11 +626,11 @@ describe('CollaboratorService — photo handling', () => {
 
     it('não-admin inativa e reativa colaborador comum', async () => {
       quemPedeNaoAdmin();
-      repository.findOneParaAtivacao.mockResolvedValueOnce(colaborador());
+      repository.findOneParaAtivacao.mockResolvedValue(colaborador());
       expect((await service.changeActive('c-1', 'gestor', false)).actived).toBe(
         false,
       );
-      repository.findOneParaAtivacao.mockResolvedValueOnce(
+      repository.findOneParaAtivacao.mockResolvedValue(
         colaborador({
           actived: false,
           roleBeforeInactive: funcaoProfessor,
@@ -642,20 +657,16 @@ describe('CollaboratorService — photo handling', () => {
           roles: [funcaoProfessor, monitor, plataforma],
         },
       });
-      repository.findOneParaAtivacao.mockResolvedValueOnce(c);
+      repository.findOneParaAtivacao.mockResolvedValue(c);
       await service.changeActive('c-1', 'gestor', false);
       // guarda só as do cursinho; a troca é no escopo do cursinho (fica a de plataforma)
-      expect(repository.inativar).toHaveBeenCalledWith('c-1', [
-        'r-prof',
-        'r-mon',
-      ]);
-      expect(userRepository.definirPerfisNoEscopo).toHaveBeenLastCalledWith(
-        'u-1',
-        { cursinhoId: 'cursinho-A' },
-        [],
+      expect(repository.inativar).toHaveBeenCalledWith(
+        {},
+        expect.objectContaining({ cursinhoId: 'cursinho-A' }),
+        ['r-prof', 'r-mon'],
       );
 
-      repository.findOneParaAtivacao.mockResolvedValueOnce(
+      repository.findOneParaAtivacao.mockResolvedValue(
         colaborador({
           actived: false,
           roleBeforeInactive: monitor, // principal: menor nome
@@ -669,9 +680,9 @@ describe('CollaboratorService — photo handling', () => {
         }),
       );
       const r = await service.changeActive('c-1', 'gestor', true);
-      expect(userRepository.definirPerfisNoEscopo).toHaveBeenLastCalledWith(
-        'u-1',
-        { cursinhoId: 'cursinho-A' },
+      expect(repository.reativar).toHaveBeenLastCalledWith(
+        {},
+        expect.anything(),
         ['r-prof', 'r-mon'],
       );
       expect(r.funcaoRestaurada).toBe(true);
@@ -681,6 +692,48 @@ describe('CollaboratorService — photo handling', () => {
             'Colaborador A L reativado com as funções "Monitor", "Professor"',
         }),
       );
+    });
+
+    it('⚠️ 066/07c: renomear uma guardada (a principal por nome deixa de ser a coluna) não perde a lista', async () => {
+      const zelador = { ...funcaoProfessor, id: 'r-mon', name: 'Zelador' };
+      repository.findOneParaAtivacao.mockResolvedValue(
+        colaborador({
+          actived: false,
+          roleBeforeInactive: zelador, // era "Monitor" (a principal) ao inativar
+          rolesBeforeInactive: [funcaoProfessor, zelador],
+          user: { id: 'u-1', firstName: 'A', lastName: 'L', roles: [] },
+        }),
+      );
+      await service.changeActive('c-1', 'gestor', true);
+      expect(repository.reativar).toHaveBeenCalledWith({}, expect.anything(), [
+        'r-prof',
+        'r-mon',
+      ]);
+    });
+
+    it('066/07c: lista sem a coluna (a api antiga regravou só a coluna) → só a coluna', async () => {
+      const outra = { ...funcaoProfessor, id: 'r-outra', name: 'Outra' };
+      repository.findOneParaAtivacao.mockResolvedValue(
+        colaborador({
+          actived: false,
+          roleBeforeInactive: outra,
+          rolesBeforeInactive: [funcaoProfessor],
+          user: { id: 'u-1', firstName: 'A', lastName: 'L', roles: [] },
+        }),
+      );
+      await service.changeActive('c-1', 'gestor', true);
+      expect(repository.reativar).toHaveBeenCalledWith({}, expect.anything(), [
+        'r-outra',
+      ]);
+    });
+
+    it('⚠️ 066/07c: o colaborador mudou entre a leitura e a trava → 409, sem gravar', async () => {
+      repository.findOneParaAtivacao
+        .mockResolvedValueOnce(colaborador())
+        .mockResolvedValueOnce(colaborador({ actived: false }));
+      const e = await erro(service.changeActive('c-1', 'gestor', false));
+      expect(e.getStatus()).toBe(409);
+      expect(repository.inativar).not.toHaveBeenCalled();
     });
 
     it('⚠️ 066/07c: não-admin não reativa quem tem UMA guardada de admin (não a principal)', async () => {
@@ -787,6 +840,33 @@ describe('CollaboratorService — photo handling', () => {
         400,
       );
       expect(repo().excluir).not.toHaveBeenCalled();
+    });
+
+    it('⚠️ 066/07c: inativo com [A-Professor, Z-admin] guardadas — não-admin 403; admin guarda as duas', async () => {
+      const aProf = { ...funcaoProfessor, name: 'A-Professor' };
+      const zAdmin = { ...funcaoAdmin, name: 'Z-Coordenação' };
+      const inativo = () =>
+        colaborador({
+          actived: false,
+          roleBeforeInactive: aProf,
+          rolesBeforeInactive: [aProf, zAdmin],
+          user: { id: 'u-1', firstName: 'A', lastName: 'L', roles: [] },
+        });
+      userRepository.findOneBy.mockResolvedValueOnce({
+        id: 'gestor',
+        roles: [{ gerenciarPermissoesCursinho: false }],
+      });
+      repository.findOneParaAtivacao.mockResolvedValue(inativo());
+      const e = await status(service.excluir('c-1', 'gestor'));
+      expect(e).toBe(403);
+      expect(repo().excluir).not.toHaveBeenCalled();
+
+      await service.excluir('c-1', 'gestor');
+      expect(repo().excluir).toHaveBeenCalledWith(
+        expect.objectContaining({
+          funcoesAnterioresIds: ['r-prof', 'r-admin'],
+        }),
+      );
     });
 
     it('inativo: a função guardada é a de antes da inativação', async () => {
