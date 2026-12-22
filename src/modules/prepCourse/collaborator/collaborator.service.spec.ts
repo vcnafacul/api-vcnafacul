@@ -736,6 +736,25 @@ describe('CollaboratorService — photo handling', () => {
       expect(repository.inativar).not.toHaveBeenCalled();
     });
 
+    it('⚠️ 066/07c: o alvo virou admin entre a leitura e a trava → quem não é admin recebe 403, sem gravar', async () => {
+      quemPedeNaoAdmin();
+      repository.findOneParaAtivacao
+        .mockResolvedValueOnce(colaborador())
+        .mockResolvedValueOnce(
+          colaborador({
+            user: {
+              id: 'u-1',
+              firstName: 'A',
+              lastName: 'L',
+              roles: [funcaoProfessor, funcaoAdmin],
+            },
+          }),
+        );
+      const e = await erro(service.changeActive('c-1', 'gestor', false));
+      expect(e.getStatus()).toBe(403);
+      expect(repository.inativar).not.toHaveBeenCalled();
+    });
+
     it('⚠️ 066/07c: não-admin não reativa quem tem UMA guardada de admin (não a principal)', async () => {
       quemPedeNaoAdmin();
       repository.findOneParaAtivacao.mockResolvedValue(
