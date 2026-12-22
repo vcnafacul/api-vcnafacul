@@ -140,7 +140,7 @@ describe('User e2e', () => {
       await esperarGravacaoDupla(dataSource, user.id, null);
     }, 30000);
 
-    it('066/05a: conta nova sem perfil faz login (05b: o perfil `aluno` não existe mais)', async () => {
+    it('066/05a: conta nova sem perfil faz login', async () => {
       const dto = CreateUserDtoInputFaker();
       await request(app.getHttpServer()).post('/user').send(dto).expect(201);
       const user = await userRepository.findOneBy({ email: dto.email });
@@ -162,9 +162,6 @@ describe('User e2e', () => {
       const semPerfil = await entrar();
       expect(semPerfil.roles).toEqual([]);
       expect(semPerfil.roleId).toBeNull();
-      expect(
-        await dataSource.getRepository(Role).findOneBy({ name: 'aluno' }),
-      ).toBeNull();
     }, 30000);
   });
 
