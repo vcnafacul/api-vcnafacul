@@ -17,10 +17,24 @@ import { MigrationInterface, QueryRunner } from 'typeorm';
  *   voltam aqui (o `down` do 09c1 as devolve).
  *
  * ⚠️ Deploy: a 1.20.0 no ar não lê as colunas (select: false), mas ainda as
- * grava; entre o DROP e a troca da imagem, criar/trocar convite, trocar perfil
- * e inativar/reativar/excluir dão erro (segundos; nada fica pela metade — a
- * transação volta). Rollback: `migration:revert` com a imagem nova antes de
- * voltar para a 1.20.0.
+ * cita ao gravar — nos UPDATEs e em todo INSERT de User, Collaborator e
+ * convite (o TypeORM põe as colunas `select: false` no INSERT). Entre o DROP
+ * e a troca da imagem (segundos), dão erro: cadastro (também pelo Google e
+ * pelo convite), aceite e criação/troca de convite, troca de perfil,
+ * inativar/reativar/excluir colaborador e criar/atualizar representante do
+ * cursinho. Leituras não quebram. A transação volta: nada fica pela metade.
+ * Fazer em horário calmo.
+ *
+ * ⚠️ Rollback: **não** seguir só o `./deploy.sh rollback api` que o script
+ * sugere — ele roda `migration:run` com a imagem antiga, não desfaz o DROP, e a
+ * 1.20.0 sobe sem conseguir gravar. Primeiro o revert com a imagem **nova**
+ * (só ela conhece esta migration), depois o rollback:
+ *   cd ~/stack   # prod: -f docker-compose.prod.yml; homol: .homol.yml
+ *   API_TAG=<tag nova> docker compose -p vcnafacul --env-file .tags.env \
+ *     -f docker-compose.prod.yml --profile migrate run --rm api-migrate \
+ *     "node --require ts-node/register ./node_modules/typeorm/cli.js \
+ *      -d db/data-source-cli.js migration:revert"
+ *   ./deploy.sh rollback api
  */
 export class ApagarColunasDoPerfilUnico1797979433893
   implements MigrationInterface
