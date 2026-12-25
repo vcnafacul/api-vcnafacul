@@ -258,6 +258,46 @@ describe('Dados pessoais do colaborador (e2e)', () => {
       expect(r.body).toEqual({ id, description: 'Professora' });
     }, 30000);
 
+    it('⚠️ descrição só aceita texto: objeto não grava outras colunas', async () => {
+      const { user } = await cenario();
+      const outro = await cenario();
+      const headers = await auth(user.id);
+      const linha = async () =>
+        (
+          await dataSource.query(
+            'SELECT * FROM collaborators WHERE user_id = ?',
+            [user.id],
+          )
+        )[0];
+      const antes = await linha();
+      const trocar = (corpo: object) =>
+        request(app.getHttpServer())
+          .patch(`/collaborator/${antes.id}/description`)
+          .set(headers)
+          .send(corpo);
+
+      for (const corpo of [
+        {
+          description: {
+            actived: 1,
+            first_name: 'Trocado',
+            partner_prep_course_id: outro.cursinhoId,
+          },
+        },
+        { description: ['a'] },
+        { description: null },
+        { description: 'x'.repeat(256) },
+        {},
+      ]) {
+        await trocar(corpo).expect(400);
+      }
+      expect(await linha()).toEqual(antes);
+
+      await trocar({ description: 'x'.repeat(255) }).expect(200);
+      await trocar({ description: '' }).expect(200);
+      expect((await linha()).description).toBe('');
+    }, 30000);
+
     it('⚠️ mudar o nome durante o envio da foto: ficam os dois, o nome novo e a foto', async () => {
       const { user } = await cenario();
       const headers = await auth(user.id);

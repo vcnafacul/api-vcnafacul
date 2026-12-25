@@ -24,6 +24,7 @@ import { JwtAuthGuard } from 'src/shared/guards/jwt-auth.guard';
 import { PermissionsGuard } from 'src/shared/guards/permission.guard';
 import { CollaboratorService } from './collaborator.service';
 import { ChangeActiveDtoInput } from './dtos/change-active.dto.input';
+import { ChangeDescriptionDtoInput } from './dtos/change-description.dto.input';
 import { CollaboratorPersonalDataDtoInput } from './dtos/collaborator-personal-data.dto.input';
 import { ExcluirColaboradorDtoInput } from './dtos/excluir-colaborador.dto.input';
 import { UpdateCollaboratorFrentesDtoInput } from './dtos/update-collaborator-frentes.dto.input';
@@ -157,10 +158,7 @@ export class CollaboratorController {
   @SetMetadata(PermissionsGuard.name, Permissions.gerenciarColaboradores)
   async changeDescription(
     @Param('id') id: string,
-    @Body()
-    body: {
-      description: string;
-    },
+    @Body() body: ChangeDescriptionDtoInput,
     @Req() req: Request,
   ) {
     return await this.service.changeDescription(
