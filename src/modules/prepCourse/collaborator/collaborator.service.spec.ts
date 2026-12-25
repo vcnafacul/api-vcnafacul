@@ -26,7 +26,7 @@ describe('CollaboratorService — photo handling', () => {
     findOneByUserId: jest.Mock;
     findOneBy: jest.Mock;
     findOneParaAtivacao: jest.Mock;
-    update: jest.Mock;
+    atualizarCampos: jest.Mock;
     inativar: jest.Mock;
     reativar: jest.Mock;
     naTravaDoUsuario: jest.Mock;
@@ -53,7 +53,7 @@ describe('CollaboratorService — photo handling', () => {
       findOneByUserId: jest.fn(),
       findOneBy: jest.fn(),
       findOneParaAtivacao: jest.fn(),
-      update: jest.fn(),
+      atualizarCampos: jest.fn(),
       // 066/07c: a transação só repassa um manager falso
       naTravaDoUsuario: jest.fn(async (_u, fn) => fn({})),
       inativar: jest.fn().mockResolvedValue([]),
@@ -152,8 +152,9 @@ describe('CollaboratorService — photo handling', () => {
         undefined,
         'collaborators',
       );
-      expect(repository.update).toHaveBeenCalledWith(
-        expect.objectContaining({ photo: 'new-key.jpg' }),
+      expect(repository.atualizarCampos).toHaveBeenCalledWith(
+        expect.any(String),
+        { photo: 'new-key.jpg' },
       );
       expect(cache.set).toHaveBeenCalledWith(
         'collaborator:photo:new-key.jpg',
@@ -292,9 +293,9 @@ describe('CollaboratorService — photo handling', () => {
         undefined,
         'collaborators',
       );
-      expect(repository.update).toHaveBeenCalledWith(
-        expect.objectContaining({ photo: 'admin-key.jpg' }),
-      );
+      expect(repository.atualizarCampos).toHaveBeenCalledWith('c-9', {
+        photo: 'admin-key.jpg',
+      });
       expect(result).toBe('admin-key.jpg');
     });
   });
@@ -322,9 +323,9 @@ describe('CollaboratorService — photo handling', () => {
       expect(cache.del).toHaveBeenCalledWith(
         'collaborator:photo:collaborators/x.jpg',
       );
-      expect(repository.update).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 'c-10', photo: null }),
-      );
+      expect(repository.atualizarCampos).toHaveBeenCalledWith('c-10', {
+        photo: null,
+      });
     });
 
     it('is a no-op when the collaborator has no photo', async () => {
@@ -333,7 +334,7 @@ describe('CollaboratorService — photo handling', () => {
         true,
       );
       expect(blobService.deleteFile).not.toHaveBeenCalled();
-      expect(repository.update).not.toHaveBeenCalled();
+      expect(repository.atualizarCampos).not.toHaveBeenCalled();
     });
   });
 
@@ -370,6 +371,10 @@ describe('CollaboratorService — photo handling', () => {
     it('trocar a descrição também limpa', async () => {
       repository.findOneBy.mockResolvedValue({ id: 'c-1', description: '' });
       await service.changeDescription('c-1', 'gestor', 'Coordenação');
+      // só a descrição: gravar a entidade inteira desfaria um nome recém-mudado
+      expect(repository.atualizarCampos).toHaveBeenCalledWith('c-1', {
+        description: 'Coordenação',
+      });
       expect(cache.del).toHaveBeenCalledWith(chave);
     });
 
@@ -766,7 +771,7 @@ describe('CollaboratorService — photo handling', () => {
       repository.cursinhoDoColaborador.mockResolvedValue('cursinho-B');
       const e = await erro(service.changeDescription('c-1', 'gestor', 'x'));
       expect(e.getStatus()).toBe(404);
-      expect(repository.update).not.toHaveBeenCalled();
+      expect(repository.atualizarCampos).not.toHaveBeenCalled();
     });
   });
 

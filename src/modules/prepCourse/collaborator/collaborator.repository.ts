@@ -367,6 +367,18 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
   }
 
   /**
+   * Grava só os campos dados. ⚠️ O `update(entity)` herdado salva a entidade
+   * inteira: com o nome editável pela própria pessoa, quem leu antes (ex.: o
+   * envio da foto) devolveria o nome antigo.
+   */
+  async atualizarCampos(
+    id: string,
+    campos: Partial<Pick<Collaborator, 'photo' | 'description'>>,
+  ): Promise<void> {
+    await this.repository.update({ id }, campos);
+  }
+
+  /**
    * tickets/074 06: a própria pessoa muda nome e telefone; quem mudou e quais
    * campos ficam em `audit_logs`, na mesma transação. O telefone é mascarado:
    * a auditoria não é lugar de guardar contato.

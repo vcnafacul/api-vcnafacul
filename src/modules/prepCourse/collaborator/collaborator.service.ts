@@ -207,8 +207,7 @@ export class CollaboratorService extends BaseService<Collaborator> {
     if (!fileName) {
       throw new HttpException('error to upload file', HttpStatus.BAD_REQUEST);
     }
-    collaborator.photo = fileName;
-    await this.repository.update(collaborator);
+    await this.repository.atualizarCampos(collaborator.id, { photo: fileName });
     await this.limparCacheDaPagina(collaborator.id);
     const buffer = await this.blobService.getFile(
       fileName,
@@ -246,8 +245,7 @@ export class CollaboratorService extends BaseService<Collaborator> {
       this.envService.get('BUCKET_DOC'),
     );
     await this.cache.del(`collaborator:photo:${collaborator.photo}`);
-    collaborator.photo = null;
-    await this.repository.update(collaborator);
+    await this.repository.atualizarCampos(collaborator.id, { photo: null });
     await this.limparCacheDaPagina(collaborator.id);
     return true;
   }
@@ -563,12 +561,10 @@ export class CollaboratorService extends BaseService<Collaborator> {
 
   async changeDescription(id: string, quemPedeId: string, description: string) {
     await this.garantirDoCursinho(id, quemPedeId);
-    const collaborator = await this.repository.findOneBy({ id });
-    collaborator.description = description;
-    await this.repository.update(collaborator);
-    await this.limparCacheDaPagina(collaborator.id);
+    await this.repository.atualizarCampos(id, { description });
+    await this.limparCacheDaPagina(id);
     // ⚠️ Nunca a entidade: o `user` vem junto, com o hash da senha.
-    return { id: collaborator.id, description: collaborator.description };
+    return { id, description };
   }
 
   /**

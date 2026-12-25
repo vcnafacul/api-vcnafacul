@@ -17,6 +17,7 @@ import { User } from 'src/modules/user/user.entity';
 import { UserRepository } from 'src/modules/user/user.repository';
 import { UserService } from 'src/modules/user/user.service';
 import { FormService } from 'src/modules/vcnafacul-form/form/form.service';
+import { S3Service } from 'src/shared/services/blob/s3-service';
 import { EmailService } from 'src/shared/services/email/email.service';
 import { DiscordWebhook } from 'src/shared/services/webhooks/discord';
 import * as request from 'supertest';
@@ -255,6 +256,134 @@ describe('Dados pessoais do colaborador (e2e)', () => {
         .send({ description: 'Professora' });
       expect(r.status).toBe(200);
       expect(r.body).toEqual({ id, description: 'Professora' });
+    }, 30000);
+
+    it('⚠️ mudar o nome durante o envio da foto: ficam os dois, o nome novo e a foto', async () => {
+      const { user } = await cenario();
+      const headers = await auth(user.id);
+      // no prototype: o serviço de arquivos é instanciado por módulo
+      const envio = jest
+        .spyOn(S3Service.prototype, 'uploadFile')
+        .mockImplementationOnce(async () => {
+          await request(app.getHttpServer())
+            .patch('/collaborator/me')
+            .set(headers)
+            .send({ firstName: 'Bia', lastName: 'Reis', phone: '11977776666' })
+            .expect(200);
+          return 'collaborators/nova.jpg';
+        });
+      const leitura = jest
+        .spyOn(S3Service.prototype, 'getFile')
+        .mockResolvedValue({ buffer: '', contentType: 'image/jpeg' } as never);
+      try {
+        await request(app.getHttpServer())
+          .patch('/collaborator/photo')
+          .set(headers)
+          .attach('file', Buffer.from('x'), 'foto.jpg')
+          .expect(200);
+      } finally {
+        envio.mockRestore();
+        leitura.mockRestore();
+      }
+      const c = await dataSource
+        .getRepository(Collaborator)
+        .findOneBy({ user: { id: user.id } });
+      expect(c).toMatchObject({
+        firstName: 'Bia',
+        lastName: 'Reis',
+        useSocialName: false,
+        photo: 'collaborators/nova.jpg',
+      });
+    }, 30000);
+
+    it('convites: gestor no e-mail e em "por", e os logs do aceite e do cadastro', async () => {
+      const { user, cursinhoId } = await cenario();
+      const headers = await auth(user.id);
+      const enviar = EmailService.prototype
+        .sendConviteColaborador as unknown as jest.Mock;
+      const funcao = await partnerPrepCourseService.createRole(
+        { name: `Professor ${Date.now()}`, base: false } as any,
+        user.id,
+      );
+      const convidar = async (email: string) => {
+        enviar.mockClear();
+        const { body } = await request(app.getHttpServer())
+          .post('/convites-colaborador')
+          .set(headers)
+          .send({ email, roleIds: [funcao.id] })
+          .expect(201);
+        expect(body.convidadoPor).toBe('Nina Lima');
+        expect(enviar.mock.calls[0][0].nomeGestor).toBe('Nina Lima');
+        return body.id as string;
+      };
+      const logs = async (trecho: string) =>
+        (
+          await dataSource.query(
+            `SELECT description FROM log_partner
+              WHERE partner_id = ? AND description LIKE ?`,
+            [cursinhoId, `%${trecho}%`],
+          )
+        ).map((l: { description: string }) => l.description);
+
+      // quem já tem conta: o log usa o nome informado no aceite
+      const convidada = await novoUsuario();
+      const id = await convidar(convidada.email);
+      enviar.mockClear();
+      const reenviado = await request(app.getHttpServer())
+        .post(`/convites-colaborador/${id}/reenviar`)
+        .set(headers)
+        .expect(201);
+      expect(reenviado.body.convidadoPor).toBe('Nina Lima');
+      const { nomeGestor, token } = enviar.mock.calls[0][0];
+      expect(nomeGestor).toBe('Nina Lima');
+      const trocado = await request(app.getHttpServer())
+        .patch(`/convites-colaborador/${id}`)
+        .set(headers)
+        .send({ roleIds: [funcao.id] })
+        .expect(200);
+      expect(trocado.body.convidadoPor).toBe('Nina Lima');
+      const lista = await get(user.id, '/convites-colaborador');
+      expect(lista.map((c: any) => c.convidadoPor)).toEqual(['Nina Lima']);
+
+      await request(app.getHttpServer())
+        .post('/convites-colaborador/aceitar')
+        .set(await auth(convidada.id))
+        .send({
+          token,
+          dados: { firstName: 'Bia', lastName: 'Reis', phone: '11977776666' },
+        })
+        .expect(201);
+      expect(await logs('aceitou o convite')).toEqual([
+        expect.stringMatching(/^Bia Reis \(/),
+      ]);
+
+      // conta nova pelo convite: o nome social informado no cadastro
+      const nova = { ...CreateUserDtoInputFaker(), socialName: 'Lua' };
+      await convidar(nova.email);
+      await request(app.getHttpServer())
+        .post('/convites-colaborador/cadastrar')
+        .send({ ...nova, token: enviar.mock.calls[0][0].token })
+        .expect(201);
+      expect(await logs('criou a conta pelo convite')).toEqual([
+        expect.stringMatching(new RegExp(`^Lua ${nova.lastName} \\(`)),
+      ]);
+    }, 30000);
+
+    it('log da troca de representante: nome do colaborador que já é do cursinho', async () => {
+      const { cursinhoId } = await cenario();
+      const novo = await novoUsuario();
+      await inserirColaborador(dataSource, { userId: novo.id, cursinhoId });
+      await partnerPrepCourseService.updateRepresentative(cursinhoId, novo.id);
+      const linhas = await dataSource.query(
+        `SELECT description FROM log_partner
+          WHERE partner_id = ? AND description LIKE 'Representante alterado%'`,
+        [cursinhoId],
+      );
+      expect(linhas).toEqual([
+        {
+          description: `Representante alterado para Colaborador Teste (${novo.email})`,
+        },
+      ]);
     }, 30000);
 
     it('representante: detalhe e lista de cursinhos', async () => {

@@ -77,7 +77,8 @@ const montar = (
     {
       findOneByUserId: jest.fn().mockResolvedValue(opcoes.colaborador ?? null),
       nomesNoCursinho: jest.fn(
-        async (ids: string[]) => new Map(ids.map((id) => [id, 'Carla Admin'])),
+        // diferente do nome da conta (tickets/074 06)
+        async (ids: string[]) => new Map(ids.map((id) => [id, 'Nina Lima'])),
       ),
     } as any,
     {
@@ -122,12 +123,13 @@ describe('ConviteColaboradorService.criar', () => {
       status: StatusDoConvite.pendente,
     });
     expect(saida.situacao).toBe('pendente');
+    expect(saida.convidadoPor).toBe('Nina Lima');
     expect(emailService.sendConviteColaborador).toHaveBeenCalledWith(
       expect.objectContaining({
         email: 'ana@x.com',
         temConta: false,
         funcao: 'Professor',
-        nomeGestor: 'Carla Admin',
+        nomeGestor: 'Nina Lima',
       }),
     );
   });
@@ -281,7 +283,7 @@ describe('ConviteColaboradorService — pendente', () => {
     tokenHash: 'hash-antigo',
     expiraEm: EM_7_DIAS(),
     roles: [FUNCAO],
-    convidadoPor: { firstName: 'Carla', lastName: 'Admin' },
+    convidadoPorId: 'gestor',
   });
 
   it('⚠️ reenviar gera token NOVO — o hash antigo sai, o link anterior morre', async () => {
@@ -399,7 +401,7 @@ describe('ConviteColaboradorService — quem só gerencia colaboradores (correç
         status: StatusDoConvite.pendente,
         expiraEm: EM_7_DIAS(),
         roles: [FUNCAO_ADMIN],
-        convidadoPor: { firstName: 'A', lastName: 'B' },
+        convidadoPorId: 'gestor',
       },
     });
 
@@ -423,7 +425,7 @@ describe('ConviteColaboradorService — quem só gerencia colaboradores (correç
         status: StatusDoConvite.pendente,
         expiraEm: EM_7_DIAS(),
         roles: [FUNCAO, ADMIN_Z],
-        convidadoPor: { firstName: 'A', lastName: 'B' },
+        convidadoPorId: 'gestor',
       },
     });
     for (const acao of [
@@ -446,7 +448,7 @@ describe('ConviteColaboradorService — quem só gerencia colaboradores (correç
         status: StatusDoConvite.pendente,
         expiraEm: EM_7_DIAS(),
         roles: [FUNCAO],
-        convidadoPor: { firstName: 'A', lastName: 'B' },
+        convidadoPorId: 'gestor',
       },
     });
     (service as any).roleService.findOneByIdWithPartner = jest.fn(
@@ -474,7 +476,7 @@ describe('ConviteColaboradorService — quem só gerencia colaboradores (correç
           status: StatusDoConvite.pendente,
           expiraEm: EM_7_DIAS(),
           roles: [FUNCAO],
-          convidadoPor: { firstName: 'A', lastName: 'B' },
+          convidadoPorId: 'gestor',
         },
       });
       expect(
