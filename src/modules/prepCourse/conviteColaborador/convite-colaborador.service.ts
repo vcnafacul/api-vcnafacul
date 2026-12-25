@@ -332,13 +332,13 @@ export class ConviteColaboradorService {
    * ⚠️ **O email do convite tem de ser o da conta** — senão quem recebe o link
    * encaminhado entra no cursinho com a conta dele.
    *
-   * `dados` é o nome e o telefone do colaborador (tickets/074 02); sem ele,
-   * são copiados da conta.
+   * `dados` é o nome e o telefone do colaborador, que a pessoa preenche no
+   * aceite — a conta não é copiada (tickets/074 02 e 05).
    */
   async aceitar(
     userId: string,
     token: string,
-    dados?: CollaboratorPersonalDataDtoInput,
+    dados: CollaboratorPersonalDataDtoInput,
   ): Promise<void> {
     const convite = await this.pelaChave(token);
     const situacao = situacaoDoConvite(convite, new Date());
@@ -491,7 +491,8 @@ export class ConviteColaboradorService {
       await this.dataSource.transaction(async (manager) => {
         const usuario = await criarConta(manager);
         userId = usuario.id;
-        await this.vincular(manager, convite, usuario.id);
+        // conta nova: os dados são os que a pessoa acabou de preencher
+        await this.vincular(manager, convite, usuario.id, usuario);
       });
     } catch (erro) {
       throw this.traduzirCorrida(erro);
@@ -515,7 +516,7 @@ export class ConviteColaboradorService {
     manager: EntityManager,
     convite: ConviteColaborador,
     userId: string,
-    dados?: CollaboratorPersonalDataDtoInput,
+    dados: Parameters<typeof dadosPessoaisDoUsuario>[0],
   ): Promise<void> {
     const { affected } = await manager
       .getRepository(ConviteColaborador)
@@ -529,11 +530,6 @@ export class ConviteColaboradorService {
         HttpStatus.CONFLICT,
       );
     }
-    // tickets/074 02: sem `dados` (conta nova, ou client antigo até o card 05)
-    // vêm da conta. Lida no `manager`: no cadastro ela nasce nesta transação.
-    const origem =
-      dados ??
-      (await manager.getRepository(User).findOneByOrFail({ id: userId }));
     await manager.getRepository(Collaborator).save(
       manager.getRepository(Collaborator).create({
         user: { id: userId } as User,
@@ -541,7 +537,7 @@ export class ConviteColaboradorService {
           id: convite.partnerPrepCourseId,
         } as PartnerPrepCourse,
         description: '',
-        ...dadosPessoaisDoUsuario(origem),
+        ...dadosPessoaisDoUsuario(dados),
       }),
     );
     // tickets/066 07b (D6): as funções do convite entram; quem já tinha

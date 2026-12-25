@@ -36,6 +36,7 @@ import { CreateGeoDTOInputFaker } from './faker/create-geo.dto.input.faker';
 import { CreateInscriptionCourseDTOInputFaker } from './faker/create-inscription-course.dto.faker';
 import { createStudentCourseDTOInputFaker } from './faker/create-student-course.dto.input.faker';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
+import { DADOS_DO_COLABORADOR } from './utils/colaborador';
 import { createNestAppTest } from './utils/createNestAppTest';
 import { atualizarComPerfil } from './utils/gravacao-dupla';
 
@@ -880,6 +881,7 @@ describe('AttendanceRecord (e2e)', () => {
         await atualizarComPerfil(userRepository, user, funcao as any);
         await db.getRepository(Collaborator).save(
           Object.assign(new Collaborator(), {
+            ...DADOS_DO_COLABORADOR,
             user,
             partnerPrepCourse: { id: cursinho.id },
             actived: true,

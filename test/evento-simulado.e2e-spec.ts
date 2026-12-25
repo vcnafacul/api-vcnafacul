@@ -11,6 +11,7 @@ import { ProvaNosEventosRepository } from 'src/modules/simulado/prova/cursinho/p
 import { DiscordWebhook } from 'src/shared/services/webhooks/discord';
 import * as request from 'supertest';
 import { DataSource } from 'typeorm';
+import { inserirColaborador } from './utils/colaborador';
 import { createNestAppTest } from './utils/createNestAppTest';
 
 jest.mock('src/shared/services/webhooks/discord.ts');
@@ -162,12 +163,9 @@ describe('Eventos de simulado (e2e)', () => {
 
   const colaborador = async (cursinhoId: string, permissoes: string[]) => {
     const u = await usuario(permissoes);
-    const id = randomUUID();
-    await db.query(
-      `INSERT INTO collaborators (id, user_id, partner_prep_course_id, actived) VALUES (?, ?, ?, 1)`,
-      [id, u, cursinhoId],
+    ids.colaboradores.push(
+      await inserirColaborador(db, { userId: u, cursinhoId }),
     );
-    ids.colaboradores.push(id);
     return u;
   };
 

@@ -20,6 +20,7 @@ import { FormService } from 'src/modules/vcnafacul-form/form/form.service';
 import { EmailService } from 'src/shared/services/email/email.service';
 import { DiscordWebhook } from 'src/shared/services/webhooks/discord';
 import * as request from 'supertest';
+import { DADOS_DO_COLABORADOR } from './utils/colaborador';
 import { atualizarComPerfil, perfisDoUsuario } from './utils/gravacao-dupla';
 import { DataSource } from 'typeorm';
 import { CreateGeoDTOInputFaker } from './faker/create-geo.dto.input.faker';
@@ -140,6 +141,7 @@ describe('Vários perfis: atribuir (066/07a)', () => {
     await atualizarComPerfil(userRepository, user, funcao);
     const colab = await dataSource.getRepository(Collaborator).save(
       Object.assign(new Collaborator(), {
+        ...DADOS_DO_COLABORADOR,
         user,
         partnerPrepCourse: { id: cursinhoId } as PartnerPrepCourse,
         actived: true,

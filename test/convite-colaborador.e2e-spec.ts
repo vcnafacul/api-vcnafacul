@@ -25,7 +25,9 @@ import * as request from 'supertest';
 import {
   atualizarComPerfil,
   esperarGravacaoDupla,
+  perfisDoUsuario,
 } from './utils/gravacao-dupla';
+import { DADOS_DO_COLABORADOR } from './utils/colaborador';
 import { DataSource, EntityManager } from 'typeorm';
 import { CreateGeoDTOInputFaker } from './faker/create-geo.dto.input.faker';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
@@ -325,7 +327,11 @@ describe('Convite de colaborador (e2e)', () => {
       sendConviteColaborador: jest.Mock;
     };
 
-  const aceitar = (tokenDeLogin: string, token: string, dados?: unknown) =>
+  const aceitar = (
+    tokenDeLogin: string,
+    token: string,
+    dados: unknown = DADOS_DO_COLABORADOR,
+  ) =>
     request(app.getHttpServer())
       .post('/convites-colaborador/aceitar')
       .set({ Authorization: `Bearer ${tokenDeLogin}` })
@@ -364,7 +370,6 @@ describe('Convite de colaborador (e2e)', () => {
       admin.id,
     );
     expect((colaborador as any).partnerPrepCourse.id).toBe(cursinhoDoAdmin.id);
-    await esperarDadosDaConta(convidada.id);
   }, 30000);
 
   describe('dados do colaborador no aceite (074/02)', () => {
@@ -424,6 +429,27 @@ describe('Convite de colaborador (e2e)', () => {
         ...gravados,
         lastName: 'Lima',
       });
+    }, 30000);
+
+    it('⚠️ sem `dados` → 400 com o motivo: convite pendente, sem colaborador, perfis intactos (074/05)', async () => {
+      const { tokenDeLogin, tokenDoConvite, convidada } =
+        await convidarQuemTemConta();
+      const perfis = await perfisDoUsuario(dataSource, convidada.id);
+
+      for (const ausente of [{}, { dados: null }]) {
+        const { body } = await request(app.getHttpServer())
+          .post('/convites-colaborador/aceitar')
+          .set({ Authorization: `Bearer ${tokenDeLogin}` })
+          .send({ token: tokenDoConvite, ...ausente })
+          .expect(400);
+        expect([body.message].flat()).toContain(
+          'Preencha seus dados para aceitar o convite',
+        );
+      }
+
+      expect(await pendentes(convidada.email.toLowerCase())).toBe(1);
+      expect(await me(tokenDeLogin)).not.toHaveProperty('dadosDoColaborador');
+      expect(await perfisDoUsuario(dataSource, convidada.id)).toEqual(perfis);
     }, 30000);
 
     it('⚠️ dado inválido → 400, e o convite segue pendente', async () => {
@@ -613,6 +639,24 @@ describe('Convite de colaborador (e2e)', () => {
     expect(await nomeSocialDoColaborador(usuario.id)).toEqual([
       { social_name: 'Nina', use_social_name: 1 },
     ]);
+  }, 30000);
+
+  it('⚠️ nome só com espaços no cadastro: 400 sem criar conta; com espaço sobrando, apara', async () => {
+    const { dados, tokenDoConvite } = await convidarQuemNaoTemConta();
+    const email = dados.email.toLowerCase();
+
+    for (const invalido of [{ firstName: '   ' }, { lastName: '   ' }]) {
+      await cadastrar(tokenDoConvite, { ...dados, ...invalido }).expect(400);
+    }
+    expect(await userRepository.findOneBy({ email })).toBeNull();
+    expect(await pendentes(email)).toBe(1);
+
+    await cadastrar(tokenDoConvite, { ...dados, firstName: ' Ana ' }).expect(
+      201,
+    );
+    const usuario = await userRepository.findOneBy({ email });
+    expect(usuario.firstName).toBe('Ana');
+    await esperarDadosDaConta(usuario.id);
   }, 30000);
 
   it('⚠️ sem a etapa de confirmar email — entra com a senha na hora', async () => {

@@ -10,6 +10,7 @@ import { PermissionsGuard } from 'src/shared/guards/permission.guard';
 import { DiscordWebhook } from 'src/shared/services/webhooks/discord';
 import * as request from 'supertest';
 import { DataSource } from 'typeorm';
+import { DADOS_DO_COLABORADOR } from './utils/colaborador';
 import { createNestAppTest } from './utils/createNestAppTest';
 
 jest.mock('src/shared/services/blob/blob-service.ts');
@@ -73,6 +74,7 @@ describe('Collaborator admin photo upload (e2e)', () => {
 
     const collabRepo = dataSource.getRepository(Collaborator);
     const collab = collabRepo.create({
+      ...DADOS_DO_COLABORADOR,
       user: savedUser,
       description: 'seed',
       actived: true,

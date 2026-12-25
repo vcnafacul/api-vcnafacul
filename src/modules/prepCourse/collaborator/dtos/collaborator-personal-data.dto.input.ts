@@ -10,7 +10,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 
-const aparado = ({ value }: { value: unknown }) =>
+export const aparado = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
 
 /** Nome e telefone que o colaborador informa (tickets/074 02). */

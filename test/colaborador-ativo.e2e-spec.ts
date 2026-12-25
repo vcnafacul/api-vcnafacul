@@ -28,6 +28,7 @@ import {
 import { DataSource, Repository } from 'typeorm';
 import { CreateGeoDTOInputFaker } from './faker/create-geo.dto.input.faker';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
+import { DADOS_DO_COLABORADOR } from './utils/colaborador';
 import { createNestAppTest } from './utils/createNestAppTest';
 import { perfilPrincipal } from 'src/modules/user/perfis';
 
@@ -149,6 +150,7 @@ describe('Ativar e inativar colaborador (e2e)', () => {
     await atualizarComPerfil(userRepository, user, funcao);
     const colab = await dataSource.getRepository(Collaborator).save(
       Object.assign(new Collaborator(), {
+        ...DADOS_DO_COLABORADOR,
         user,
         partnerPrepCourse: { id: cursinhoId } as PartnerPrepCourse,
         actived: true,

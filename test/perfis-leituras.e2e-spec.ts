@@ -33,6 +33,7 @@ import { ResumoDoUsuarioService } from 'src/modules/user/resumo/resumo-do-usuari
 import { DataSource } from 'typeorm';
 import { CreateGeoDTOInputFaker } from './faker/create-geo.dto.input.faker';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
+import { DADOS_DO_COLABORADOR } from './utils/colaborador';
 import { createNestAppTest } from './utils/createNestAppTest';
 
 jest.mock('src/shared/services/email/email.service');
@@ -129,6 +130,7 @@ describe('Leituras de perfil com dois perfis (066/02b + 02c)', () => {
       );
     await dataSource.getRepository(Collaborator).save(
       Object.assign(new Collaborator(), {
+        ...DADOS_DO_COLABORADOR,
         user: { id: userId } as User,
         partnerPrepCourse: { id } as PartnerPrepCourse,
         actived: true,
