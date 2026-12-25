@@ -277,14 +277,21 @@ export class UserService extends BaseService<User> {
   }
 
   /**
-   * tickets/074 01: grava a conta e copia os dados pessoais para o colaborador,
+   * tickets/074 01: grava a conta e copia o que mudou para o colaborador,
    * na mesma transação. Usado por quem muda o nome da conta: `PUT /user` e a
    * inscrição em processo seletivo. O espelho sai no card 06.
    */
   async atualizarComEspelho(user: User): Promise<void> {
     await this.userRepository.transacao(async (manager) => {
+      const antes = await manager
+        .getRepository(User)
+        .findOneByOrFail({ id: user.id });
       await this.userRepository.update(user, manager);
-      await this.collaboratorRepository.espelharDadosDoUsuario(user, manager);
+      await this.collaboratorRepository.espelharDadosDoUsuario(
+        antes,
+        user,
+        manager,
+      );
     });
   }
 
@@ -327,8 +334,10 @@ export class UserService extends BaseService<User> {
   }
 
   async me(userId: string) {
-    const collaborator =
-      await this.collaboratorRepository.findOneByUserId(userId);
+    const collaborator = await this.collaboratorRepository.findOneByUserId(
+      userId,
+      { comTelefone: true },
+    );
     const userDto = this.MapUsertoUserDTO(
       await this.userRepository.findOneBy({ id: userId }),
     );
@@ -336,6 +345,14 @@ export class UserService extends BaseService<User> {
       userDto.collaborator = true;
       userDto.collaboratorPhoto = collaborator.photo;
       userDto.collaboratorDescription = collaborator.description;
+      userDto.dadosDoColaborador = {
+        firstName: collaborator.firstName,
+        lastName: collaborator.lastName,
+        socialName: collaborator.socialName,
+        useSocialName: collaborator.useSocialName,
+        phone: collaborator.phone,
+        ativo: collaborator.actived,
+      };
       // Enriched frente data — assembled server-side (single pass optimization)
       const afinidades = await this.buildAfinidades(collaborator.id);
       userDto.collaboratorFrentes = afinidades.map((a) => a.frenteId);

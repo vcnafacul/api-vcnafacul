@@ -9,7 +9,7 @@ import { Role } from 'src/modules/role/role.entity';
 import { gravarPerfisNoEscopo } from 'src/modules/user/perfis';
 import { User } from 'src/modules/user/user.entity';
 import { Collaborator } from './collaborator.entity';
-import { dadosPessoaisDoUsuario } from './dados-pessoais';
+import { dadosPessoaisQueMudaram } from './dados-pessoais';
 
 /** O que a exclusão grava (tickets/040, card 04). */
 export interface ExclusaoDoColaborador {
@@ -279,28 +279,34 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
   }
 
   /**
-   * tickets/074 01: copia os dados pessoais da conta para o colaborador não
-   * excluído, na transação que grava a conta. Temporário: sai no card 06.
+   * tickets/074 01: copia o que mudou nos dados pessoais da conta para o
+   * colaborador não excluído, na transação que grava a conta. Temporário: sai
+   * no card 06.
    */
   async espelharDadosDoUsuario(
-    user: User,
+    antes: User,
+    depois: User,
     manager: EntityManager,
   ): Promise<void> {
+    const mudou = dadosPessoaisQueMudaram(antes, depois);
+    if (Object.keys(mudou).length === 0) return;
     await manager
       .getRepository(Collaborator)
-      .update(
-        { user: { id: user.id }, deletedAt: IsNull() },
-        dadosPessoaisDoUsuario(user),
-      );
+      .update({ user: { id: depois.id }, deletedAt: IsNull() }, mudou);
   }
 
-  async findOneByUserId(id: string): Promise<Collaborator | null> {
-    return await this.repository
+  /** `comTelefone`: o `phone` tem `select: false` e só sai para o próprio. */
+  async findOneByUserId(
+    id: string,
+    { comTelefone = false } = {},
+  ): Promise<Collaborator | null> {
+    const consulta = this.repository
       .createQueryBuilder('entity')
       .leftJoinAndSelect('entity.user', 'user')
       .leftJoinAndSelect('entity.partnerPrepCourse', 'prep')
-      .where('user.id = :id', { id })
-      .getOne();
+      .where('user.id = :id', { id });
+    if (comTelefone) consulta.addSelect('entity.phone');
+    return await consulta.getOne();
   }
 
   async findOneByUserIdWithGeo(id: string): Promise<Collaborator | null> {
