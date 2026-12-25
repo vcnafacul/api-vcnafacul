@@ -75,7 +75,7 @@ const montar = (
     { findOneByUserId: jest.fn().mockResolvedValue(CURSINHO) } as any,
     userService as any,
     {
-      findOneByUserId: jest.fn().mockResolvedValue(opcoes.colaborador ?? null),
+      findAnyByUserId: jest.fn().mockResolvedValue(opcoes.colaborador ?? null),
       nomesNoCursinho: jest.fn(
         // diferente do nome da conta (tickets/074 06)
         async (ids: string[]) => new Map(ids.map((id) => [id, 'Nina Lima'])),

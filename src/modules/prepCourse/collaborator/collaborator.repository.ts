@@ -427,28 +427,41 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
     });
   }
 
-  /** `comTelefone`: o `phone` tem `select: false` e só sai para o próprio. */
-  async findOneByUserId(
-    id: string,
-    { comTelefone = false } = {},
+  /*
+   * tickets/077 01: a pessoa pode ter mais de um vínculo não excluído (inativa
+   * num cursinho, ativa em outro). Qual método usar:
+   * - quem está logado → `findActiveByUserId…`: o inativo não tem cursinho;
+   * - a pessoa em quem o gestor age → `findOneByUserIdAndPrepCourse`: o
+   *   vínculo com o cursinho DELE, ativo ou não;
+   * - "tem vínculo com algum cursinho?" → `findAnyByUserId`.
+   */
+
+  /** O vínculo não excluído da pessoa com aquele cursinho, ativo ou não. */
+  async findOneByUserIdAndPrepCourse(
+    userId: string,
+    prepCourseId: string,
   ): Promise<Collaborator | null> {
-    const consulta = this.repository
-      .createQueryBuilder('entity')
-      .leftJoinAndSelect('entity.user', 'user')
-      .leftJoinAndSelect('entity.partnerPrepCourse', 'prep')
-      .where('user.id = :id', { id });
-    if (comTelefone) consulta.addSelect('entity.phone');
-    return await consulta.getOne();
+    return await this.vinculosDe(userId)
+      .andWhere('prep.id = :prepCourseId', { prepCourseId })
+      .getOne();
   }
 
-  async findOneByUserIdWithGeo(id: string): Promise<Collaborator | null> {
-    return await this.repository
+  /**
+   * Qualquer vínculo não excluído: o ativo, senão o inativo mais recente.
+   * ⚠️ Não serve para saber o cursinho de quem está logado.
+   */
+  async findAnyByUserId(userId: string): Promise<Collaborator | null> {
+    return await this.vinculosDe(userId).getOne();
+  }
+
+  private vinculosDe(userId: string) {
+    return this.repository
       .createQueryBuilder('entity')
-      .leftJoinAndSelect('entity.partnerPrepCourse', 'prep')
-      .leftJoinAndSelect('prep.geo', 'geo')
       .innerJoin('entity.user', 'user')
-      .where('user.id = :id', { id })
-      .getOne();
+      .leftJoinAndSelect('entity.partnerPrepCourse', 'prep')
+      .where('user.id = :userId', { userId })
+      .orderBy('entity.actived', 'DESC')
+      .addOrderBy('entity.createdAt', 'DESC');
   }
 
   async findOneByPrepPartner(id: string): Promise<Collaborator[]> {
@@ -468,16 +481,19 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
     });
   }
 
+  /** `comTelefone`: o `phone` tem `select: false` e só sai para o próprio. */
   async findActiveByUserIdWithPrep(
     userId: string,
+    { comTelefone = false } = {},
   ): Promise<Collaborator | null> {
-    return this.repository
+    const consulta = this.repository
       .createQueryBuilder('entity')
       .innerJoin('entity.user', 'user')
       .leftJoinAndSelect('entity.partnerPrepCourse', 'prep')
       .where('user.id = :userId', { userId })
-      .andWhere('entity.actived = true')
-      .getOne();
+      .andWhere('entity.actived = true');
+    if (comTelefone) consulta.addSelect('entity.phone');
+    return consulta.getOne();
   }
 
   async findActiveByUserIdWithDetails(
@@ -533,6 +549,8 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
       .andWhere('collaborator.partner_prep_course_id = :prepCourseId', {
         prepCourseId,
       })
+      // tickets/077 01: a permissão pode vir do cursinho em que ela está ativa
+      .andWhere('collaborator.actived = :value', { value: true })
       .getMany();
   }
 }

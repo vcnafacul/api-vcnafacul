@@ -71,7 +71,7 @@ export class AttendanceRecordService extends BaseService<AttendanceRecord> {
     }
 
     const collaborator =
-      await this.collaboratorRepository.findOneByUserId(userId);
+      await this.collaboratorRepository.findActiveByUserId(userId);
     if (!collaborator) {
       throw new HttpException(
         'Você não é colaborador deste cursinho',

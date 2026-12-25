@@ -109,7 +109,7 @@ export class ChatService {
     if (tem(user?.roles, Permissions.supportAgent))
       return { global: true, partnerPrepId: null };
     const collaborator =
-      await this.collaboratorRepository.findOneByUserId(userId);
+      await this.collaboratorRepository.findActiveByUserIdWithPrep(userId);
     return {
       global: false,
       partnerPrepId: collaborator?.partnerPrepCourse?.id ?? null,
@@ -143,9 +143,8 @@ export class ChatService {
       return { role: 'support_agent', partnerPrepId: null };
     }
     if (user.role.partnerPrepSupportAgent) {
-      const collaborator = await this.collaboratorRepository.findOneByUserId(
-        user.id,
-      );
+      const collaborator =
+        await this.collaboratorRepository.findActiveByUserIdWithPrep(user.id);
       const partnerPrepId = collaborator?.partnerPrepCourse?.id ?? null;
       if (partnerPrepId) {
         return { role: 'support_agent', partnerPrepId };
@@ -800,7 +799,7 @@ export class ChatService {
     if (actorType !== 'support') return baseName;
     if (role.supportAgent) return `${baseName} (Suporte Você na Facul)`;
     const collaborator =
-      await this.collaboratorRepository.findOneByUserIdWithGeo(userId);
+      await this.collaboratorRepository.findActiveByUserIdWithDetails(userId);
     const cursinhoName = collaborator?.partnerPrepCourse?.geo?.name;
     // tickets/074 06: quem responde pelo cursinho aparece com o nome de lá
     const nome = collaborator ? nomeDoColaborador(collaborator) : baseName;
@@ -817,7 +816,7 @@ export class ChatService {
     userId: string,
   ): Promise<{ partnerPrepId: string | null }> {
     const collaborator =
-      await this.collaboratorRepository.findOneByUserId(userId);
+      await this.collaboratorRepository.findActiveByUserIdWithPrep(userId);
     return { partnerPrepId: collaborator?.partnerPrepCourse?.id ?? null };
   }
 }

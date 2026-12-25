@@ -166,7 +166,7 @@ export class CollaboratorService extends BaseService<Collaborator> {
     file: Express.Multer.File,
     userId: string,
   ): Promise<string> {
-    const collaborator = await this.repository.findOneByUserId(userId);
+    const collaborator = await this.findCollaboratorByUserId(userId);
     return this.replacePhoto(collaborator, file);
   }
 
@@ -222,7 +222,7 @@ export class CollaboratorService extends BaseService<Collaborator> {
   }
 
   async removeImage(userId: string): Promise<boolean> {
-    const collaborator = await this.repository.findOneByUserId(userId);
+    const collaborator = await this.findCollaboratorByUserId(userId);
     return this.removerFoto(collaborator);
   }
 
@@ -601,8 +601,9 @@ export class CollaboratorService extends BaseService<Collaborator> {
     return cachedFile;
   }
 
+  /** O colaborador logado: só o vínculo ativo (tickets/077 01). */
   async findCollaboratorByUserId(userId: string): Promise<Collaborator> {
-    const collaborator = await this.repository.findOneByUserId(userId);
+    const collaborator = await this.repository.findActiveByUserId(userId);
     if (!collaborator) {
       throw new HttpException('Collaborator not found', HttpStatus.NOT_FOUND);
     }

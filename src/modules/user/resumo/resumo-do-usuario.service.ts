@@ -35,6 +35,9 @@ export class ResumoDoUsuarioService {
         .leftJoinAndSelect('c.partnerPrepCourse', 'p')
         .leftJoinAndSelect('p.geo', 'g')
         .where('c.user_id = :userId', { userId })
+        // tickets/077 01: o vínculo ativo; senão, o inativo mais recente
+        .orderBy('c.actived', 'DESC')
+        .addOrderBy('c.createdAt', 'DESC')
         .getOne(),
       this.dataSource
         .getRepository(StudentCourse)

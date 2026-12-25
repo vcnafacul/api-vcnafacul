@@ -315,10 +315,10 @@ export class UserService extends BaseService<User> {
   }
 
   async me(userId: string) {
-    const collaborator = await this.collaboratorRepository.findOneByUserId(
-      userId,
-      { comTelefone: true },
-    );
+    const collaborator =
+      await this.collaboratorRepository.findActiveByUserIdWithPrep(userId, {
+        comTelefone: true,
+      });
     const userDto = this.MapUsertoUserDTO(
       await this.userRepository.findOneBy({ id: userId }),
     );

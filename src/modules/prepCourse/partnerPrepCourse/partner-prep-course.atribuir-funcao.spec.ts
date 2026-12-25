@@ -58,7 +58,7 @@ const montar = (opcoes: {
       .mockResolvedValue([{ id: 'r1', name: 'Professor' }]),
   };
   const collaboratorRepository = {
-    findOneByUserId: jest.fn().mockResolvedValue(
+    findOneByUserIdAndPrepCourse: jest.fn().mockResolvedValue(
       alvoCursinho === undefined
         ? null
         : {

@@ -23,7 +23,7 @@ describe('CollaboratorService — photo handling', () => {
   let cache: { wrap: jest.Mock; set: jest.Mock; del: jest.Mock };
   let repository: {
     cursinhoDoColaborador: jest.Mock;
-    findOneByUserId: jest.Mock;
+    findActiveByUserId: jest.Mock;
     findOneBy: jest.Mock;
     findOneParaAtivacao: jest.Mock;
     atualizarCampos: jest.Mock;
@@ -50,7 +50,7 @@ describe('CollaboratorService — photo handling', () => {
     };
     cache = { wrap: jest.fn(), set: jest.fn(), del: jest.fn() };
     repository = {
-      findOneByUserId: jest.fn(),
+      findActiveByUserId: jest.fn(),
       findOneBy: jest.fn(),
       findOneParaAtivacao: jest.fn(),
       atualizarCampos: jest.fn(),
@@ -127,7 +127,7 @@ describe('CollaboratorService — photo handling', () => {
   describe('uploadImage (self)', () => {
     it('replaces an existing photo: deletes old blob, invalidates cache, uploads new, sets cache', async () => {
       const collaborator: any = { id: 'c-1', photo: 'old-key.jpg' };
-      repository.findOneByUserId.mockResolvedValue(collaborator);
+      repository.findActiveByUserId.mockResolvedValue(collaborator);
       blobService.uploadFile.mockResolvedValue('new-key.jpg');
       blobService.getFile.mockResolvedValue({
         buffer: 'b64',
@@ -166,7 +166,7 @@ describe('CollaboratorService — photo handling', () => {
 
     it('uploads when there is no prior photo: skips delete + cache.del', async () => {
       const collaborator: any = { id: 'c-2', photo: null };
-      repository.findOneByUserId.mockResolvedValue(collaborator);
+      repository.findActiveByUserId.mockResolvedValue(collaborator);
       blobService.uploadFile.mockResolvedValue('first-key.jpg');
       blobService.getFile.mockResolvedValue({
         buffer: 'b64',
@@ -198,7 +198,7 @@ describe('CollaboratorService — photo handling', () => {
 
     it('throws HttpException 400 when uploadFile returns falsy', async () => {
       const collaborator: any = { id: 'c-3', photo: null };
-      repository.findOneByUserId.mockResolvedValue(collaborator);
+      repository.findActiveByUserId.mockResolvedValue(collaborator);
       blobService.uploadFile.mockResolvedValue(undefined);
 
       const file: any = {
@@ -213,7 +213,7 @@ describe('CollaboratorService — photo handling', () => {
 
     it('uses 30-day TTL on cache.set after upload', async () => {
       const collaborator: any = { id: 'c-ttl', photo: null };
-      repository.findOneByUserId.mockResolvedValue(collaborator);
+      repository.findActiveByUserId.mockResolvedValue(collaborator);
       blobService.uploadFile.mockResolvedValue('ttl-key.jpg');
       blobService.getFile.mockResolvedValue({
         buffer: 'b64',
@@ -236,7 +236,7 @@ describe('CollaboratorService — photo handling', () => {
 
     it('continues upload when deleting old blob fails (best-effort)', async () => {
       const collaborator: any = { id: 'c-4', photo: 'old.jpg' };
-      repository.findOneByUserId.mockResolvedValue(collaborator);
+      repository.findActiveByUserId.mockResolvedValue(collaborator);
       blobService.deleteFile.mockRejectedValue(new Error('boom'));
       blobService.uploadFile.mockResolvedValue('new.jpg');
       blobService.getFile.mockResolvedValue({
@@ -379,7 +379,10 @@ describe('CollaboratorService — photo handling', () => {
     });
 
     it('trocar a foto também limpa', async () => {
-      repository.findOneByUserId.mockResolvedValue({ id: 'c-1', photo: null });
+      repository.findActiveByUserId.mockResolvedValue({
+        id: 'c-1',
+        photo: null,
+      });
       blobService.uploadFile.mockResolvedValue('nova.jpg');
       blobService.getFile.mockResolvedValue({
         buffer: 'b',

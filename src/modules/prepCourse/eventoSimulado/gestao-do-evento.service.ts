@@ -54,8 +54,8 @@ export class GestaoDoEventoService {
   ) {}
 
   async cursinhoDoColaborador(userId: string): Promise<string> {
-    const c = await this.colaboradores.findOneByUserId(userId);
-    if (!c?.partnerPrepCourse || c.actived === false) {
+    const c = await this.colaboradores.findActiveByUserIdWithPrep(userId);
+    if (!c?.partnerPrepCourse) {
       throw new ForbiddenException(
         'Só colaboradores ativos de um cursinho gerenciam eventos.',
       );

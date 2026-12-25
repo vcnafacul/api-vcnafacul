@@ -315,7 +315,7 @@ export class InscriptionCourseRepository extends LinkedListRepository<
   }
 
   /**
-   * O processo é do cursinho em que `userId` é colaborador? (card 43)
+   * O processo é do cursinho em que `userId` é colaborador ativo? (card 43)
    * Ex-membro (`deleted_at`, tickets/040) não conta — SQL cru não tem o filtro
    * de soft delete do TypeORM.
    */
@@ -323,7 +323,8 @@ export class InscriptionCourseRepository extends LinkedListRepository<
     const [{ n }] = await this._entityManager.query(
       `SELECT COUNT(*) AS n FROM inscription_course ic
          JOIN collaborators c ON c.partner_prep_course_id = ic.partner_prep_course_id
-        WHERE ic.id = ? AND c.user_id = ? AND c.deleted_at IS NULL`,
+        WHERE ic.id = ? AND c.user_id = ? AND c.actived = 1
+          AND c.deleted_at IS NULL`,
       [inscriptionId, userId],
     );
     return Number(n) > 0;
