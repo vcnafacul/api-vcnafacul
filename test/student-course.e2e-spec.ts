@@ -450,6 +450,38 @@ describe('StudentCourse (e2e)', () => {
     expect(Number(m.use_social_name)).toBe(0);
   }, 30000);
 
+  it('colaborador que se inscreve com outro nome: conta e colaborador mudam juntos (074/01)', async () => {
+    const { representative } = await createPartnerPrepCourse();
+    const { inscription } = await createPartnerPrepCourse();
+    const dto = createStudentCourseDTOInputFaker(
+      representative.id,
+      inscription.id,
+    );
+    Object.assign(dto, {
+      firstName: 'Novo',
+      lastName: 'Nome',
+      socialName: 'Nina',
+    });
+
+    await studentCourseService.create(dto);
+
+    const [linha] = await dataSource.query(
+      `SELECT c.first_name, c.last_name, c.social_name, c.use_social_name,
+              c.phone = u.phone AS mesmo_telefone, u.firstName AS nome_da_conta
+         FROM collaborators c JOIN users u ON u.id = c.user_id
+        WHERE u.id = ?`,
+      [representative.id],
+    );
+    expect(linha).toMatchObject({
+      first_name: 'Novo',
+      last_name: 'Nome',
+      social_name: 'Nina',
+      use_social_name: 1,
+      nome_da_conta: 'Novo',
+    });
+    expect(Number(linha.mesmo_telefone)).toBe(1);
+  }, 30000);
+
   it('script de cópia não acha nada com o NOT NULL ligado (068/03b)', async () => {
     // 03a copiou; o 03b proíbe matrícula sem nome e nascimento. O script fica
     // para um banco local que ainda não rodou a cópia antes da migration.

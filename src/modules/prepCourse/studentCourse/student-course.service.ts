@@ -203,7 +203,7 @@ export class StudentCourseService extends BaseService<StudentCourse> {
     if (dto.socialName) user.useSocialName = true;
     else user.useSocialName = false;
 
-    if (!matriculaAtiva) await this.userRepository.update(user);
+    if (!matriculaAtiva) await this.userService.atualizarComEspelho(user);
     const representatives =
       await this.collaboratorRepository.findCollaboratorsByPermission(
         Permissions.gerenciarProcessoSeletivo,

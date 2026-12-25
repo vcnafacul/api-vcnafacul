@@ -218,6 +218,20 @@ describe('Dados pessoais do colaborador (e2e)', () => {
       expect(await dadosDe(outro.id)).toEqual([daConta(outro)]);
     }, 30000);
 
+    it('⚠️ se gravar a conta falha, o colaborador também não muda', async () => {
+      const user = await novoUsuario();
+      await novoCursinho(user.id);
+
+      const r = await editarPerfil(user.id, {
+        firstName: 'Novo',
+        useSocialName: false,
+        city: 'x'.repeat(300), // maior que a coluna
+      });
+
+      expect(r.status).toBe(500);
+      expect(await dadosDe(user.id)).toEqual([daConta(user)]);
+    }, 30000);
+
     it('quem não é colaborador edita o perfil normalmente', async () => {
       const user = await novoUsuario();
       const r = await editarPerfil(user.id, {
@@ -231,6 +245,9 @@ describe('Dados pessoais do colaborador (e2e)', () => {
 
   describe('script colaborador:copiar-dados-pessoais', () => {
     it('dry-run não grava; --apply copia em lotes, com ex-membro; rodar de novo copia 0', async () => {
+      // o script olha a tabela inteira: zera o que outras suítes deixaram
+      const base = await copiarDadosPessoais(dataSource, { aplicar: true });
+      const sobra = base.pendentesDepois;
       const users = [
         await novoUsuario(),
         await novoUsuario(),
@@ -249,7 +266,10 @@ describe('Dados pessoais do colaborador (e2e)', () => {
         .softDelete({ user: { id: users[2].id } });
 
       const seco = await copiarDadosPessoais(dataSource, { aplicar: false });
-      expect(seco).toMatchObject({ pendentesAntes: 3, copiados: 0 });
+      expect(seco).toMatchObject({
+        pendentesAntes: sobra + 3,
+        copiados: 0,
+      });
       expect((await dadosDe(users[0].id))[0].first_name).toBeNull();
 
       const r = await copiarDadosPessoais(dataSource, {
@@ -257,10 +277,10 @@ describe('Dados pessoais do colaborador (e2e)', () => {
         lote: 2,
       });
       expect(r).toMatchObject({
-        pendentesAntes: 3,
-        semUsuario: 0,
+        pendentesAntes: sobra + 3,
+        semUsuario: base.semUsuario,
         copiados: 3,
-        pendentesDepois: 0,
+        pendentesDepois: sobra,
       });
       expect(await dadosDe(users[0].id)).toEqual([daConta(users[0])]);
       expect(await dadosDe(users[1].id)).toEqual([
@@ -270,7 +290,7 @@ describe('Dados pessoais do colaborador (e2e)', () => {
 
       expect(
         await copiarDadosPessoais(dataSource, { aplicar: true }),
-      ).toMatchObject({ pendentesAntes: 0, copiados: 0 });
+      ).toMatchObject({ pendentesAntes: sobra, copiados: 0 });
     }, 60000);
 
     it('conta com telefone vazio aparece no relatório, antes e depois de copiar', async () => {

@@ -280,13 +280,18 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
 
   /**
    * tickets/074 01: copia os dados pessoais da conta para o colaborador não
-   * excluído. Temporário: enquanto a pessoa edita o nome só em `PUT /user`.
+   * excluído, na transação que grava a conta. Temporário: sai no card 06.
    */
-  async espelharDadosDoUsuario(user: User): Promise<void> {
-    await this.repository.update(
-      { user: { id: user.id }, deletedAt: IsNull() },
-      dadosPessoaisDoUsuario(user),
-    );
+  async espelharDadosDoUsuario(
+    user: User,
+    manager: EntityManager,
+  ): Promise<void> {
+    await manager
+      .getRepository(Collaborator)
+      .update(
+        { user: { id: user.id }, deletedAt: IsNull() },
+        dadosPessoaisDoUsuario(user),
+      );
   }
 
   async findOneByUserId(id: string): Promise<Collaborator | null> {
