@@ -26,6 +26,7 @@ import { FormService } from 'src/modules/vcnafacul-form/form/form.service';
 import { createThumbnail } from 'src/utils/createThumbnail';
 import { DataSource } from 'typeorm';
 import { Collaborator } from '../collaborator/collaborator.entity';
+import { dadosPessoaisDoUsuario } from '../collaborator/dados-pessoais';
 import { CollaboratorRepository } from '../collaborator/collaborator.repository';
 import { PartnerPrepCourseDtoInput } from './dtos/create-partner-prep-course.input.dto';
 import { PrepCourseDtoOutput } from './dtos/get-all-prep-course.dto.outoput';
@@ -138,6 +139,10 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
         if (!existingCollaborador) {
           const collaborator = new Collaborator();
           collaborator.user = futureRepresentative;
+          Object.assign(
+            collaborator,
+            dadosPessoaisDoUsuario(futureRepresentative),
+          );
           collaborator.description = 'Representante Cursinho';
           collaborator.partnerPrepCourse = {
             id: partnerPrepCourse.id,
@@ -698,6 +703,7 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
           // Criar novo colaborador
           const collaborator = new Collaborator();
           collaborator.user = user;
+          Object.assign(collaborator, dadosPessoaisDoUsuario(user));
           collaborator.partnerPrepCourse = { id } as PartnerPrepCourse;
           collaborator.description = 'Representante Cursinho';
           await colRepository.save(collaborator);

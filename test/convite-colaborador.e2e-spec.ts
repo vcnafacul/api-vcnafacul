@@ -144,6 +144,18 @@ describe('Convite de colaborador (e2e)', () => {
       .set({ Authorization: `Bearer ${token}` })
       .send({ email, roleIds: [roleId] });
 
+  /** tickets/074 01: o colaborador nasce com nome e telefone próprios. */
+  const esperarDadosDaConta = async (userId: string) => {
+    const [linha] = await dataSource.query(
+      `SELECT c.first_name = u.firstName AND c.last_name = u.lastName
+          AND c.phone = u.phone AS iguais
+         FROM collaborators c JOIN users u ON u.id = c.user_id
+        WHERE u.id = ?`,
+      [userId],
+    );
+    expect(Number(linha.iguais)).toBe(1);
+  };
+
   const pendentes = (email: string) =>
     dataSource
       .getRepository(ConviteColaborador)
@@ -344,6 +356,7 @@ describe('Convite de colaborador (e2e)', () => {
       admin.id,
     );
     expect((colaborador as any).partnerPrepCourse.id).toBe(cursinhoDoAdmin.id);
+    await esperarDadosDaConta(convidada.id);
   }, 30000);
 
   it('⚠️ aceitar que falha ao gravar o perfil desfaz tudo: coluna, users_roles e vínculo (066/01b)', async () => {
@@ -488,6 +501,7 @@ describe('Convite de colaborador (e2e)', () => {
       });
     const cursinho = await partnerPrepCourseService.getByUserId(admin.id);
     expect(colaborador.partnerPrepCourse.id).toBe(cursinho.id);
+    await esperarDadosDaConta(usuario.id);
   }, 30000);
 
   it('⚠️ sem a etapa de confirmar email — entra com a senha na hora', async () => {
@@ -628,6 +642,7 @@ describe('Convite de colaborador (e2e)', () => {
       .getRepository('Collaborator')
       .findOne({ where: { user: { id: usuario.id } } });
     expect(colaborador).toBeTruthy();
+    await esperarDadosDaConta(usuario.id);
   }, 30000);
 
   it('⚠️ conta Google com OUTRO email: recusa, e a conta NÃO é criada', async () => {

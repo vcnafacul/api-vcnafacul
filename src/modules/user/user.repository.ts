@@ -192,9 +192,10 @@ export class UserRepository extends BaseRepository<User> {
     };
   }
 
-  async update(user: User) {
+  async update(user: User, manager?: EntityManager) {
     user.updatedAt = new Date();
-    await this.repository.save(semPerfis(user));
+    const repo = manager?.getRepository(User) ?? this.repository;
+    await repo.save(semPerfis(user));
   }
 
   async updateLastAcess(user: User) {
