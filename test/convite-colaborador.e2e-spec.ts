@@ -409,7 +409,7 @@ describe('Convite de colaborador (e2e)', () => {
       expect(eu.phone).toBe(convidada.phone);
     }, 30000);
 
-    it('⚠️ editar a conta depois só leva ao colaborador o que mudou', async () => {
+    it('⚠️ editar a conta depois não muda o colaborador (074/06)', async () => {
       const { tokenDeLogin, tokenDoConvite } = await convidarQuemTemConta();
       await aceitar(tokenDeLogin, tokenDoConvite, dados).expect(201);
       const editar = (corpo: object) =>
@@ -425,10 +425,9 @@ describe('Convite de colaborador (e2e)', () => {
       );
 
       await editar({ lastName: 'Lima' });
-      expect((await me(tokenDeLogin)).dadosDoColaborador).toMatchObject({
-        ...gravados,
-        lastName: 'Lima',
-      });
+      const eu = await me(tokenDeLogin);
+      expect(eu.lastName).toBe('Lima');
+      expect(eu.dadosDoColaborador).toMatchObject(gravados);
     }, 30000);
 
     it('⚠️ sem `dados` → 400 com o motivo: convite pendente, sem colaborador, perfis intactos (074/05)', async () => {

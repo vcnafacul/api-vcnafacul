@@ -12,6 +12,7 @@ import {
 import * as admin from 'firebase-admin';
 import { InscriptionCourseRepository } from 'src/modules/prepCourse/InscriptionCourse/inscription-course.repository';
 import { CollaboratorRepository } from 'src/modules/prepCourse/collaborator/collaborator.repository';
+import { nomeDoColaborador } from 'src/modules/prepCourse/collaborator/dados-pessoais';
 import { StudentCourseRepository } from 'src/modules/prepCourse/studentCourse/student-course.repository';
 import { UserRepository } from 'src/modules/user/user.repository';
 import { ConversationMetadata, SenderType } from './chat.types';
@@ -801,7 +802,9 @@ export class ChatService {
     const collaborator =
       await this.collaboratorRepository.findOneByUserIdWithGeo(userId);
     const cursinhoName = collaborator?.partnerPrepCourse?.geo?.name;
-    return cursinhoName ? `${baseName} (${cursinhoName})` : baseName;
+    // tickets/074 06: quem responde pelo cursinho aparece com o nome de lá
+    const nome = collaborator ? nomeDoColaborador(collaborator) : baseName;
+    return cursinhoName ? `${nome} (${cursinhoName})` : nome;
   }
 
   /**

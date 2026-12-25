@@ -10,6 +10,7 @@ import { CacheService } from 'src/shared/modules/cache/cache.service';
 import { DataSource } from 'typeorm';
 import { ClassRepository } from '../../class/class.repository';
 import { CollaboratorRepository } from '../../collaborator/collaborator.repository';
+import { nomeDoColaborador } from '../../collaborator/dados-pessoais';
 import { AbsenceJustification } from '../absenceJustification/absence-justification.entity';
 import { PeriodJustification } from '../periodJustification/period-justification.entity';
 import { StudentAttendance } from '../studentAttendance/student-attendance.entity';
@@ -22,6 +23,7 @@ import {
 } from './dtos/attendance-record-by-class.dto.output';
 import { AttendanceRecordByStudentDtoOutput } from './dtos/attendance-record-by-student.dto.output';
 import { CreateAttendanceRecordDtoInput } from './dtos/create-attendance-record.dto.input';
+import { AttendanceRecordDtoOutput } from './dtos/attendance-record.dto.output';
 import { ExportAttendanceRecordDtoInput } from './dtos/export-attendance-record.dto.input';
 import { GetAttendanceRecordByIdDtoOutput } from './dtos/get-attendance-record-by-id.dto.output';
 import { GetAttendanceRecordByStudent } from './dtos/get-attendance-record-by-student';
@@ -182,7 +184,7 @@ export class AttendanceRecordService extends BaseService<AttendanceRecord> {
       }),
     );
 
-    return record;
+    return paraSaida(record);
   }
 
   async findOneById(id: string): Promise<GetAttendanceRecordByIdDtoOutput> {
@@ -193,6 +195,16 @@ export class AttendanceRecordService extends BaseService<AttendanceRecord> {
         HttpStatus.NOT_FOUND,
       );
     }
+    const quemObservou = await this.collaboratorRepository.nomesNoCursinho(
+      [
+        ...new Set(
+          record.studentAttendance
+            .map((sa) => sa.observationBy?.id)
+            .filter(Boolean),
+        ),
+      ],
+      record.class.partnerPrepCourse?.id,
+    );
     return {
       id: record.id,
       classId: record.class.id,
@@ -205,7 +217,7 @@ export class AttendanceRecordService extends BaseService<AttendanceRecord> {
         observation: studentAttendance.observation
           ? {
               text: studentAttendance.observation,
-              by: nomeDe(studentAttendance.observationBy),
+              by: quemObservou.get(studentAttendance.observationBy?.id) ?? null,
               at: studentAttendance.observationAt,
             }
           : null,
@@ -221,10 +233,7 @@ export class AttendanceRecordService extends BaseService<AttendanceRecord> {
         },
       })),
       registeredBy: {
-        name:
-          record.registeredBy.user.firstName +
-          ' ' +
-          record.registeredBy.user.lastName,
+        name: nomeDoColaborador(record.registeredBy),
         email: record.registeredBy.user.email,
       },
       createdAt: record.createdAt,
@@ -235,7 +244,7 @@ export class AttendanceRecordService extends BaseService<AttendanceRecord> {
     page,
     limit,
     classId,
-  }: GetAttendanceRecord): Promise<GetAllOutput<AttendanceRecord>> {
+  }: GetAttendanceRecord): Promise<GetAllOutput<AttendanceRecordDtoOutput>> {
     if (!classId) {
       throw new HttpException('Turma não encontrada', HttpStatus.NOT_FOUND);
     }
@@ -250,7 +259,7 @@ export class AttendanceRecordService extends BaseService<AttendanceRecord> {
       limit,
       where,
     });
-    return data;
+    return { ...data, data: data.data.map(paraSaida) };
   }
 
   async findManyByStudentId({
@@ -567,15 +576,21 @@ export class AttendanceRecordService extends BaseService<AttendanceRecord> {
   }
 }
 
-/** Nome de exibição (social, se a pessoa usa); `null` sem usuário. */
-function nomeDe(
-  u: {
-    firstName: string;
-    lastName: string;
-    socialName?: string;
-    useSocialName?: boolean;
-  } | null,
-): string | null {
-  if (!u) return null;
-  return `${u.useSocialName && u.socialName ? u.socialName : u.firstName} ${u.lastName}`;
+/** A chamada na lista e na resposta de quem a cria (tickets/074 06). */
+function paraSaida(record: AttendanceRecord): AttendanceRecordDtoOutput {
+  const { registeredBy: c } = record;
+  return {
+    id: record.id,
+    registeredAt: record.registeredAt,
+    period: record.period,
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+    registeredBy: {
+      name: nomeDoColaborador(c),
+      user: {
+        firstName: c.useSocialName && c.socialName ? c.socialName : c.firstName,
+        lastName: c.lastName,
+      },
+    },
+  };
 }

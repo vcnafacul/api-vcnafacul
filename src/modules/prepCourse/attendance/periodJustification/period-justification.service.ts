@@ -9,6 +9,7 @@ import { PeriodJustification } from './period-justification.entity';
 import { AbsenceJustification } from '../absenceJustification/absence-justification.entity';
 import { StudentAttendance } from '../studentAttendance/student-attendance.entity';
 import { CollaboratorRepository } from '../../collaborator/collaborator.repository';
+import { nomeDoColaborador } from '../../collaborator/dados-pessoais';
 import { StudentCourse } from '../../studentCourse/student-course.entity';
 
 /** `AAAA-MM-DD` (ou Date) → `dd/mm/aaaa`, para as mensagens (card 12). */
@@ -29,7 +30,12 @@ export class PeriodJustificationService {
   async create(
     dto: CreatePeriodJustificationDtoInput,
     userId: string,
-  ): Promise<PeriodJustification> {
+  ): Promise<
+    Pick<
+      PeriodJustification,
+      'id' | 'startDate' | 'endDate' | 'justification' | 'createdAt'
+    >
+  > {
     // Extract YYYY-MM-DD to avoid timezone shifts on date-only columns
     const startDate = dto.startDate.substring(0, 10);
     const endDate = dto.endDate.substring(0, 10);
@@ -155,7 +161,14 @@ export class PeriodJustificationService {
       await this.cache.del(presenceByClassIdKey(studentCourse.class.id));
     }
 
-    return result;
+    // só o que é da justificativa: `createdBy` traria a conta inteira
+    return {
+      id: result.id,
+      startDate: result.startDate,
+      endDate: result.endDate,
+      justification: result.justification,
+      createdAt: result.createdAt,
+    };
   }
 
   async findAll(dto: GetPeriodJustificationDtoInput) {
@@ -177,9 +190,7 @@ export class PeriodJustificationService {
         endDate: pj.endDate,
         justification: pj.justification,
         createdBy: {
-          name: pj.createdBy?.user
-            ? `${pj.createdBy.user.firstName} ${pj.createdBy.user.lastName}`
-            : 'Desconhecido',
+          name: pj.createdBy ? nomeDoColaborador(pj.createdBy) : 'Desconhecido',
         },
         createdAt: pj.createdAt,
       })),

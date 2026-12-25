@@ -203,7 +203,7 @@ export class StudentCourseService extends BaseService<StudentCourse> {
     if (dto.socialName) user.useSocialName = true;
     else user.useSocialName = false;
 
-    if (!matriculaAtiva) await this.userService.atualizarComEspelho(user);
+    if (!matriculaAtiva) await this.userService.updateEntity(user);
     const representatives =
       await this.collaboratorRepository.findCollaboratorsByPermission(
         Permissions.gerenciarProcessoSeletivo,
@@ -2489,11 +2489,14 @@ export class StudentCourseService extends BaseService<StudentCourse> {
 
     // tickets/068 04: correções cadastrais, com o CPF (do estudante e do
     // responsável, antes e depois) mascarado pela mesma regra do `cpf` abaixo.
-    const alteracoes = (
-      await this.repository.alteracoesCadastrais(student.id)
-    ).map((a) => ({
+    const correcoes = await this.repository.alteracoesCadastrais(student.id);
+    const quemCorrigiu = await this.collaboratorRepository.nomesNoCursinho(
+      [...new Set(correcoes.map((a) => a.porId).filter(Boolean))],
+      partnerPrepCourse.id,
+    );
+    const alteracoes = correcoes.map((a) => ({
       data: a.data,
-      por: a.por,
+      por: quemCorrigiu.get(a.porId) ?? null,
       justificativa: a.justificativa,
       campos: Object.fromEntries(
         Object.entries(a.campos).map(([campo, { antes, depois }]) => {

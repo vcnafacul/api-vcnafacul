@@ -27,27 +27,18 @@ export function dadosPessoaisDoUsuario(
   };
 }
 
+type PartesDoNome = {
+  firstName: string;
+  lastName: string;
+  socialName?: string | null;
+  useSocialName?: boolean | null;
+};
+
 /**
- * tickets/074 02: o que mudou na conta, para o espelho não apagar o que a
- * pessoa informou no aceite. Nome social e "usa nome social" andam juntos.
+ * tickets/074 06: a regra única do nome de exibição do colaborador. O nome
+ * social só vale preenchido — senão a tela mostraria "null Sobrenome".
  */
-export function dadosPessoaisQueMudaram(
-  antes: Parameters<typeof dadosPessoaisDoUsuario>[0],
-  depois: Parameters<typeof dadosPessoaisDoUsuario>[0],
-): Partial<DadosPessoaisDoColaborador> {
-  const [a, d] = [
-    dadosPessoaisDoUsuario(antes),
-    dadosPessoaisDoUsuario(depois),
-  ];
-  const mudouSocial =
-    a.socialName !== d.socialName || a.useSocialName !== d.useSocialName;
-  return {
-    ...(a.firstName !== d.firstName && { firstName: d.firstName }),
-    ...(a.lastName !== d.lastName && { lastName: d.lastName }),
-    ...(a.phone !== d.phone && { phone: d.phone }),
-    ...(mudouSocial && {
-      socialName: d.socialName,
-      useSocialName: d.useSocialName,
-    }),
-  };
+export function nomeDoColaborador(c: PartesDoNome): string {
+  const nome = c.useSocialName && c.socialName ? c.socialName : c.firstName;
+  return `${nome} ${c.lastName}`;
 }

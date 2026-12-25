@@ -76,6 +76,9 @@ const montar = (
     userService as any,
     {
       findOneByUserId: jest.fn().mockResolvedValue(opcoes.colaborador ?? null),
+      nomesNoCursinho: jest.fn(
+        async (ids: string[]) => new Map(ids.map((id) => [id, 'Carla Admin'])),
+      ),
     } as any,
     {
       findOneByIdWithPartner: jest
@@ -124,6 +127,7 @@ describe('ConviteColaboradorService.criar', () => {
         email: 'ana@x.com',
         temConta: false,
         funcao: 'Professor',
+        nomeGestor: 'Carla Admin',
       }),
     );
   });

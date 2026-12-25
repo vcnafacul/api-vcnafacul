@@ -1,15 +1,38 @@
 import { Injectable } from '@nestjs/common';
 import { InjectEntityManager } from '@nestjs/typeorm';
+import { AuditLog } from 'src/modules/audit-log/audit-log.entity';
 import { Permissions } from 'src/modules/role/permissions/permissions';
 import { BaseRepository } from 'src/shared/modules/base/base.repository';
 import { GetAllWhereInput } from 'src/shared/modules/base/interfaces/get-all.input';
 import { GetAllOutput } from 'src/shared/modules/base/interfaces/get-all.output';
-import { EntityManager, IsNull } from 'typeorm';
+import { EntityManager } from 'typeorm';
 import { Role } from 'src/modules/role/role.entity';
 import { gravarPerfisNoEscopo } from 'src/modules/user/perfis';
 import { User } from 'src/modules/user/user.entity';
+import { maskPhone } from 'src/utils/maskPhone';
 import { Collaborator } from './collaborator.entity';
-import { dadosPessoaisQueMudaram } from './dados-pessoais';
+import {
+  DadosPessoaisDoColaborador,
+  nomeDoColaborador,
+} from './dados-pessoais';
+
+/** Nome de exibição e telefone; `null` se a conta não existe. */
+export type ContatoDoColaborador = { name: string; phone: string } | null;
+
+type LinhaDeContato = {
+  userId: string;
+  firstName: string;
+  lastName: string;
+  socialName: string | null;
+  useSocialName: number | boolean;
+  phone: string;
+};
+
+const contato = (l: LinhaDeContato): ContatoDoColaborador => ({
+  // cru do driver: tinyint chega 0/1
+  name: nomeDoColaborador({ ...l, useSocialName: !!Number(l.useSocialName) }),
+  phone: l.phone,
+});
 
 /** O que a exclusão grava (tickets/040, card 04). */
 export interface ExclusaoDoColaborador {
@@ -45,16 +68,9 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
         .where({ ...where })
         .andWhere('entity.deletedAt IS NULL')
         .innerJoin('entity.user', 'user')
-        .addSelect([
-          'user.id',
-          'user.firstName',
-          'user.lastName',
-          'user.socialName',
-          'user.email',
-          'user.phone',
-          'user.useSocialName',
-          'user.lastAccess',
-        ])
+        // tickets/074 06: nome e telefone são do colaborador, não da conta
+        .addSelect('entity.phone')
+        .addSelect(['user.id', 'user.email', 'user.lastAccess'])
         // tickets/066: LEFT — o colaborador inativado (sem perfil, na fase 2)
         // não pode sumir da tela em que o gestor o reativa
         .leftJoinAndSelect('user.roles', 'role')
@@ -209,26 +225,12 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
     return await this.repository
       .createQueryBuilder('c')
       .withDeleted()
-      .innerJoin('c.user', 'u')
-      .addSelect([
-        'u.id',
-        'u.firstName',
-        'u.lastName',
-        'u.socialName',
-        'u.useSocialName',
-      ])
       .leftJoin('c.rolesBeforeInactive', 'antesLista')
       .addSelect(['antesLista.id', 'antesLista.name'])
       .leftJoin('c.roleGiven', 'dada')
       .addSelect(['dada.id', 'dada.name'])
       .leftJoin('c.excludedBy', 'por')
-      .addSelect([
-        'por.id',
-        'por.firstName',
-        'por.lastName',
-        'por.socialName',
-        'por.useSocialName',
-      ])
+      .addSelect(['por.id'])
       .where('c.partner_prep_course_id = :cursinhoId', { cursinhoId })
       .andWhere('c.deleted_at IS NOT NULL')
       .andWhere(
@@ -279,20 +281,138 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
   }
 
   /**
-   * tickets/074 01: copia o que mudou nos dados pessoais da conta para o
-   * colaborador não excluído, na transação que grava a conta. Temporário: sai
-   * no card 06.
+   * tickets/074 06: nome e telefone de quem agiu num cursinho, a partir do id
+   * da conta — para onde só o usuário fica gravado (observação, correção
+   * cadastral, convite, representante).
+   *
+   * Vale o colaborador **daquele cursinho**, ex-membro incluído; quem saiu e
+   * voltou tem mais de uma linha, e vale a atual (ou a mais recente). Quem
+   * nunca foi colaborador dele (ex.: admin da plataforma) fica com a conta.
+   *
+   * ⚠️ Consulta à parte, e não join: com mais de uma linha por pessoa, o join
+   * repetiria a chamada ou o cursinho.
    */
-  async espelharDadosDoUsuario(
-    antes: User,
-    depois: User,
-    manager: EntityManager,
-  ): Promise<void> {
-    const mudou = dadosPessoaisQueMudaram(antes, depois);
-    if (Object.keys(mudou).length === 0) return;
-    await manager
-      .getRepository(Collaborator)
-      .update({ user: { id: depois.id }, deletedAt: IsNull() }, mudou);
+  async contatosNosCursinhos(
+    pares: { userId: string; cursinhoId: string }[],
+  ): Promise<(userId: string, cursinhoId: string) => ContatoDoColaborador> {
+    const userIds = [...new Set(pares.map((p) => p.userId).filter(Boolean))];
+    const cursinhoIds = [
+      ...new Set(pares.map((p) => p.cursinhoId).filter(Boolean)),
+    ];
+    if (!userIds.length) return () => null;
+
+    const colaboradores = cursinhoIds.length
+      ? await this.repository
+          .createQueryBuilder('c')
+          .withDeleted()
+          .select('c.user_id', 'userId')
+          .addSelect('c.partner_prep_course_id', 'cursinhoId')
+          .addSelect('c.first_name', 'firstName')
+          .addSelect('c.last_name', 'lastName')
+          .addSelect('c.social_name', 'socialName')
+          .addSelect('c.use_social_name', 'useSocialName')
+          .addSelect('c.phone', 'phone')
+          .where('c.user_id IN (:...userIds)', { userIds })
+          .andWhere('c.partner_prep_course_id IN (:...cursinhoIds)', {
+            cursinhoIds,
+          })
+          // a que vale por último: o Map fica com ela
+          .orderBy('c.deleted_at IS NULL', 'ASC')
+          .addOrderBy('c.deleted_at', 'ASC')
+          .getRawMany<LinhaDeContato & { cursinhoId: string }>()
+      : [];
+    const chave = (userId: string, cursinhoId: string) =>
+      `${userId}:${cursinhoId}`;
+    const porCursinho = new Map(
+      colaboradores.map((l) => [chave(l.userId, l.cursinhoId), contato(l)]),
+    );
+
+    const semColaborador = pares
+      .filter((p) => !porCursinho.has(chave(p.userId, p.cursinhoId)))
+      .map((p) => p.userId)
+      .filter(Boolean);
+    const contas = semColaborador.length
+      ? await this._entityManager
+          .getRepository(User)
+          .createQueryBuilder('u')
+          .select('u.id', 'userId')
+          .addSelect('u.firstName', 'firstName')
+          .addSelect('u.lastName', 'lastName')
+          .addSelect('u.socialName', 'socialName')
+          .addSelect('u.useSocialName', 'useSocialName')
+          .addSelect('u.phone', 'phone')
+          .where('u.id IN (:...ids)', { ids: [...new Set(semColaborador)] })
+          .getRawMany<LinhaDeContato>()
+      : [];
+    const daConta = new Map(contas.map((l) => [l.userId, contato(l)]));
+
+    return (userId, cursinhoId) =>
+      porCursinho.get(chave(userId, cursinhoId)) ?? daConta.get(userId) ?? null;
+  }
+
+  /** Só os nomes, num cursinho só (ver `contatosNosCursinhos`). */
+  async nomesNoCursinho(
+    userIds: string[],
+    cursinhoId: string,
+  ): Promise<Map<string, string>> {
+    const contatoDe = await this.contatosNosCursinhos(
+      userIds.map((userId) => ({ userId, cursinhoId })),
+    );
+    const nomes = new Map<string, string>();
+    for (const id of userIds) {
+      const c = contatoDe(id, cursinhoId);
+      if (c) nomes.set(id, c.name);
+    }
+    return nomes;
+  }
+
+  /**
+   * tickets/074 06: a própria pessoa muda nome e telefone; quem mudou e quais
+   * campos ficam em `audit_logs`, na mesma transação. O telefone é mascarado:
+   * a auditoria não é lugar de guardar contato.
+   *
+   * `null` = não há colaborador ativo para esta conta.
+   */
+  async atualizarDadosPessoais(
+    userId: string,
+    dados: DadosPessoaisDoColaborador,
+  ): Promise<{ id: string; mudou: boolean } | null> {
+    return await this._entityManager.transaction(async (m) => {
+      const atual = await m
+        .getRepository(Collaborator)
+        .createQueryBuilder('c')
+        .addSelect('c.phone')
+        .setLock('pessimistic_write')
+        .where('c.user_id = :userId', { userId })
+        .andWhere('c.actived = :ativo', { ativo: true })
+        .getOne();
+      if (!atual) return null;
+
+      const campos: Record<string, { antes: unknown; depois: unknown }> = {};
+      for (const campo of Object.keys(dados) as (keyof typeof dados)[]) {
+        const [antes, depois] = [atual[campo] ?? null, dados[campo] ?? null];
+        if (antes === depois) continue;
+        campos[campo] =
+          campo === 'phone'
+            ? {
+                antes: maskPhone(String(antes ?? '')),
+                depois: maskPhone(String(depois ?? '')),
+              }
+            : { antes, depois };
+      }
+      if (!Object.keys(campos).length) return { id: atual.id, mudou: false };
+
+      await m.update(Collaborator, { id: atual.id }, dados);
+      await m.save(
+        Object.assign(new AuditLog(), {
+          entityType: 'Collaborator',
+          entityId: atual.id,
+          updatedBy: userId,
+          changes: JSON.stringify({ campos }),
+        }),
+      );
+      return { id: atual.id, mudou: true };
+    });
   }
 
   /** `comTelefone`: o `phone` tem `select: false` e só sai para o próprio. */
@@ -322,7 +442,6 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
   async findOneByPrepPartner(id: string): Promise<Collaborator[]> {
     return await this.repository
       .createQueryBuilder('entity')
-      .leftJoinAndSelect('entity.user', 'user')
       .leftJoinAndSelect('entity.partnerPrepCourse', 'prep')
       .where('prep.id = :id', { id })
       .getMany();

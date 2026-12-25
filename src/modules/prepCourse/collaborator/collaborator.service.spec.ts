@@ -420,10 +420,13 @@ describe('CollaboratorService — photo handling', () => {
       id: 'c-1',
       actived: true,
       partnerPrepCourse: { id: 'cursinho-A' },
+      // tickets/074 06: o nome do log é o do colaborador, não o da conta
+      firstName: 'Ana',
+      lastName: 'Lima',
       user: {
         id: 'u-1',
-        firstName: 'Ana',
-        lastName: 'Lima',
+        firstName: 'Conta',
+        lastName: 'Outra',
         roles: [funcaoProfessor],
       },
       ...over,
@@ -683,7 +686,7 @@ describe('CollaboratorService — photo handling', () => {
       expect(logPartnerRepository.create).toHaveBeenLastCalledWith(
         expect.objectContaining({
           description:
-            'Colaborador A L reativado com as funções "Monitor", "Professor"',
+            'Colaborador Ana Lima reativado com as funções "Monitor", "Professor"',
         }),
       );
     });
@@ -784,10 +787,13 @@ describe('CollaboratorService — photo handling', () => {
       id: 'c-1',
       actived: true,
       partnerPrepCourse: { id: 'cursinho-A' },
+      // tickets/074 06: o nome do log é o do colaborador, não o da conta
+      firstName: 'Ana',
+      lastName: 'Lima',
       user: {
         id: 'u-1',
-        firstName: 'Ana',
-        lastName: 'Lima',
+        firstName: 'Conta',
+        lastName: 'Outra',
         roles: [funcaoProfessor],
       },
       ...over,
@@ -939,22 +945,29 @@ describe('CollaboratorService — photo handling', () => {
             photo: 'collaborators/x.webp',
             createdAt: new Date('2025-01-01'),
             deletedAt: new Date('2026-06-01'),
-            user: {
-              firstName: 'Caio',
-              lastName: 'Lima',
-              socialName: 'Cai',
-              useSocialName: true,
-              email: 'nao@deve.sair',
-            },
+            firstName: 'Caio',
+            lastName: 'Lima',
+            socialName: 'Cai',
+            useSocialName: true,
+            phone: '11900000000',
             rolesBeforeInactive: [{ id: 'r-prof', name: 'Professor' }],
             roleGiven: { name: 'Revisor' },
-            excludedBy: { firstName: 'Gestor', lastName: 'G' },
+            excludedBy: { id: 'gestor' },
           },
         ],
         1,
       ]);
 
+      (repository as any).nomesNoCursinho = jest
+        .fn()
+        .mockResolvedValue(new Map([['gestor', 'Gestor G']]));
+
       const r = await service.getExMembros('gestor', 1, 25);
+
+      expect((repository as any).nomesNoCursinho).toHaveBeenCalledWith(
+        ['gestor'],
+        'cursinho-A',
+      );
 
       expect((repository as any).findExMembros).toHaveBeenCalledWith(
         'cursinho-A',

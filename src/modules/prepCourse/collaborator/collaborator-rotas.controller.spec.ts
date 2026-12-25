@@ -22,6 +22,7 @@ describe('CollaboratorController — rotas de ex-membro', () => {
       .fn()
       .mockResolvedValue({ id: 'c1', role: { id: 'r', name: 'aluno' } }),
     getPhoto: jest.fn(),
+    atualizarMeusDados: jest.fn().mockResolvedValue({}),
     getFrentes: jest.fn(),
     getPrepCourse: jest.fn(),
   };
@@ -62,6 +63,15 @@ describe('CollaboratorController — rotas de ex-membro', () => {
       .send({ roleId: 'r-rev' });
     expect(res.status).toBe(200);
     expect(service.excluir).toHaveBeenCalledWith('c1', 'gestor', 'r-rev');
+  });
+
+  it('PATCH /collaborator/me cai no atualizarMeusDados, sempre de quem pede (074/06)', async () => {
+    const dados = { firstName: 'Ana', lastName: 'Lima', phone: '11988880000' };
+    const res = await request(app.getHttpServer())
+      .patch('/collaborator/me')
+      .send(dados);
+    expect(res.status).toBe(200);
+    expect(service.atualizarMeusDados).toHaveBeenCalledWith('gestor', dados);
   });
 
   describe('GET /collaborator/:imageKey/photo — cache no navegador (2026-10-19)', () => {

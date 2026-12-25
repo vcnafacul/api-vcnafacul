@@ -12,10 +12,15 @@ import {
 } from 'src/modules/user/user.repository';
 import { BaseService } from 'src/shared/modules/base/base.service';
 import { GetAllOutput } from 'src/shared/modules/base/interfaces/get-all.output';
-import { User } from 'src/modules/user/user.entity';
 import { ExMembroDtoOutput } from './dtos/ex-membro.dto.output';
 import { CacheService } from 'src/shared/modules/cache/cache.service';
 import { chaveDosColaboradoresDoCursinho } from './cache-dos-colaboradores';
+import {
+  DadosPessoaisDoColaborador,
+  dadosPessoaisDoUsuario,
+  nomeDoColaborador,
+} from './dados-pessoais';
+import { CollaboratorPersonalDataDtoInput } from './dtos/collaborator-personal-data.dto.input';
 import { EnvService } from 'src/shared/modules/env/env.service';
 import { BlobService } from 'src/shared/services/blob/blob-service';
 import { Collaborator } from '../collaborator/collaborator.entity';
@@ -107,11 +112,10 @@ export class CollaboratorService extends BaseService<Collaborator> {
       updatedAt: c.updatedAt,
       user: {
         id: c.user.id,
-        name: c.user.useSocialName
-          ? `${c.user.socialName} ${c.user.lastName}`
-          : `${c.user.firstName} ${c.user.lastName}`,
+        // tickets/074 06: o formato é o de sempre, os dados são do colaborador
+        name: nomeDoColaborador(c),
         email: c.user.email,
-        phone: c.user.phone,
+        phone: c.phone,
         // tickets/066: a lista (vazia: inativo/sem perfil)
         roles: perfisParaSaida(c.user.roles),
         lastAccess: c.user.lastAccess,
@@ -130,13 +134,32 @@ export class CollaboratorService extends BaseService<Collaborator> {
   ): Promise<CollaboratorVolunteerDtoOutput[]> {
     const collaborator = await this.repository.findOneByPrepPartner(id);
     return collaborator.map((c) => ({
-      name: c.user.useSocialName
-        ? `${c.user.socialName} ${c.user.lastName}`
-        : `${c.user.firstName} ${c.user.lastName}`,
+      name: nomeDoColaborador(c),
       description: c.description,
       image: c.photo,
       actived: c.actived,
     }));
+  }
+
+  /**
+   * A própria pessoa muda nome e telefone de colaborador (tickets/074 06).
+   * Não muda a conta nem a matrícula, e por isso não passa pelo bloqueio de
+   * quem tem matrícula ativa (tickets/068 07).
+   */
+  async atualizarMeusDados(
+    userId: string,
+    dto: CollaboratorPersonalDataDtoInput,
+  ): Promise<DadosPessoaisDoColaborador> {
+    const dados = dadosPessoaisDoUsuario(dto);
+    const r = await this.repository.atualizarDadosPessoais(userId, dados);
+    if (!r) {
+      throw new HttpException(
+        'Só colaboradores ativos de um cursinho podem editar estes dados.',
+        HttpStatus.FORBIDDEN,
+      );
+    }
+    if (r.mudou) await this.limparCacheDaPagina(r.id);
+    return dados;
   }
 
   async uploadImage(
@@ -348,7 +371,7 @@ export class CollaboratorService extends BaseService<Collaborator> {
     if (jaEstava) return this.resultadoDaAtivacao(jaEstava, false);
     collaborator.actived = ativar;
 
-    const nome = `${user.firstName} ${user.lastName}`;
+    const nome = nomeDoColaborador(collaborator);
     const log = new LogPartner();
     log.partnerId = cursinho.id;
     log.description = !ativar
@@ -443,7 +466,7 @@ export class CollaboratorService extends BaseService<Collaborator> {
 
     const log = new LogPartner();
     log.partnerId = cursinho.id;
-    log.description = `Colaborador ${user.firstName} ${user.lastName} excluído (${role ? `perfil depois da saída: "${role.name}"` : 'sem perfil depois da saída'})`;
+    log.description = `Colaborador ${nomeDoColaborador(collaborator)} excluído (${role ? `perfil depois da saída: "${role.name}"` : 'sem perfil depois da saída'})`;
     await this.logPartnerRepository.create(log);
 
     // ⚠️ Direto pelo cursinho: depois de excluído, `cursinhoDoColaborador` já
@@ -470,14 +493,14 @@ export class CollaboratorService extends BaseService<Collaborator> {
       page,
       limit,
     );
-    const nome = (u?: User | null) =>
-      u
-        ? `${u.useSocialName && u.socialName ? u.socialName : u.firstName} ${u.lastName}`
-        : null;
+    const quemExcluiu = await this.repository.nomesNoCursinho(
+      [...new Set(data.map((c) => c.excludedBy?.id).filter(Boolean))],
+      cursinho.id,
+    );
     return {
       data: data.map((c) => ({
         id: c.id,
-        nome: nome(c.user),
+        nome: nomeDoColaborador(c),
         foto: c.photo ?? null,
         entrada: c.createdAt,
         saida: c.deletedAt,
@@ -486,7 +509,7 @@ export class CollaboratorService extends BaseService<Collaborator> {
           (r) => r.name,
         ),
         funcaoDada: c.roleGiven?.name ?? null,
-        excluidoPor: nome(c.excludedBy),
+        excluidoPor: quemExcluiu.get(c.excludedBy?.id) ?? null,
       })),
       totalItems,
       page,

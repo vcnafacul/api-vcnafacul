@@ -34,7 +34,10 @@ import {
 import { ConviteDtoOutput } from './dtos/convite.output.dto';
 import { ConvitePorTokenDtoOutput } from './dtos/convite-por-token.output.dto';
 import { Collaborator } from '../collaborator/collaborator.entity';
-import { dadosPessoaisDoUsuario } from '../collaborator/dados-pessoais';
+import {
+  dadosPessoaisDoUsuario,
+  nomeDoColaborador,
+} from '../collaborator/dados-pessoais';
 import { CreateUserDtoInput } from '../../user/dto/create.dto.input';
 import { LoginTokenDTO } from '../../user/dto/login-token.dto.input';
 import { CadastroPeloGoogleDtoInput } from '../../user/google/cadastro-pelo-google.dto.input';
@@ -172,7 +175,7 @@ export class ConviteColaboradorService {
       throw erro;
     }
 
-    const quemPede = await this.userService.findOneBy({ id: quemPedeId });
+    const quemPede = await this.nomeDe(quemPedeId, cursinho);
     await this.enviar(
       convite,
       token,
@@ -192,11 +195,19 @@ export class ConviteColaboradorService {
     const cursinho = await this.cursinhoDe(quemPedeId);
     const convites = await this.repo.find({
       where: { partnerPrepCourseId: cursinho.id },
-      relations: ['roles', 'convidadoPor'],
+      relations: ['roles'],
       order: { createdAt: 'DESC' },
     });
+    const quemConvidou = await this.collaboratorRepository.nomesNoCursinho(
+      [...new Set(convites.map((c) => c.convidadoPorId).filter(Boolean))],
+      cursinho.id,
+    );
     return convites.map((c) =>
-      this.paraSaida(c, funcoesDoConvite(c), c.convidadoPor),
+      this.paraSaida(
+        c,
+        funcoesDoConvite(c),
+        quemConvidou.get(c.convidadoPorId) ?? null,
+      ),
     );
   }
 
@@ -220,9 +231,10 @@ export class ConviteColaboradorService {
       { tokenHash: convite.tokenHash, expiraEm: convite.expiraEm },
     );
 
-    const [usuario, quemPede] = await Promise.all([
+    const [usuario, quemPede, quemConvidou] = await Promise.all([
       this.userService.findOneBy({ email: convite.email }),
-      this.userService.findOneBy({ id: quemPedeId }),
+      this.nomeDe(quemPedeId, cursinho),
+      this.nomeDe(convite.convidadoPorId, cursinho),
     ]);
     await this.enviar(
       convite,
@@ -236,11 +248,7 @@ export class ConviteColaboradorService {
       cursinho.id,
       `Convite reenviado para ${convite.email}`,
     );
-    return this.paraSaida(
-      convite,
-      funcoesDoConvite(convite),
-      convite.convidadoPor,
-    );
+    return this.paraSaida(convite, funcoesDoConvite(convite), quemConvidou);
   }
 
   /**
@@ -288,7 +296,11 @@ export class ConviteColaboradorService {
       cursinho.id,
       `Funções do convite de ${convite.email} alteradas para ${funcoesEmTexto(nomes(roles), true)}`,
     );
-    return this.paraSaida(convite, roles, convite.convidadoPor);
+    return this.paraSaida(
+      convite,
+      roles,
+      await this.nomeDe(convite.convidadoPorId, cursinho),
+    );
   }
 
   async cancelar(quemPedeId: string, id: string): Promise<void> {
@@ -382,7 +394,7 @@ export class ConviteColaboradorService {
 
     await this.registrar(
       convite.partnerPrepCourseId,
-      `${usuario.firstName} ${usuario.lastName} (${usuario.email}) aceitou o convite como ${funcoesEmTexto(nomes(funcoesDoConvite(convite)), true)}`,
+      `${nomeDoColaborador(dadosPessoaisDoUsuario(dados))} (${usuario.email}) aceitou o convite como ${funcoesEmTexto(nomes(funcoesDoConvite(convite)), true)}`,
     );
   }
 
@@ -501,7 +513,7 @@ export class ConviteColaboradorService {
     const usuario = await this.userService.findOneBy({ id: userId! });
     await this.registrar(
       convite.partnerPrepCourseId,
-      `${usuario.firstName} ${usuario.lastName} (${usuario.email}) ${comoEntrou} e entrou como ${funcoesEmTexto(nomes(funcoesDoConvite(convite)), true)}`,
+      `${nomeDoColaborador(dadosPessoaisDoUsuario(usuario))} (${usuario.email}) ${comoEntrou} e entrou como ${funcoesEmTexto(nomes(funcoesDoConvite(convite)), true)}`,
     );
     return await this.userService.emitirSessao(usuario);
   }
@@ -642,7 +654,7 @@ export class ConviteColaboradorService {
   ): Promise<ConviteColaborador> {
     const convite = await this.repo.findOne({
       where: { id, partnerPrepCourseId: cursinho.id },
-      relations: ['roles', 'convidadoPor'],
+      relations: ['roles'],
     });
     if (!convite) {
       throw new HttpException('Convite não encontrado', HttpStatus.NOT_FOUND);
@@ -656,20 +668,31 @@ export class ConviteColaboradorService {
     return convite;
   }
 
+  /** Nome de quem convidou, como colaborador deste cursinho (tickets/074 06). */
+  private async nomeDe(
+    userId: string | null,
+    cursinho: PartnerPrepCourse,
+  ): Promise<string | null> {
+    if (!userId) return null;
+    const nomes = await this.collaboratorRepository.nomesNoCursinho(
+      [userId],
+      cursinho.id,
+    );
+    return nomes.get(userId) ?? null;
+  }
+
   private async enviar(
     convite: ConviteColaborador,
     token: string,
     usuario: User | null,
     cursinho: PartnerPrepCourse,
     roles: Role[],
-    quemPede: User | null,
+    quemPede: string | null,
   ) {
     await this.emailService.sendConviteColaborador({
       email: convite.email,
       nome: usuario?.firstName ?? null,
-      nomeGestor: quemPede
-        ? `${quemPede.firstName} ${quemPede.lastName}`
-        : 'A coordenação',
+      nomeGestor: quemPede ?? 'A coordenação',
       nomeCursinho: cursinho.geo?.name ?? '',
       funcao: funcoesEmTexto(nomes(roles)),
       token,
@@ -696,7 +719,7 @@ export class ConviteColaboradorService {
   private paraSaida(
     convite: ConviteColaborador,
     roles: Role[],
-    convidadoPor: User | null,
+    convidadoPor: string | null,
   ): ConviteDtoOutput {
     const funcoes = perfisParaSaida(roles).map((r) => ({
       id: r.id,
@@ -706,9 +729,7 @@ export class ConviteColaboradorService {
       id: convite.id,
       email: convite.email,
       funcoes,
-      convidadoPor: convidadoPor
-        ? `${convidadoPor.firstName} ${convidadoPor.lastName}`
-        : '',
+      convidadoPor: convidadoPor ?? '',
       situacao: situacaoDoConvite(convite, new Date()),
       expiraEm: convite.expiraEm,
       createdAt: convite.createdAt,

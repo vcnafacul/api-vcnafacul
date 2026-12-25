@@ -20,6 +20,7 @@ import { GetAllOutput } from 'src/shared/modules/base/interfaces/get-all.output'
 import { EscopoDaFrequencia } from '../escopo/escopo-da-frequencia.service';
 import { AttendanceRecord } from './attendance-record.entity';
 import { AttendanceRecordService } from './attendance-record.service';
+import { AttendanceRecordDtoOutput } from './dtos/attendance-record.dto.output';
 import { AttendanceRecordByClassInput } from './dtos/attendance-record-by-class.dto.input';
 import { AttendanceRecordByClassOutput } from './dtos/attendance-record-by-class.dto.output';
 import { CreateAttendanceRecordDtoInput } from './dtos/create-attendance-record.dto.input';
@@ -61,7 +62,7 @@ export class AttendanceRecordController {
   async createPartnerPrepCourse(
     @Body() dto: CreateAttendanceRecordDtoInput,
     @Req() req: Request,
-  ): Promise<AttendanceRecord> {
+  ): Promise<AttendanceRecordDtoOutput> {
     await this.escopo.turma(dto.classId, this.quem(req));
     return await this.service.create(dto, this.quem(req));
   }
@@ -153,7 +154,7 @@ export class AttendanceRecordController {
   async findAll(
     @Query() query: GetAttendanceRecord,
     @Req() req: Request,
-  ): Promise<GetAllOutput<AttendanceRecord>> {
+  ): Promise<GetAllOutput<AttendanceRecordDtoOutput>> {
     await this.escopo.turma(query.classId, this.quem(req));
     return await this.service.findAll(query);
   }

@@ -25,14 +25,9 @@ export class AttendanceRecordRepository extends BaseRepository<AttendanceRecord>
       // `withDeleted` o join o ignora e a chamada some.
       .withDeleted()
       .innerJoinAndSelect('entity.registeredBy', 'registeredBy')
+      // tickets/074 06: da conta só o e-mail; o nome é do colaborador
       .innerJoin('registeredBy.user', 'userRegisteredBy')
-      .addSelect([
-        'userRegisteredBy.firstName',
-        'userRegisteredBy.lastName',
-        'userRegisteredBy.socialName',
-        'userRegisteredBy.useSocialName',
-        'userRegisteredBy.email',
-      ])
+      .addSelect(['userRegisteredBy.id', 'userRegisteredBy.email'])
       .leftJoin('entity.studentAttendance', 'studentAttendance')
       .addSelect([
         'studentAttendance.id',
@@ -42,13 +37,7 @@ export class AttendanceRecordRepository extends BaseRepository<AttendanceRecord>
       ])
       .leftJoinAndSelect('studentAttendance.justification', 'justification')
       .leftJoin('studentAttendance.observationBy', 'observationBy')
-      .addSelect([
-        'observationBy.id',
-        'observationBy.firstName',
-        'observationBy.lastName',
-        'observationBy.socialName',
-        'observationBy.useSocialName',
-      ])
+      .addSelect(['observationBy.id'])
       .innerJoin('studentAttendance.studentCourse', 'studentCourse')
       // tickets/068: o nome do aluno vem da matrícula, não do perfil global.
       .addSelect([
@@ -60,6 +49,8 @@ export class AttendanceRecordRepository extends BaseRepository<AttendanceRecord>
         'studentCourse.useSocialName',
       ])
       .innerJoinAndSelect('entity.class', 'class')
+      .leftJoin('class.partnerPrepCourse', 'cursinho')
+      .addSelect(['cursinho.id'])
       .where({ ...where })
       .getOne();
   }
@@ -125,8 +116,6 @@ export class AttendanceRecordRepository extends BaseRepository<AttendanceRecord>
         // ⚠️ Ver `findOneBy`: ex-membro que registrou não pode sumir a chamada.
         .withDeleted()
         .innerJoinAndSelect('entity.registeredBy', 'registeredBy')
-        .innerJoin('registeredBy.user', 'userRegisteredBy')
-        .addSelect(['userRegisteredBy.firstName', 'userRegisteredBy.lastName'])
         .where({ ...where })
         .andWhere('entity.deletedAt IS NULL')
         .getMany(),
