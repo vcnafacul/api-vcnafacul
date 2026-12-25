@@ -340,6 +340,22 @@ describe('AttendanceRecord (e2e)', () => {
     expect(response.body.report[0].urgencyPhone).toBe('11977776666');
   }, 100000);
 
+  it('⚠️ a lista de chamadas não expõe o telefone de quem registrou (074/01)', async () => {
+    const { token, classEntity } = await criarTurmaComAlunoEFrequencia({
+      whatsapp: null,
+      urgencyPhone: null,
+    });
+
+    const { body } = await request(app.getHttpServer())
+      .get(`/attendance-record?classId=${classEntity.id}&page=1&limit=10`)
+      .set({ Authorization: `Bearer ${token}` })
+      .expect(200);
+
+    const { registeredBy } = body.data[0];
+    expect(registeredBy.firstName).toBeTruthy();
+    expect(registeredBy).not.toHaveProperty('phone');
+  }, 100000);
+
   it('summarybystudent deve funcionar com estudante sem contatos', async () => {
     const { token, classEntity, dia } = await criarTurmaComAlunoEFrequencia({
       whatsapp: null,

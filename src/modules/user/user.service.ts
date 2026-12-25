@@ -270,6 +270,9 @@ export class UserService extends BaseService<User> {
     const isChanged = JSON.stringify(originalUser) !== JSON.stringify(user);
 
     if (isChanged) {
+      // tickets/074 01: espelho temporário (sai no card 06). Vem antes: se o
+      // segundo falhar, repetir o pedido ainda vê a mudança e refaz os dois.
+      await this.collaboratorRepository.espelharDadosDoUsuario(user);
       await this.userRepository.update(user);
       return true;
     }

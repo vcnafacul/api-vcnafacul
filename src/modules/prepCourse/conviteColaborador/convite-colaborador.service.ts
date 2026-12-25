@@ -33,6 +33,7 @@ import {
 import { ConviteDtoOutput } from './dtos/convite.output.dto';
 import { ConvitePorTokenDtoOutput } from './dtos/convite-por-token.output.dto';
 import { Collaborator } from '../collaborator/collaborator.entity';
+import { dadosPessoaisDoUsuario } from '../collaborator/dados-pessoais';
 import { CreateUserDtoInput } from '../../user/dto/create.dto.input';
 import { LoginTokenDTO } from '../../user/dto/login-token.dto.input';
 import { CadastroPeloGoogleDtoInput } from '../../user/google/cadastro-pelo-google.dto.input';
@@ -519,6 +520,11 @@ export class ConviteColaboradorService {
         HttpStatus.CONFLICT,
       );
     }
+    // tickets/074 01: até o aceite pedir os dados (card 02), vêm da conta. Lida
+    // no `manager`: no cadastro pelo convite ela nasce nesta transação.
+    const usuario = await manager
+      .getRepository(User)
+      .findOneByOrFail({ id: userId });
     await manager.getRepository(Collaborator).save(
       manager.getRepository(Collaborator).create({
         user: { id: userId } as User,
@@ -526,6 +532,7 @@ export class ConviteColaboradorService {
           id: convite.partnerPrepCourseId,
         } as PartnerPrepCourse,
         description: '',
+        ...dadosPessoaisDoUsuario(usuario),
       }),
     );
     // tickets/066 07b (D6): as funções do convite entram; quem já tinha

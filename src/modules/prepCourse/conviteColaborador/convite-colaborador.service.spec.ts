@@ -24,6 +24,12 @@ const montar = (
   const repoTx = {
     update: jest.fn().mockResolvedValue({ affected: 1 }),
     findOne: jest.fn().mockResolvedValue(opcoes.vigente ?? null),
+    // a conta, lida ao vincular (tickets/074 01)
+    findOneByOrFail: jest.fn().mockResolvedValue({
+      firstName: 'Bia',
+      lastName: 'Lima',
+      phone: '11900000000',
+    }),
     create: jest.fn((x) => x),
     save: jest.fn(async (x) => {
       if (opcoes.erroAoSalvar) throw opcoes.erroAoSalvar;

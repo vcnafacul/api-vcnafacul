@@ -4,11 +4,12 @@ import { Permissions } from 'src/modules/role/permissions/permissions';
 import { BaseRepository } from 'src/shared/modules/base/base.repository';
 import { GetAllWhereInput } from 'src/shared/modules/base/interfaces/get-all.input';
 import { GetAllOutput } from 'src/shared/modules/base/interfaces/get-all.output';
-import { EntityManager } from 'typeorm';
+import { EntityManager, IsNull } from 'typeorm';
 import { Role } from 'src/modules/role/role.entity';
 import { gravarPerfisNoEscopo } from 'src/modules/user/perfis';
 import { User } from 'src/modules/user/user.entity';
 import { Collaborator } from './collaborator.entity';
+import { dadosPessoaisDoUsuario } from './dados-pessoais';
 
 /** O que a exclusão grava (tickets/040, card 04). */
 export interface ExclusaoDoColaborador {
@@ -275,6 +276,17 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
       .andWhere('entity.actived = :ativo', { ativo: true })
       .getCount();
     return n > 0;
+  }
+
+  /**
+   * tickets/074 01: copia os dados pessoais da conta para o colaborador não
+   * excluído. Temporário: enquanto a pessoa edita o nome só em `PUT /user`.
+   */
+  async espelharDadosDoUsuario(user: User): Promise<void> {
+    await this.repository.update(
+      { user: { id: user.id }, deletedAt: IsNull() },
+      dadosPessoaisDoUsuario(user),
+    );
   }
 
   async findOneByUserId(id: string): Promise<Collaborator | null> {
