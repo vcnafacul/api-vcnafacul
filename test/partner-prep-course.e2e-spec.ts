@@ -32,6 +32,7 @@ import { DataSource } from 'typeorm';
 import { CreateGeoDTOInputFaker } from './faker/create-geo.dto.input.faker';
 import { CreateInscriptionCourseDTOInputFaker } from './faker/create-inscription-course.dto.faker';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
+import { DADOS_DO_COLABORADOR } from './utils/colaborador';
 import createFakeDocxBase64 from './utils/createFakeDocxBase64';
 import { createNestAppTest } from './utils/createNestAppTest';
 import { atualizarComPerfil } from './utils/gravacao-dupla';
@@ -338,6 +339,7 @@ describe('PartnerPrepCourse (e2e)', () => {
       const repo = dataSource.getRepository(Collaborator);
       await repo.save(
         repo.create({
+          ...DADOS_DO_COLABORADOR,
           user,
           actived,
           partnerPrepCourse: { id: cursinhoId },

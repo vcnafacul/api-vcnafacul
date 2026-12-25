@@ -1,11 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import {
-  IsObject,
-  IsOptional,
-  IsString,
-  ValidateNested,
-} from 'class-validator';
+import { IsObject, IsString, ValidateNested } from 'class-validator';
 import { CollaboratorPersonalDataDtoInput } from '../../collaborator/dtos/collaborator-personal-data.dto.input';
 
 export class AceitarConviteDtoInput {
@@ -13,11 +8,10 @@ export class AceitarConviteDtoInput {
   @IsString()
   token: string;
 
-  /** Opcional até o card 05 de tickets/074: sem ele, os dados vêm da conta. */
-  @ApiProperty({ required: false, type: CollaboratorPersonalDataDtoInput })
-  @IsOptional()
-  @IsObject() // o `ValidateNested` sozinho deixa passar `[]`
+  @ApiProperty({ type: CollaboratorPersonalDataDtoInput })
+  // o `ValidateNested` sozinho deixa passar `[]` e a falta de `dados`
+  @IsObject({ message: 'Preencha seus dados para aceitar o convite' })
   @ValidateNested()
   @Type(() => CollaboratorPersonalDataDtoInput)
-  dados?: CollaboratorPersonalDataDtoInput;
+  dados: CollaboratorPersonalDataDtoInput;
 }

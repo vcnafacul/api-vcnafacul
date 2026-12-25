@@ -87,15 +87,14 @@ export class Collaborator {
   activeUserId?: string | null;
 
   /*
-   * tickets/074: nome e telefone próprios do colaborador. Anuláveis até o
-   * script `colaborador:copiar-dados-pessoais` rodar em todos os ambientes
-   * (o NOT NULL é do card 05); as leituras saem do `user` no card 06.
+   * tickets/074: nome e telefone próprios do colaborador, obrigatórios em
+   * quem cria. As leituras saem do `user` no card 06.
    */
-  @Column({ name: 'first_name', type: 'varchar', nullable: true })
-  public firstName?: string | null;
+  @Column({ name: 'first_name' })
+  public firstName: string;
 
-  @Column({ name: 'last_name', type: 'varchar', nullable: true })
-  public lastName?: string | null;
+  @Column({ name: 'last_name' })
+  public lastName: string;
 
   @Column({ name: 'social_name', type: 'varchar', nullable: true })
   public socialName?: string | null;
@@ -108,8 +107,8 @@ export class Collaborator {
    * e `registeredBy` da chamada, e o telefone iria junto. Quem precisa dele
    * usa `addSelect`.
    */
-  @Column({ type: 'varchar', nullable: true, select: false })
-  public phone?: string | null;
+  @Column({ select: false })
+  public phone?: string;
 
   /** Quem excluiu (tickets/040). */
   @ManyToOne(() => User, { nullable: true, onDelete: 'SET NULL' })

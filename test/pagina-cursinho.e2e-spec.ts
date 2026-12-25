@@ -11,6 +11,7 @@ import { InscriptionCourseRepository } from 'src/modules/prepCourse/InscriptionC
 import { DiscordWebhook } from 'src/shared/services/webhooks/discord';
 import * as request from 'supertest';
 import { DataSource } from 'typeorm';
+import { inserirColaborador } from './utils/colaborador';
 import { createNestAppTest } from './utils/createNestAppTest';
 
 jest.mock('src/shared/services/webhooks/discord.ts');
@@ -194,12 +195,9 @@ describe('Página do cursinho (e2e)', () => {
     userId: string,
     ativo = true,
   ) => {
-    const id = randomUUID();
-    await db.query(
-      `INSERT INTO collaborators (id, user_id, partner_prep_course_id, actived) VALUES (?, ?, ?, ?)`,
-      [id, userId, cursinhoId, ativo ? 1 : 0],
+    ids.colaboradores.push(
+      await inserirColaborador(db, { userId, cursinhoId, ativo }),
     );
-    ids.colaboradores.push(id);
   };
 
   const bearer = async (userId: string) =>
@@ -289,11 +287,11 @@ describe('Página do cursinho (e2e)', () => {
       // Quem ativa precisa ser do mesmo cursinho (tickets-documentacao, 02).
       const gestor = await usuario();
       await colaborador(A, gestor);
-      const colabId = randomUUID();
-      await db.query(
-        `INSERT INTO collaborators (id, user_id, partner_prep_course_id, actived) VALUES (?, ?, ?, 0)`,
-        [colabId, u, A],
-      );
+      const colabId = await inserirColaborador(db, {
+        userId: u,
+        cursinhoId: A,
+        ativo: false,
+      });
       ids.colaboradores.push(colabId);
       const nomes = async () =>
         (

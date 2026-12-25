@@ -8,6 +8,7 @@ import { DiscordWebhook } from 'src/shared/services/webhooks/discord';
 import { HttpServiceAxiosFactory } from 'src/shared/services/axios/http-service-axios.factory';
 import * as request from 'supertest';
 import { DataSource } from 'typeorm';
+import { inserirColaborador } from './utils/colaborador';
 import { createNestAppTest } from './utils/createNestAppTest';
 
 jest.mock('src/shared/services/webhooks/discord.ts');
@@ -194,13 +195,13 @@ describe('Monitoramento por cursinho (e2e)', () => {
     userId: string,
     desligado = false,
   ) => {
-    const id = randomUUID();
-    await db.query(
-      `INSERT INTO collaborators (id, user_id, partner_prep_course_id, actived, deleted_at)
-       VALUES (?, ?, ?, 1, ?)`,
-      [id, userId, cursinhoId, desligado ? new Date() : null],
+    ids.colaboradores.push(
+      await inserirColaborador(db, {
+        userId,
+        cursinhoId,
+        excluidoEm: desligado ? new Date() : null,
+      }),
     );
-    ids.colaboradores.push(id);
   };
 
   const bearer = async (userId: string) =>

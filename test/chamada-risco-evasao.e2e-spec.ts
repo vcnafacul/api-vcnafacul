@@ -7,6 +7,7 @@ import { AppModule } from 'src/app.module';
 import { DiscordWebhook } from 'src/shared/services/webhooks/discord';
 import * as request from 'supertest';
 import { DataSource } from 'typeorm';
+import { inserirColaborador } from './utils/colaborador';
 import { createNestAppTest } from './utils/createNestAppTest';
 
 jest.mock('src/shared/services/webhooks/discord.ts');
@@ -106,10 +107,9 @@ describe('Chamada com risco de evasão (e2e)', () => {
       [roleId, `054-02-${roleId}`],
     );
     const userId = await usuario(roleId);
-    const colaboradorId = guarda('collaborators', randomUUID());
-    await db.query(
-      `INSERT INTO collaborators (id, user_id, partner_prep_course_id, actived) VALUES (?, ?, ?, 1)`,
-      [colaboradorId, userId, cursinhoId],
+    guarda(
+      'collaborators',
+      await inserirColaborador(db, { userId, cursinhoId }),
     );
     return `Bearer ${await jwt.signAsync({ user: { id: userId } })}`;
   };

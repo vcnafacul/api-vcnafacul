@@ -13,6 +13,7 @@ import { EmailService } from 'src/shared/services/email/email.service';
 import { DiscordWebhook } from 'src/shared/services/webhooks/discord';
 import * as request from 'supertest';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
+import { DADOS_DO_COLABORADOR } from './utils/colaborador';
 import { createNestAppTest } from './utils/createNestAppTest';
 import { DataSource } from 'typeorm';
 import { GeoRepository } from 'src/modules/geo/geo.repository';
@@ -285,6 +286,7 @@ describe('GET /user e GET /user/:id — permissão (e2e)', () => {
       const { u: pessoa } = await usuario(false);
       const { cursinho, nome } = await umCursinho();
       await dataSource.getRepository('Collaborator').save({
+        ...DADOS_DO_COLABORADOR,
         user: { id: pessoa.id },
         partnerPrepCourse: { id: cursinho.id },
         description: '',
@@ -363,6 +365,7 @@ describe('GET /user e GET /user/:id — permissão (e2e)', () => {
 
     const colaborar = (userId: string, partnerId: string, actived = true) =>
       dataSource.getRepository('Collaborator').save({
+        ...DADOS_DO_COLABORADOR,
         user: { id: userId },
         partnerPrepCourse: { id: partnerId },
         description: '',

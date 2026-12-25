@@ -7,6 +7,7 @@ import { AppModule } from 'src/app.module';
 import { DiscordWebhook } from 'src/shared/services/webhooks/discord';
 import * as request from 'supertest';
 import { DataSource } from 'typeorm';
+import { inserirColaborador } from './utils/colaborador';
 import { createNestAppTest } from './utils/createNestAppTest';
 
 jest.mock('src/shared/services/webhooks/discord.ts');
@@ -106,12 +107,9 @@ describe('Alerta de risco de evasão (e2e)', () => {
         [userId, roleId],
       );
     ids.users.push(userId);
-    const colaboradorId = randomUUID();
-    await db.query(
-      `INSERT INTO collaborators (id, user_id, partner_prep_course_id, actived) VALUES (?, ?, ?, 1)`,
-      [colaboradorId, userId, cursinhoId],
+    ids.colaboradores.push(
+      await inserirColaborador(db, { userId, cursinhoId }),
     );
-    ids.colaboradores.push(colaboradorId);
     return `Bearer ${await jwt.signAsync({ user: { id: userId } })}`;
   };
 

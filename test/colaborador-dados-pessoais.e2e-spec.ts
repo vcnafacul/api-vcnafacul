@@ -267,7 +267,21 @@ describe('Dados pessoais do colaborador (e2e)', () => {
     }, 30000);
   });
 
+  /*
+   * O script só tem trabalho antes do NOT NULL (074/05): aqui as colunas voltam
+   * a aceitar nulo. Sai com ele no card 06.
+   */
   describe('script colaborador:copiar-dados-pessoais', () => {
+    const colunas = async (nulo: 'NULL' | 'NOT NULL') => {
+      for (const c of ['first_name', 'last_name', 'phone']) {
+        await dataSource.query(
+          `ALTER TABLE collaborators MODIFY ${c} varchar(255) ${nulo}`,
+        );
+      }
+    };
+    beforeAll(() => colunas('NULL'));
+    afterAll(() => colunas('NOT NULL'));
+
     it('dry-run não grava; --apply copia em lotes, com ex-membro; rodar de novo copia 0', async () => {
       // o script olha a tabela inteira: zera o que outras suítes deixaram
       const base = await copiarDadosPessoais(dataSource, { aplicar: true });
