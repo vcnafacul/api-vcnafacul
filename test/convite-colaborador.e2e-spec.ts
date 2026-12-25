@@ -641,6 +641,24 @@ describe('Convite de colaborador (e2e)', () => {
     ]);
   }, 30000);
 
+  it('⚠️ nome só com espaços no cadastro: 400 sem criar conta; com espaço sobrando, apara', async () => {
+    const { dados, tokenDoConvite } = await convidarQuemNaoTemConta();
+    const email = dados.email.toLowerCase();
+
+    for (const invalido of [{ firstName: '   ' }, { lastName: '   ' }]) {
+      await cadastrar(tokenDoConvite, { ...dados, ...invalido }).expect(400);
+    }
+    expect(await userRepository.findOneBy({ email })).toBeNull();
+    expect(await pendentes(email)).toBe(1);
+
+    await cadastrar(tokenDoConvite, { ...dados, firstName: ' Ana ' }).expect(
+      201,
+    );
+    const usuario = await userRepository.findOneBy({ email });
+    expect(usuario.firstName).toBe('Ana');
+    await esperarDadosDaConta(usuario.id);
+  }, 30000);
+
   it('⚠️ sem a etapa de confirmar email — entra com a senha na hora', async () => {
     const { dados, tokenDoConvite } = await convidarQuemNaoTemConta();
 
