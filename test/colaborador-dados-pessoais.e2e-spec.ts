@@ -10,6 +10,7 @@ import { GeoRepository } from 'src/modules/geo/geo.repository';
 import { GeoService } from 'src/modules/geo/geo.service';
 import { LogGeoRepository } from 'src/modules/geo/log-geo/log-geo.repository';
 import { Collaborator } from 'src/modules/prepCourse/collaborator/collaborator.entity';
+import { CollaboratorRepository } from 'src/modules/prepCourse/collaborator/collaborator.repository';
 import { PartnerPrepCourseService } from 'src/modules/prepCourse/partnerPrepCourse/partner-prep-course.service';
 import { User } from 'src/modules/user/user.entity';
 import { UserRepository } from 'src/modules/user/user.repository';
@@ -229,6 +230,29 @@ describe('Dados pessoais do colaborador (e2e)', () => {
       });
 
       expect(r.status).toBe(500);
+      expect(await dadosDe(user.id)).toEqual([daConta(user)]);
+    }, 30000);
+
+    it('⚠️ se o espelho falha, a conta volta ao que era', async () => {
+      const user = await novoUsuario();
+      await novoCursinho(user.id);
+      // no prototype: o repositório é provider de mais de um módulo
+      const espelho = jest
+        .spyOn(CollaboratorRepository.prototype, 'espelharDadosDoUsuario')
+        .mockRejectedValueOnce(new Error('falhou no meio'));
+      try {
+        const r = await editarPerfil(user.id, {
+          firstName: 'Novo',
+          useSocialName: false,
+        });
+        expect(r.status).toBe(500);
+        expect(espelho).toHaveBeenCalledTimes(1);
+      } finally {
+        espelho.mockRestore();
+      }
+
+      const conta = await userRepository.findOneBy({ id: user.id });
+      expect(conta.firstName).toBe(user.firstName);
       expect(await dadosDe(user.id)).toEqual([daConta(user)]);
     }, 30000);
 
