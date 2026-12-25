@@ -684,6 +684,43 @@ describe('ChatService', () => {
       });
     });
 
+    describe('mandar mensagem: nome de quem responde (074/06)', () => {
+      const conta = (roles: object[]) =>
+        mockUserRepo.findOneBy.mockResolvedValue({
+          id: 'u4',
+          firstName: 'Conta',
+          lastName: 'Global',
+          roles,
+        });
+      const colaborador = () => {
+        (service as any).collaboratorRepository.findOneByUserIdWithGeo = jest
+          .fn()
+          .mockResolvedValue({
+            firstName: 'Ana',
+            lastName: 'Lima',
+            socialName: 'Nina',
+            useSocialName: true,
+            partnerPrepCourse: { geo: { name: 'Semear' } },
+          });
+      };
+
+      it('suporte do cursinho: nome do colaborador', async () => {
+        conta([{ partnerPrepSupportAgent: true }]);
+        colaborador();
+        await expect(service.resolveActorForMessage('u4')).resolves.toEqual({
+          actorType: 'support',
+          senderName: 'Nina Lima (Semear)',
+        });
+      });
+
+      it('suporte do projeto: segue o nome da conta, mesmo sendo colaborador', async () => {
+        conta([{ supportAgent: true }, { partnerPrepSupportAgent: true }]);
+        colaborador();
+        const { senderName } = await service.resolveActorForMessage('u4');
+        expect(senderName).toBe('Conta Global (Suporte Você na Facul)');
+      });
+    });
+
     it('mandar mensagem: usuário que não existe → Unauthorized', async () => {
       mockUserRepo.findOneBy.mockResolvedValue(null);
       await expect(service.resolveActorForMessage('u3')).rejects.toThrow(

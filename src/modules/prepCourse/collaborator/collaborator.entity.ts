@@ -88,7 +88,7 @@ export class Collaborator {
 
   /*
    * tickets/074: nome e telefone próprios do colaborador, obrigatórios em
-   * quem cria. As leituras saem do `user` no card 06.
+   * quem cria. É daqui que se lê (`nomeDoColaborador`), nunca do `user`.
    */
   @Column({ name: 'first_name' })
   public firstName: string;

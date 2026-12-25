@@ -27,7 +27,9 @@ const montar = (studentCourse: object) => {
         { id: 'sa1', present: true, studentCourse, observationBy: null },
       ],
       registeredBy: {
-        user: { firstName: 'Prof', lastName: 'A', email: 'p@a' },
+        firstName: 'Prof',
+        lastName: 'A',
+        user: { email: 'p@a' },
       },
       createdAt: new Date('2026-12-01'),
     }),
@@ -36,7 +38,7 @@ const montar = (studentCourse: object) => {
     {} as never,
     repository as never,
     {} as never,
-    {} as never,
+    { nomesNoCursinho: jest.fn().mockResolvedValue(new Map()) } as never,
     {} as never,
   );
 };

@@ -65,6 +65,11 @@ describe('Página do cursinho (e2e)', () => {
         await db.query(`DELETE FROM ${tabela} WHERE id IN (?)`, [lista]);
     };
     await apaga('collaborators', ids.colaboradores);
+    // editar os próprios dados audita (FK em quem mudou)
+    if (ids.users.length)
+      await db.query('DELETE FROM audit_logs WHERE updated_by IN (?)', [
+        ids.users,
+      ]);
     await apaga('cursinho_pagina', ids.paginas);
     await apaga('student_course', ids.alunos);
     await apaga('inscription_course', ids.inscricoes);
@@ -301,13 +306,24 @@ describe('Página do cursinho (e2e)', () => {
         ).body.colaboradores.map((c: { name: string }) => c.name);
 
       // página e lista entram no cache (só o gestor, ativo)
-      expect(await nomes()).toEqual(['Ana Teste']);
+      // o nome é o do colaborador, não o da conta ("Ana Teste")
+      expect(await nomes()).toEqual(['Colaborador Teste']);
 
       await colaboradores.changeActive(colabId, gestor);
-      expect(await nomes()).toEqual(['Ana Teste', 'Ana Teste']);
+      expect(await nomes()).toEqual(['Colaborador Teste', 'Colaborador Teste']);
 
       await colaboradores.changeActive(colabId, gestor);
-      expect(await nomes()).toEqual(['Ana Teste']);
+      expect(await nomes()).toEqual(['Colaborador Teste']);
+
+      // tickets/074 06: a própria pessoa muda o nome
+      await colaboradores.atualizarMeusDados(gestor, {
+        firstName: 'Nina',
+        lastName: 'Lima',
+        socialName: null,
+        useSocialName: false,
+        phone: '11988887777',
+      });
+      expect(await nomes()).toEqual(['Nina Lima']);
     });
   });
 

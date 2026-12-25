@@ -12,26 +12,30 @@ import { LogGeoRepository } from 'src/modules/geo/log-geo/log-geo.repository';
 import { Collaborator } from 'src/modules/prepCourse/collaborator/collaborator.entity';
 import { CollaboratorRepository } from 'src/modules/prepCourse/collaborator/collaborator.repository';
 import { PartnerPrepCourseService } from 'src/modules/prepCourse/partnerPrepCourse/partner-prep-course.service';
+import { Role } from 'src/modules/role/role.entity';
 import { User } from 'src/modules/user/user.entity';
 import { UserRepository } from 'src/modules/user/user.repository';
 import { UserService } from 'src/modules/user/user.service';
 import { FormService } from 'src/modules/vcnafacul-form/form/form.service';
+import { S3Service } from 'src/shared/services/blob/s3-service';
 import { EmailService } from 'src/shared/services/email/email.service';
 import { DiscordWebhook } from 'src/shared/services/webhooks/discord';
 import * as request from 'supertest';
 import { DataSource } from 'typeorm';
-import { copiarDadosPessoais } from '../scripts/colaborador-copiar-dados-pessoais';
 import { CreateGeoDTOInputFaker } from './faker/create-geo.dto.input.faker';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
+import { inserirColaborador } from './utils/colaborador';
 import { createNestAppTest } from './utils/createNestAppTest';
+import { atualizarComPerfil } from './utils/gravacao-dupla';
 
 jest.mock('src/shared/services/email/email.service');
 jest.mock('src/shared/services/blob/blob-service.ts');
 jest.mock('src/shared/services/webhooks/discord.ts');
 
 /**
- * tickets/074, card 01 — nome e telefone próprios do colaborador, contra o banco
- * real: quem cria grava, o script preenche os antigos e o `PUT /user` espelha.
+ * tickets/074 — nome e telefone próprios do colaborador, contra o banco real:
+ * quem cria grava (01), as leituras usam os do colaborador e só a própria
+ * pessoa os muda (06).
  */
 describe('Dados pessoais do colaborador (e2e)', () => {
   let app: INestApplication;
@@ -115,15 +119,6 @@ describe('Dados pessoais do colaborador (e2e)', () => {
     phone: u.phone,
   });
 
-  /** Volta o colaborador ao estado de antes da série: sem dados próprios. */
-  const esquecer = (userId: string) =>
-    dataSource.query(
-      `UPDATE collaborators SET first_name = NULL, last_name = NULL,
-         social_name = NULL, use_social_name = 0, phone = NULL
-       WHERE user_id = ?`,
-      [userId],
-    );
-
   const editarPerfil = async (userId: string, dados: object) => {
     const token = await jwtService.signAsync({ user: { id: userId } });
     return request(app.getHttpServer())
@@ -177,171 +172,450 @@ describe('Dados pessoais do colaborador (e2e)', () => {
     expect(comTelefone.phone).toBe(user.phone);
   }, 30000);
 
-  describe('espelho do PUT /user', () => {
-    it('editar o perfil muda também o colaborador', async () => {
-      const user = await novoUsuario();
-      await novoCursinho(user.id);
+  it('editar a conta não muda o colaborador (074/06: sem espelho)', async () => {
+    const user = await novoUsuario();
+    await novoCursinho(user.id);
 
-      const r = await editarPerfil(user.id, {
-        firstName: 'Novo',
-        phone: '11900001111',
-        socialName: 'Nina',
-        useSocialName: true,
+    const r = await editarPerfil(user.id, {
+      firstName: 'Novo',
+      phone: '11900001111',
+      socialName: 'Nina',
+      useSocialName: true,
+    });
+
+    expect(r.status).toBe(200);
+    expect((await userRepository.findOneBy({ id: user.id })).firstName).toBe(
+      'Novo',
+    );
+    expect(await dadosDe(user.id)).toEqual([daConta(user)]);
+  }, 30000);
+
+  describe('leituras: sempre o nome do colaborador (074/06)', () => {
+    const repo = () => app.get(CollaboratorRepository, { strict: false });
+    const auth = async (userId: string) => ({
+      Authorization: `Bearer ${await jwtService.signAsync({ user: { id: userId } })}`,
+    });
+    const get = async (userId: string, rota: string) => {
+      const r = await request(app.getHttpServer())
+        .get(rota)
+        .set(await auth(userId));
+      expect({ rota, status: r.status }).toEqual({ rota, status: 200 });
+      return r.body;
+    };
+    /** Representante cuja conta diz "Conta Global" e o colaborador, "Nina Lima". */
+    const cenario = async () => {
+      const user = await novoUsuario();
+      const { id: cursinhoId } = await novoCursinho(user.id);
+      const admin = await dataSource
+        .getRepository(Role)
+        .findOneBy({ name: 'admin' });
+      await atualizarComPerfil(userRepository, user, admin);
+      await dataSource.query(
+        `UPDATE users SET firstName = 'Conta', lastName = 'Global',
+           phone = '11000000000' WHERE id = ?`,
+        [user.id],
+      );
+      await dataSource.query(
+        `UPDATE collaborators SET first_name = 'Ana', last_name = 'Lima',
+           social_name = 'Nina', use_social_name = 1, phone = '11988887777'
+         WHERE user_id = ?`,
+        [user.id],
+      );
+      return { user, cursinhoId };
+    };
+
+    it('lista do gestor e "Quem Somos"', async () => {
+      const { user, cursinhoId } = await cenario();
+
+      const lista = await get(user.id, '/collaborator?page=1&limit=10');
+      expect(lista.data[0].user).toMatchObject({
+        id: user.id,
+        name: 'Nina Lima',
+        email: user.email,
+        phone: '11988887777',
       });
 
+      const publica = await get(
+        user.id,
+        `/collaborator/${cursinhoId}/prepCourse`,
+      );
+      expect(publica).toEqual([
+        expect.objectContaining({ name: 'Nina Lima', actived: true }),
+      ]);
+      expect(JSON.stringify(publica)).not.toContain('11988887777');
+    }, 30000);
+
+    it('⚠️ trocar a descrição não devolve a conta do colaborador (nem o hash da senha)', async () => {
+      const { user } = await cenario();
+      const { id } = await dataSource
+        .getRepository(Collaborator)
+        .findOneBy({ user: { id: user.id } });
+      const r = await request(app.getHttpServer())
+        .patch(`/collaborator/${id}/description`)
+        .set(await auth(user.id))
+        .send({ description: 'Professora' });
       expect(r.status).toBe(200);
-      expect(await dadosDe(user.id)).toEqual([
+      expect(r.body).toEqual({ id, description: 'Professora' });
+    }, 30000);
+
+    it('⚠️ descrição só aceita texto: objeto não grava outras colunas', async () => {
+      const { user } = await cenario();
+      const outro = await cenario();
+      const headers = await auth(user.id);
+      const linha = async () =>
+        (
+          await dataSource.query(
+            'SELECT * FROM collaborators WHERE user_id = ?',
+            [user.id],
+          )
+        )[0];
+      const antes = await linha();
+      const trocar = (corpo: object) =>
+        request(app.getHttpServer())
+          .patch(`/collaborator/${antes.id}/description`)
+          .set(headers)
+          .send(corpo);
+
+      for (const corpo of [
         {
-          first_name: 'Novo',
-          last_name: user.lastName,
-          social_name: 'Nina',
-          use_social_name: 1,
-          phone: '11900001111',
+          description: {
+            actived: 1,
+            first_name: 'Trocado',
+            partner_prep_course_id: outro.cursinhoId,
+          },
+        },
+        { description: ['a'] },
+        { description: null },
+        { description: 'x'.repeat(256) },
+        {},
+      ]) {
+        await trocar(corpo).expect(400);
+      }
+      expect(await linha()).toEqual(antes);
+
+      await trocar({ description: 'x'.repeat(255) }).expect(200);
+      await trocar({ description: '' }).expect(200);
+      expect((await linha()).description).toBe('');
+    }, 30000);
+
+    it('⚠️ mudar o nome durante o envio da foto: ficam os dois, o nome novo e a foto', async () => {
+      const { user } = await cenario();
+      const headers = await auth(user.id);
+      // no prototype: o serviço de arquivos é instanciado por módulo
+      const envio = jest
+        .spyOn(S3Service.prototype, 'uploadFile')
+        .mockImplementationOnce(async () => {
+          await request(app.getHttpServer())
+            .patch('/collaborator/me')
+            .set(headers)
+            .send({ firstName: 'Bia', lastName: 'Reis', phone: '11977776666' })
+            .expect(200);
+          return 'collaborators/nova.jpg';
+        });
+      const leitura = jest
+        .spyOn(S3Service.prototype, 'getFile')
+        .mockResolvedValue({ buffer: '', contentType: 'image/jpeg' } as never);
+      try {
+        await request(app.getHttpServer())
+          .patch('/collaborator/photo')
+          .set(headers)
+          .attach('file', Buffer.from('x'), 'foto.jpg')
+          .expect(200);
+      } finally {
+        envio.mockRestore();
+        leitura.mockRestore();
+      }
+      const c = await dataSource
+        .getRepository(Collaborator)
+        .findOneBy({ user: { id: user.id } });
+      expect(c).toMatchObject({
+        firstName: 'Bia',
+        lastName: 'Reis',
+        useSocialName: false,
+        photo: 'collaborators/nova.jpg',
+      });
+    }, 30000);
+
+    it('convites: gestor no e-mail e em "por", e os logs do aceite e do cadastro', async () => {
+      const { user, cursinhoId } = await cenario();
+      const headers = await auth(user.id);
+      const enviar = EmailService.prototype
+        .sendConviteColaborador as unknown as jest.Mock;
+      const funcao = await partnerPrepCourseService.createRole(
+        { name: `Professor ${Date.now()}`, base: false } as any,
+        user.id,
+      );
+      const convidar = async (email: string) => {
+        enviar.mockClear();
+        const { body } = await request(app.getHttpServer())
+          .post('/convites-colaborador')
+          .set(headers)
+          .send({ email, roleIds: [funcao.id] })
+          .expect(201);
+        expect(body.convidadoPor).toBe('Nina Lima');
+        expect(enviar.mock.calls[0][0].nomeGestor).toBe('Nina Lima');
+        return body.id as string;
+      };
+      const logs = async (trecho: string) =>
+        (
+          await dataSource.query(
+            `SELECT description FROM log_partner
+              WHERE partner_id = ? AND description LIKE ?`,
+            [cursinhoId, `%${trecho}%`],
+          )
+        ).map((l: { description: string }) => l.description);
+
+      // quem já tem conta: o log usa o nome informado no aceite
+      const convidada = await novoUsuario();
+      const id = await convidar(convidada.email);
+      enviar.mockClear();
+      const reenviado = await request(app.getHttpServer())
+        .post(`/convites-colaborador/${id}/reenviar`)
+        .set(headers)
+        .expect(201);
+      expect(reenviado.body.convidadoPor).toBe('Nina Lima');
+      const { nomeGestor, token } = enviar.mock.calls[0][0];
+      expect(nomeGestor).toBe('Nina Lima');
+      const trocado = await request(app.getHttpServer())
+        .patch(`/convites-colaborador/${id}`)
+        .set(headers)
+        .send({ roleIds: [funcao.id] })
+        .expect(200);
+      expect(trocado.body.convidadoPor).toBe('Nina Lima');
+      const lista = await get(user.id, '/convites-colaborador');
+      expect(lista.map((c: any) => c.convidadoPor)).toEqual(['Nina Lima']);
+
+      await request(app.getHttpServer())
+        .post('/convites-colaborador/aceitar')
+        .set(await auth(convidada.id))
+        .send({
+          token,
+          dados: { firstName: 'Bia', lastName: 'Reis', phone: '11977776666' },
+        })
+        .expect(201);
+      expect(await logs('aceitou o convite')).toEqual([
+        expect.stringMatching(/^Bia Reis \(/),
+      ]);
+
+      // conta nova pelo convite: o nome social informado no cadastro
+      const nova = { ...CreateUserDtoInputFaker(), socialName: 'Lua' };
+      await convidar(nova.email);
+      await request(app.getHttpServer())
+        .post('/convites-colaborador/cadastrar')
+        .send({ ...nova, token: enviar.mock.calls[0][0].token })
+        .expect(201);
+      expect(await logs('criou a conta pelo convite')).toEqual([
+        expect.stringMatching(new RegExp(`^Lua ${nova.lastName} \\(`)),
+      ]);
+    }, 30000);
+
+    it('log da troca de representante: nome do colaborador que já é do cursinho', async () => {
+      const { cursinhoId } = await cenario();
+      const novo = await novoUsuario();
+      await inserirColaborador(dataSource, { userId: novo.id, cursinhoId });
+      await partnerPrepCourseService.updateRepresentative(cursinhoId, novo.id);
+      const linhas = await dataSource.query(
+        `SELECT description FROM log_partner
+          WHERE partner_id = ? AND description LIKE 'Representante alterado%'`,
+        [cursinhoId],
+      );
+      expect(linhas).toEqual([
+        {
+          description: `Representante alterado para Colaborador Teste (${novo.email})`,
         },
       ]);
     }, 30000);
 
-    it('não toca em outro colaborador nem no ex-membro', async () => {
-      const [user, outro] = [await novoUsuario(), await novoUsuario()];
-      await novoCursinho(user.id);
-      await novoCursinho(outro.id);
+    it('representante: detalhe e lista de cursinhos', async () => {
+      const { cursinhoId } = await cenario();
+
+      const detalhe = await partnerPrepCourseService.getOneById(cursinhoId);
+      expect(detalhe.representative).toMatchObject({
+        name: 'Nina Lima',
+        phone: '11988887777',
+      });
+      const lista = await partnerPrepCourseService.getAll(1, 1000);
+      expect(
+        lista.data.find((c) => c.id === cursinhoId).representative,
+      ).toMatchObject({ name: 'Nina Lima', phone: '11988887777' });
+    }, 30000);
+
+    it('⚠️ representante sem nome social aparece com o nome civil, nunca "null"', async () => {
+      const { user, cursinhoId } = await cenario();
+      const nome = async () =>
+        (await partnerPrepCourseService.getOneById(cursinhoId)).representative
+          .name;
+      for (const usa of [0, 1]) {
+        await dataSource.query(
+          `UPDATE collaborators SET social_name = NULL, use_social_name = ?
+            WHERE user_id = ?`,
+          [usa, user.id],
+        );
+        expect(await nome()).toBe('Ana Lima');
+      }
+    }, 30000);
+
+    it('quem saiu e voltou: vale a linha atual, uma vez só; ex-membro mantém o nome', async () => {
+      const { user, cursinhoId } = await cenario();
+      const nome = async () =>
+        (await repo().nomesNoCursinho([user.id], cursinhoId)).get(user.id);
+
       await dataSource
         .getRepository(Collaborator)
         .softDelete({ user: { id: user.id } });
+      expect(await nome()).toBe('Nina Lima');
 
-      const r = await editarPerfil(user.id, {
-        firstName: 'Novo',
-        useSocialName: false,
+      // saída mais antiga que a atual: não pode ganhar
+      await inserirColaborador(dataSource, {
+        userId: user.id,
+        cursinhoId,
+        excluidoEm: new Date('2020-01-01'),
       });
+      expect(await nome()).toBe('Nina Lima');
 
-      expect(r.status).toBe(200);
-      expect(await dadosDe(user.id)).toEqual([daConta(user)]);
-      expect(await dadosDe(outro.id)).toEqual([daConta(outro)]);
+      await inserirColaborador(dataSource, { userId: user.id, cursinhoId });
+      expect(await nome()).toBe('Colaborador Teste');
+
+      const lista = await partnerPrepCourseService.getAll(1, 1000);
+      expect(lista.data.filter((c) => c.id === cursinhoId)).toHaveLength(1);
     }, 30000);
 
-    it('⚠️ se gravar a conta falha, o colaborador também não muda', async () => {
-      const user = await novoUsuario();
-      await novoCursinho(user.id);
-
-      const r = await editarPerfil(user.id, {
-        firstName: 'Novo',
-        useSocialName: false,
-        city: 'x'.repeat(300), // maior que a coluna
+    it('quem nunca foi colaborador daquele cursinho fica com o nome da conta', async () => {
+      const a = await cenario();
+      const b = await cenario();
+      const contatoDe = await repo().contatosNosCursinhos([
+        { userId: a.user.id, cursinhoId: b.cursinhoId },
+        { userId: b.user.id, cursinhoId: b.cursinhoId },
+      ]);
+      expect(contatoDe(a.user.id, b.cursinhoId)).toEqual({
+        name: 'Conta Global',
+        phone: '11000000000',
       });
-
-      expect(r.status).toBe(500);
-      expect(await dadosDe(user.id)).toEqual([daConta(user)]);
+      expect(contatoDe(b.user.id, b.cursinhoId).name).toBe('Nina Lima');
+      expect(contatoDe('nao-existe', b.cursinhoId)).toBeNull();
     }, 30000);
 
-    it('⚠️ se o espelho falha, a conta volta ao que era', async () => {
-      const user = await novoUsuario();
-      await novoCursinho(user.id);
-      // no prototype: o repositório é provider de mais de um módulo
-      const espelho = jest
-        .spyOn(CollaboratorRepository.prototype, 'espelharDadosDoUsuario')
-        .mockRejectedValueOnce(new Error('falhou no meio'));
-      try {
-        const r = await editarPerfil(user.id, {
-          firstName: 'Novo',
-          useSocialName: false,
-        });
-        expect(r.status).toBe(500);
-        expect(espelho).toHaveBeenCalledTimes(1);
-      } finally {
-        espelho.mockRestore();
-      }
-
-      const conta = await userRepository.findOneBy({ id: user.id });
-      expect(conta.firstName).toBe(user.firstName);
-      expect(await dadosDe(user.id)).toEqual([daConta(user)]);
-    }, 30000);
-
-    it('quem não é colaborador edita o perfil normalmente', async () => {
-      const user = await novoUsuario();
-      const r = await editarPerfil(user.id, {
-        firstName: 'Novo',
-        useSocialName: false,
+    it('quem excluiu, na lista de ex-membros', async () => {
+      const { user, cursinhoId } = await cenario();
+      const ex = await novoUsuario();
+      const id = await inserirColaborador(dataSource, {
+        userId: ex.id,
+        cursinhoId,
+        ativo: false,
+        excluidoEm: new Date(),
       });
-      expect(r.status).toBe(200);
-      expect(await dadosDe(user.id)).toEqual([]);
+      await dataSource.query(
+        'UPDATE collaborators SET excluded_by_id = ? WHERE id = ?',
+        [user.id, id],
+      );
+      const { data } = await get(
+        user.id,
+        '/collaborator/ex-membros?page=1&limit=10',
+      );
+      expect(data).toEqual([
+        expect.objectContaining({
+          nome: 'Colaborador Teste',
+          excluidoPor: 'Nina Lima',
+        }),
+      ]);
     }, 30000);
   });
 
-  /*
-   * O script só tem trabalho antes do NOT NULL (074/05): aqui as colunas voltam
-   * a aceitar nulo. Sai com ele no card 06.
-   */
-  describe('script colaborador:copiar-dados-pessoais', () => {
-    const colunas = async (nulo: 'NULL' | 'NOT NULL') => {
-      for (const c of ['first_name', 'last_name', 'phone']) {
-        await dataSource.query(
-          `ALTER TABLE collaborators MODIFY ${c} varchar(255) ${nulo}`,
-        );
-      }
+  describe('PATCH /collaborator/me (074/06)', () => {
+    const dados = {
+      firstName: ' Ana ',
+      lastName: 'Lima',
+      socialName: 'Nina',
+      useSocialName: true,
+      phone: '(11) 98888-7777',
     };
-    beforeAll(() => colunas('NULL'));
-    afterAll(() => colunas('NOT NULL'));
+    const editar = async (userId: string, corpo: object) =>
+      request(app.getHttpServer())
+        .patch('/collaborator/me')
+        .set({
+          Authorization: `Bearer ${await jwtService.signAsync({ user: { id: userId } })}`,
+        })
+        .send(corpo);
+    const auditoria = (userId: string) =>
+      dataSource.query(
+        `SELECT a.changes, a.updated_by AS por FROM audit_logs a
+           JOIN collaborators c ON c.id = a.entity_id
+          WHERE a.entity_type = 'Collaborator' AND c.user_id = ?`,
+        [userId],
+      );
 
-    it('dry-run não grava; --apply copia em lotes, com ex-membro; rodar de novo copia 0', async () => {
-      // o script olha a tabela inteira: zera o que outras suítes deixaram
-      const base = await copiarDadosPessoais(dataSource, { aplicar: true });
-      const sobra = base.pendentesDepois;
-      const users = [
+    it('muda só o próprio colaborador, não a conta, e audita com o telefone mascarado', async () => {
+      const [user, outro] = [await novoUsuario(), await novoUsuario()];
+      await novoCursinho(user.id);
+      await novoCursinho(outro.id);
+
+      const r = await editar(user.id, dados);
+
+      expect(r.status).toBe(200);
+      expect(r.body).toEqual({
+        firstName: 'Ana',
+        lastName: 'Lima',
+        socialName: 'Nina',
+        useSocialName: true,
+        phone: '11988887777',
+      });
+      expect(await dadosDe(user.id)).toEqual([
+        {
+          first_name: 'Ana',
+          last_name: 'Lima',
+          social_name: 'Nina',
+          use_social_name: 1,
+          phone: '11988887777',
+        },
+      ]);
+      expect(await dadosDe(outro.id)).toEqual([daConta(outro)]);
+      const conta = await userRepository.findOneBy({ id: user.id });
+      expect(daConta(conta)).toEqual(daConta(user));
+
+      const [log, ...resto] = await auditoria(user.id);
+      expect(resto).toHaveLength(0);
+      expect(log.por).toBe(user.id);
+      const texto = JSON.stringify(log.changes);
+      expect(texto).toContain('(11) *****-7777');
+      expect(texto).not.toContain('11988887777');
+      expect(texto).not.toContain(user.phone);
+
+      // salvar de novo sem mudar nada não audita
+      expect((await editar(user.id, dados)).status).toBe(200);
+      expect(await auditoria(user.id)).toHaveLength(1);
+    }, 30000);
+
+    it('dados inválidos: 400, sem gravar', async () => {
+      const user = await novoUsuario();
+      await novoCursinho(user.id);
+      for (const errado of [
+        { firstName: '  ' },
+        { phone: '123' },
+        { socialName: '', useSocialName: true },
+      ]) {
+        const r = await editar(user.id, { ...dados, ...errado });
+        expect(r.status).toBe(400);
+      }
+      expect(await dadosDe(user.id)).toEqual([daConta(user)]);
+    }, 30000);
+
+    it('⚠️ inativo, ex-membro e quem não é colaborador: 403', async () => {
+      const [inativo, ex, ninguem] = [
         await novoUsuario(),
         await novoUsuario(),
         await novoUsuario(),
       ];
-      // usa nome social, mas ele está vazio: não pode ficar ligado
-      await userRepository.update(
-        Object.assign(users[1], { socialName: ' ', useSocialName: true }),
-      );
-      for (const u of users) {
-        await novoCursinho(u.id);
-        await esquecer(u.id);
+      await novoCursinho(inativo.id);
+      await novoCursinho(ex.id);
+      const repo = dataSource.getRepository(Collaborator);
+      await repo.update({ user: { id: inativo.id } }, { actived: false });
+      await repo.softDelete({ user: { id: ex.id } });
+
+      for (const u of [inativo, ex, ninguem]) {
+        expect((await editar(u.id, dados)).status).toBe(403);
       }
-      await dataSource
-        .getRepository(Collaborator)
-        .softDelete({ user: { id: users[2].id } });
-
-      const seco = await copiarDadosPessoais(dataSource, { aplicar: false });
-      expect(seco).toMatchObject({
-        pendentesAntes: sobra + 3,
-        copiados: 0,
-      });
-      expect((await dadosDe(users[0].id))[0].first_name).toBeNull();
-
-      const r = await copiarDadosPessoais(dataSource, {
-        aplicar: true,
-        lote: 2,
-      });
-      expect(r).toMatchObject({
-        pendentesAntes: sobra + 3,
-        semUsuario: base.semUsuario,
-        copiados: 3,
-        pendentesDepois: sobra,
-      });
-      expect(await dadosDe(users[0].id)).toEqual([daConta(users[0])]);
-      expect(await dadosDe(users[1].id)).toEqual([
-        { ...daConta(users[1]), social_name: null, use_social_name: 0 },
-      ]);
-      expect(await dadosDe(users[2].id)).toEqual([daConta(users[2])]);
-
-      expect(
-        await copiarDadosPessoais(dataSource, { aplicar: true }),
-      ).toMatchObject({ pendentesAntes: sobra, copiados: 0 });
-    }, 60000);
-
-    it('conta com telefone vazio aparece no relatório, antes e depois de copiar', async () => {
-      const antes = await copiarDadosPessoais(dataSource, { aplicar: false });
-      const user = await novoUsuario();
-      await userRepository.update(Object.assign(user, { phone: '' }));
-      await novoCursinho(user.id);
-      await esquecer(user.id);
-
-      const r = await copiarDadosPessoais(dataSource, { aplicar: true });
-      expect(r.comDadoVazio).toBe(antes.comDadoVazio + 1);
-      const depois = await copiarDadosPessoais(dataSource, { aplicar: false });
-      expect(depois.comDadoVazio).toBe(antes.comDadoVazio + 1);
+      expect(await dadosDe(inativo.id)).toEqual([daConta(inativo)]);
+      expect(await dadosDe(ex.id)).toEqual([daConta(ex)]);
     }, 30000);
   });
 });

@@ -24,6 +24,8 @@ import { JwtAuthGuard } from 'src/shared/guards/jwt-auth.guard';
 import { PermissionsGuard } from 'src/shared/guards/permission.guard';
 import { CollaboratorService } from './collaborator.service';
 import { ChangeActiveDtoInput } from './dtos/change-active.dto.input';
+import { ChangeDescriptionDtoInput } from './dtos/change-description.dto.input';
+import { CollaboratorPersonalDataDtoInput } from './dtos/collaborator-personal-data.dto.input';
 import { ExcluirColaboradorDtoInput } from './dtos/excluir-colaborador.dto.input';
 import { UpdateCollaboratorFrentesDtoInput } from './dtos/update-collaborator-frentes.dto.input';
 
@@ -72,6 +74,19 @@ export class CollaboratorController {
   @Get(':id/prepCourse')
   async getCollaboratorByPrepPartner(@Param('id') id: string) {
     return await this.service.getCollaboratorByPrepPartner(id);
+  }
+
+  /**
+   * Nome e telefone de colaborador, pela própria pessoa (tickets/074 06).
+   * Só login: o alvo é sempre quem pede.
+   */
+  @Patch('me')
+  @UseGuards(JwtAuthGuard)
+  async atualizarMeusDados(
+    @Body() dto: CollaboratorPersonalDataDtoInput,
+    @Req() req: Request,
+  ) {
+    return await this.service.atualizarMeusDados((req.user as User).id, dto);
   }
 
   @Patch(`photo`)
@@ -143,10 +158,7 @@ export class CollaboratorController {
   @SetMetadata(PermissionsGuard.name, Permissions.gerenciarColaboradores)
   async changeDescription(
     @Param('id') id: string,
-    @Body()
-    body: {
-      description: string;
-    },
+    @Body() body: ChangeDescriptionDtoInput,
     @Req() req: Request,
   ) {
     return await this.service.changeDescription(

@@ -270,29 +270,10 @@ export class UserService extends BaseService<User> {
     const isChanged = JSON.stringify(originalUser) !== JSON.stringify(user);
 
     if (isChanged) {
-      await this.atualizarComEspelho(user);
+      await this.userRepository.update(user);
       return true;
     }
     return false;
-  }
-
-  /**
-   * tickets/074 01: grava a conta e copia o que mudou para o colaborador,
-   * na mesma transação. Usado por quem muda o nome da conta: `PUT /user` e a
-   * inscrição em processo seletivo. O espelho sai no card 06.
-   */
-  async atualizarComEspelho(user: User): Promise<void> {
-    await this.userRepository.transacao(async (manager) => {
-      const antes = await manager
-        .getRepository(User)
-        .findOneByOrFail({ id: user.id });
-      await this.userRepository.update(user, manager);
-      await this.collaboratorRepository.espelharDadosDoUsuario(
-        antes,
-        user,
-        manager,
-      );
-    });
   }
 
   async updateEntity(user: User) {

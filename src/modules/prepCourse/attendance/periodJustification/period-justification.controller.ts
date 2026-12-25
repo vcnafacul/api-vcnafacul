@@ -15,7 +15,6 @@ import { Request } from 'express';
 import { Permissions } from 'src/modules/role/permissions/permissions';
 import { User } from 'src/modules/user/user.entity';
 import { PermissionsGuard } from 'src/shared/guards/permission.guard';
-import { PeriodJustification } from './period-justification.entity';
 import { PeriodJustificationService } from './period-justification.service';
 import { EscopoDaFrequencia } from '../escopo/escopo-da-frequencia.service';
 import { CreatePeriodJustificationDtoInput } from './dtos/create-period-justification.dto.input';
@@ -41,7 +40,7 @@ export class PeriodJustificationController {
   async create(
     @Body() dto: CreatePeriodJustificationDtoInput,
     @Req() req: Request,
-  ): Promise<PeriodJustification> {
+  ) {
     await this.escopo.aluno(dto.studentCourseId, (req.user as User).id);
     return await this.service.create(dto, (req.user as User).id);
   }

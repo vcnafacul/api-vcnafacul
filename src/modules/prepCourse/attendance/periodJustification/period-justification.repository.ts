@@ -37,7 +37,7 @@ export class PeriodJustificationRepository extends BaseRepository<PeriodJustific
         studentCourse: { id: studentCourseId },
         deletedAt: IsNull(),
       },
-      relations: ['createdBy', 'createdBy.user'],
+      relations: ['createdBy'],
       // Quem lançou pode ter virado ex-membro (tickets/040): o nome continua.
       withDeleted: true,
       order: { startDate: 'DESC' },

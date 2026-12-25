@@ -38,6 +38,7 @@ import { createStudentCourseDTOInputFaker } from './faker/create-student-course.
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import { DADOS_DO_COLABORADOR } from './utils/colaborador';
 import { createNestAppTest } from './utils/createNestAppTest';
+import { inserirColaborador } from './utils/colaborador';
 import { atualizarComPerfil } from './utils/gravacao-dupla';
 
 // Mock the EmailService globally
@@ -353,8 +354,117 @@ describe('AttendanceRecord (e2e)', () => {
       .expect(200);
 
     const { registeredBy } = body.data[0];
-    expect(registeredBy.firstName).toBeTruthy();
+    expect(registeredBy.name).toBeTruthy();
     expect(registeredBy).not.toHaveProperty('phone');
+  }, 100000);
+
+  it('⚠️ quem registrou, observou e justificou: nome do colaborador, mesmo ex-membro que voltou (074/06)', async () => {
+    const { token, classEntity, representative, student } =
+      await criarTurmaComAlunoEFrequencia({
+        whatsapp: null,
+        urgencyPhone: null,
+      });
+    const db = app.get(DataSource);
+    const auth = { Authorization: `Bearer ${token}` };
+    const nomear = (nome: string) =>
+      db.query(
+        `UPDATE collaborators SET first_name = 'Civil', last_name = 'Lima',
+           social_name = ?, use_social_name = 1
+          WHERE user_id = ? AND deleted_at IS NULL`,
+        [nome, representative.id],
+      );
+    await nomear('Nina');
+    // o faker sorteia o período letivo; fixa um que contém março/2026
+    await db.query(
+      `UPDATE course_periods cp JOIN classes c ON c.course_period_id = cp.id
+          SET cp.startDate = '2026-01-01', cp.endDate = '2030-12-31'
+        WHERE c.id = ?`,
+      [classEntity.id],
+    );
+
+    // criar: nome na resposta, e nada da conta
+    const criada = await request(app.getHttpServer())
+      .post('/attendance-record')
+      .set(auth)
+      .send({
+        classId: classEntity.id,
+        date: '2026-03-11',
+        period: AttendancePeriod.MANHA,
+        studentIds: [student.id],
+      })
+      .expect(201);
+    expect(criada.body).toEqual({
+      id: expect.any(String),
+      registeredAt: expect.any(String),
+      period: AttendancePeriod.MANHA,
+      createdAt: expect.any(String),
+      updatedAt: expect.any(String),
+      registeredBy: {
+        name: 'Nina Lima',
+        user: { firstName: 'Nina', lastName: 'Lima' },
+      },
+    });
+
+    const justificativa = await request(app.getHttpServer())
+      .post('/period-justification')
+      .set(auth)
+      .send({
+        studentCourseId: student.id,
+        startDate: '2026-04-01',
+        endDate: '2026-04-02',
+        justification: 'viagem',
+      })
+      .expect(201);
+    expect(justificativa.body).not.toHaveProperty('createdBy');
+
+    await db.query(
+      `UPDATE student_attendance SET observation = 'obs', observation_at = NOW(),
+         observation_by = ? WHERE attendanceRecordId = ?`,
+      [representative.id, criada.body.id],
+    );
+
+    // saiu e voltou com outro nome
+    await db.query(
+      `UPDATE collaborators SET deleted_at = NOW() WHERE user_id = ?`,
+      [representative.id],
+    );
+    const [{ cursinhoId }] = await db.query(
+      `SELECT partner_prep_course_id AS cursinhoId FROM collaborators WHERE user_id = ?`,
+      [representative.id],
+    );
+    await inserirColaborador(db, { userId: representative.id, cursinhoId });
+    await nomear('Volta');
+
+    const lista = await request(app.getHttpServer())
+      .get(`/attendance-record?classId=${classEntity.id}&page=1&limit=10`)
+      .set(auth)
+      .expect(200);
+    expect(
+      lista.body.data.filter((r: { id: string }) => r.id === criada.body.id),
+    ).toEqual([
+      // a resposta da criação ecoa a data como veio no pedido
+      { ...criada.body, registeredAt: expect.stringMatching(/^2026-03-11/) },
+    ]);
+
+    const detalhe = await request(app.getHttpServer())
+      .get(`/attendance-record/${criada.body.id}`)
+      .set(auth)
+      .expect(200);
+    expect(detalhe.body.registeredBy).toEqual({
+      name: 'Nina Lima',
+      email: representative.email,
+    });
+    // a observação guarda só a conta: vale o colaborador atual
+    expect(detalhe.body.studentAttendance).toHaveLength(1);
+    expect(detalhe.body.studentAttendance[0].observation.by).toBe('Volta Lima');
+
+    const periodos = await request(app.getHttpServer())
+      .get(
+        `/period-justification?studentCourseId=${student.id}&page=1&limit=10`,
+      )
+      .set(auth)
+      .expect(200);
+    expect(periodos.body.data[0].createdBy.name).toBe('Nina Lima');
   }, 100000);
 
   it('summarybystudent deve funcionar com estudante sem contatos', async () => {

@@ -26,8 +26,14 @@ import { FormService } from 'src/modules/vcnafacul-form/form/form.service';
 import { createThumbnail } from 'src/utils/createThumbnail';
 import { DataSource } from 'typeorm';
 import { Collaborator } from '../collaborator/collaborator.entity';
-import { dadosPessoaisDoUsuario } from '../collaborator/dados-pessoais';
-import { CollaboratorRepository } from '../collaborator/collaborator.repository';
+import {
+  dadosPessoaisDoUsuario,
+  nomeDoColaborador,
+} from '../collaborator/dados-pessoais';
+import {
+  CollaboratorRepository,
+  ContatoDoColaborador,
+} from '../collaborator/collaborator.repository';
 import { PartnerPrepCourseDtoInput } from './dtos/create-partner-prep-course.input.dto';
 import { PrepCourseDtoOutput } from './dtos/get-all-prep-course.dto.outoput';
 import { GetOnePrepCourseByIdDtoOutput } from './dtos/get-one-prep-course-by-id.dto.output';
@@ -195,6 +201,7 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
       const contagem = (
         await this.repository.contagensPorCursinho([newPrep.id])
       ).get(newPrep.id);
+      const representante = (await this.representantesDe([newPrep]))(newPrep);
       return {
         id: newPrep.id,
         geo: {
@@ -211,15 +218,9 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
         },
         representative: {
           id: newPrep.representative.id,
-          name: !newPrep.representative.useSocialName
-            ? newPrep.representative.firstName +
-              ' ' +
-              newPrep.representative.lastName
-            : newPrep.representative.socialName +
-              ' ' +
-              newPrep.representative.lastName,
+          name: representante?.name,
           email: newPrep.representative.email,
-          phone: newPrep.representative.phone,
+          phone: representante?.phone,
         },
         logo: newPrep.logo,
         agreement: newPrep.partnershipAgreement,
@@ -321,6 +322,7 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
     const contagens = await this.repository.contagensPorCursinho(
       prepCourses.data.map((i) => i.id),
     );
+    const representanteDe = await this.representantesDe(prepCourses.data);
     return {
       data: prepCourses.data.map((i) =>
         Object.assign(new PrepCourseDtoOutput(), {
@@ -339,11 +341,9 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
           },
           representative: {
             id: i.representative.id,
-            name: !i.representative.useSocialName
-              ? i.representative.firstName + ' ' + i.representative.lastName
-              : i.representative.socialName + ' ' + i.representative.lastName,
+            name: representanteDe(i)?.name,
             email: i.representative.email,
-            phone: i.representative.phone,
+            phone: representanteDe(i)?.phone,
           },
           logo: i.logo,
           agreement: i.partnershipAgreement,
@@ -365,19 +365,16 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
   async getOneById(id: string): Promise<GetOnePrepCourseByIdDtoOutput> {
     const prepCourses = await this.repository.findOneById(id);
     const contagem = (await this.repository.contagensPorCursinho([id])).get(id);
+    const representante = (await this.representantesDe([prepCourses]))(
+      prepCourses,
+    );
     return Object.assign(new GetOnePrepCourseByIdDtoOutput(), {
       id: prepCourses.id,
       geo: prepCourses.geo,
       representative: {
-        name: prepCourses.representative.useSocialName
-          ? prepCourses.representative.firstName +
-            ' ' +
-            prepCourses.representative.lastName
-          : prepCourses.representative.socialName +
-            ' ' +
-            prepCourses.representative.lastName,
+        name: representante?.name,
         email: prepCourses.representative.email,
-        phone: prepCourses.representative.phone,
+        phone: representante?.phone,
       },
       partnershipAgreement: prepCourses.partnershipAgreement,
       logo: prepCourses.logo,
@@ -386,6 +383,22 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
       createdAt: prepCourses.createdAt,
       updatedAt: prepCourses.updatedAt,
     });
+  }
+
+  /**
+   * Nome e telefone do representante: os de colaborador do próprio cursinho
+   * (tickets/074 06).
+   */
+  private async representantesDe(
+    cursinhos: PartnerPrepCourse[],
+  ): Promise<(c: PartnerPrepCourse) => ContatoDoColaborador> {
+    const contatoDe = await this.collaboratorRepository.contatosNosCursinhos(
+      cursinhos.map((c) => ({
+        userId: c.representative.id,
+        cursinhoId: c.id,
+      })),
+    );
+    return (c) => contatoDe(c.representative.id, c.id);
   }
 
   async update(entity: PartnerPrepCourse): Promise<void> {
@@ -557,7 +570,7 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
     const nomes = funcoes.map((f) => `"${f.name}"`).join(', ');
     const logPartner = new LogPartner();
     logPartner.partnerId = cursinho.id;
-    logPartner.description = `Funções de ${alvo!.firstName} ${alvo!.lastName} alteradas para ${nomes || 'sem função'}`;
+    logPartner.description = `Funções de ${nomeDoColaborador(colaborador!)} alteradas para ${nomes || 'sem função'}`;
     await this.logPartnerRepository.create(logPartner);
     return { roles };
   }
@@ -722,7 +735,10 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
 
       const logPartner = new LogPartner();
       logPartner.partnerId = id;
-      logPartner.description = `Representante alterado para ${user.firstName} ${user.lastName} (${user.email})`;
+      const nome = (
+        await this.collaboratorRepository.nomesNoCursinho([user.id], id)
+      ).get(user.id);
+      logPartner.description = `Representante alterado para ${nome} (${user.email})`;
       await this.logPartnerRepository.create(logPartner);
     } catch (error) {
       this.logger.error(

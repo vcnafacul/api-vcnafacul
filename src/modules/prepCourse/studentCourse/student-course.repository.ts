@@ -1002,24 +1002,23 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
 
   /**
    * Correções cadastrais da matrícula (tickets/068 04), da mais recente para a
-   * mais antiga, com o nome de quem corrigiu. O `changes` do `audit_logs` traz
+   * mais antiga, com o id de quem corrigiu (o nome depende do cursinho). O `changes` do `audit_logs` traz
    * `{ justificativa, campos: { campo: { antes, depois } } }`.
    */
   async alteracoesCadastrais(studentId: string): Promise<
     {
       data: Date;
-      por: string | null;
+      porId: string | null;
       justificativa: string;
       campos: Record<string, { antes: unknown; depois: unknown }>;
     }[]
   > {
-    const linhas: { data: Date; por: string | null; changes: unknown }[] =
+    const linhas: { data: Date; porId: string | null; changes: unknown }[] =
       await this._entityManager.query(
         `SELECT a.created_at AS data,
-                CONCAT(u.firstName, ' ', u.lastName) AS por,
+                a.updated_by AS porId,
                 a.changes AS changes
            FROM audit_logs a
-           LEFT JOIN users u ON u.id = a.updated_by
           WHERE a.entity_type = 'StudentCourse' AND a.entity_id = ?
           ORDER BY a.created_at DESC`,
         [studentId],
@@ -1035,7 +1034,7 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
       };
       return {
         data: l.data,
-        por: l.por,
+        porId: l.porId,
         justificativa: changes.justificativa ?? '',
         campos: changes.campos ?? {},
       };

@@ -63,6 +63,9 @@ const montar = (opcoes: {
         ? null
         : {
             actived: alvoAtivo,
+            // tickets/074 06: o log usa o nome do colaborador
+            firstName: 'Ana',
+            lastName: 'Silva',
             partnerPrepCourse: alvoCursinho && { id: alvoCursinho },
           },
     ),
@@ -107,7 +110,7 @@ describe('PartnerPrepCourseService.atribuirFuncao', () => {
     );
     expect(logPartnerRepository.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        description: 'Funções de ana Silva alteradas para "Professor"',
+        description: 'Funções de Ana Silva alteradas para "Professor"',
       }),
     );
   });
@@ -149,7 +152,7 @@ describe('PartnerPrepCourseService.atribuirFuncao', () => {
     );
     expect(logPartnerRepository.create).toHaveBeenCalledWith(
       expect.objectContaining({
-        description: 'Funções de ana Silva alteradas para sem função',
+        description: 'Funções de Ana Silva alteradas para sem função',
       }),
     );
   });

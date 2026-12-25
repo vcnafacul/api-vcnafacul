@@ -450,7 +450,7 @@ describe('StudentCourse (e2e)', () => {
     expect(Number(m.use_social_name)).toBe(0);
   }, 30000);
 
-  it('colaborador que se inscreve com outro nome: conta e colaborador mudam juntos (074/01)', async () => {
+  it('colaborador que se inscreve com outro nome: muda a conta, não o colaborador (074/06)', async () => {
     const { representative } = await createPartnerPrepCourse();
     const { inscription } = await createPartnerPrepCourse();
     const dto = createStudentCourseDTOInputFaker(
@@ -467,19 +467,18 @@ describe('StudentCourse (e2e)', () => {
 
     const [linha] = await dataSource.query(
       `SELECT c.first_name, c.last_name, c.social_name, c.use_social_name,
-              c.phone = u.phone AS mesmo_telefone, u.firstName AS nome_da_conta
+              u.firstName AS nome_da_conta
          FROM collaborators c JOIN users u ON u.id = c.user_id
         WHERE u.id = ?`,
       [representative.id],
     );
     expect(linha).toMatchObject({
-      first_name: 'Novo',
-      last_name: 'Nome',
-      social_name: 'Nina',
-      use_social_name: 1,
+      first_name: representative.firstName,
+      last_name: representative.lastName,
+      social_name: representative.socialName ?? null,
+      use_social_name: representative.useSocialName ? 1 : 0,
       nome_da_conta: 'Novo',
     });
-    expect(Number(linha.mesmo_telefone)).toBe(1);
   }, 30000);
 
   it('script de cópia não acha nada com o NOT NULL ligado (068/03b)', async () => {
@@ -4925,6 +4924,13 @@ describe('StudentCourse (e2e)', () => {
         justificativa,
       }).expect(200);
 
+      // tickets/074 06: "por" é o nome do colaborador, não o da conta
+      await dataSource.query(
+        `UPDATE collaborators SET first_name = 'Ana', last_name = 'Lima'
+          WHERE user_id = ?`,
+        [representative.id],
+      );
+
       const detalhes = async (t: string) =>
         (
           await request(app.getHttpServer())
@@ -4935,9 +4941,7 @@ describe('StudentCourse (e2e)', () => {
 
       const completo = await detalhes(token);
       expect(completo.justificativa).toBe(justificativa);
-      expect(completo.por).toBe(
-        `${representative.firstName} ${representative.lastName}`,
-      );
+      expect(completo.por).toBe('Ana Lima');
       expect(completo.campos.cpf.depois.replace(/\D/g, '')).toBe(
         cpf.replace(/\D/g, ''),
       );

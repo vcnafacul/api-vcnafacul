@@ -105,15 +105,7 @@ export class PartnerPrepCourseRepository extends BaseRepository<PartnerPrepCours
           'geo.phone',
         ])
         .innerJoin('partner_prep_course.representative', 'representative')
-        .addSelect([
-          'representative.id',
-          'representative.firstName',
-          'representative.lastName',
-          'representative.socialName',
-          'representative.useSocialName',
-          'representative.email',
-          'representative.phone',
-        ])
+        .addSelect(['representative.id', 'representative.email'])
         .orderBy('partner_prep_course.createdAt', 'DESC')
         .skip((page - 1) * limit)
         .take(limit)
@@ -172,15 +164,7 @@ export class PartnerPrepCourseRepository extends BaseRepository<PartnerPrepCours
         'geo.phone',
       ])
       .innerJoin('partner_prep_course.representative', 'representative')
-      .addSelect([
-        'representative.id',
-        'representative.firstName',
-        'representative.lastName',
-        'representative.socialName',
-        'representative.useSocialName',
-        'representative.email',
-        'representative.phone',
-      ])
+      .addSelect(['representative.id', 'representative.email'])
       .where({ id })
       .getOne();
   }
