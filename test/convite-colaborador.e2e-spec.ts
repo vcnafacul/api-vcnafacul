@@ -148,13 +148,21 @@ describe('Convite de colaborador (e2e)', () => {
   const esperarDadosDaConta = async (userId: string) => {
     const [linha] = await dataSource.query(
       `SELECT c.first_name = u.firstName AND c.last_name = u.lastName
-          AND c.phone = u.phone AS iguais
+          AND c.phone = u.phone AND c.social_name <=> u.socialName
+          AND c.use_social_name = u.useSocialName AS iguais
          FROM collaborators c JOIN users u ON u.id = c.user_id
         WHERE u.id = ?`,
       [userId],
     );
     expect(Number(linha.iguais)).toBe(1);
   };
+
+  /** Valores literais: a conta e o colaborador não podem errar juntos. */
+  const nomeSocialDoColaborador = (userId: string) =>
+    dataSource.query(
+      'SELECT social_name, use_social_name FROM collaborators WHERE user_id = ?',
+      [userId],
+    );
 
   const pendentes = (email: string) =>
     dataSource
@@ -317,11 +325,11 @@ describe('Convite de colaborador (e2e)', () => {
       sendConviteColaborador: jest.Mock;
     };
 
-  const aceitar = (tokenDeLogin: string, token: string) =>
+  const aceitar = (tokenDeLogin: string, token: string, dados?: unknown) =>
     request(app.getHttpServer())
       .post('/convites-colaborador/aceitar')
       .set({ Authorization: `Bearer ${tokenDeLogin}` })
-      .send({ token });
+      .send({ token, dados });
 
   it('por-token mostra cursinho, função e se já existe conta — sem login', async () => {
     const { tokenDoConvite, funcao, convidada } = await convidarQuemTemConta();
@@ -358,6 +366,103 @@ describe('Convite de colaborador (e2e)', () => {
     expect((colaborador as any).partnerPrepCourse.id).toBe(cursinhoDoAdmin.id);
     await esperarDadosDaConta(convidada.id);
   }, 30000);
+
+  describe('dados do colaborador no aceite (074/02)', () => {
+    const dados = {
+      firstName: '  Ana ',
+      lastName: 'Souza',
+      useSocialName: true,
+      socialName: ' Nina ',
+      phone: '(11) 98888-0000',
+    };
+    const gravados = {
+      firstName: 'Ana',
+      lastName: 'Souza',
+      useSocialName: true,
+      socialName: 'Nina',
+      phone: '11988880000',
+    };
+
+    const me = async (tokenDeLogin: string) =>
+      (
+        await request(app.getHttpServer())
+          .get('/user/me')
+          .set({ Authorization: `Bearer ${tokenDeLogin}` })
+          .expect(200)
+      ).body;
+
+    it('grava o que a pessoa informou, sem mexer na conta; o /user/me devolve', async () => {
+      const { tokenDeLogin, tokenDoConvite, convidada } =
+        await convidarQuemTemConta();
+      expect(await me(tokenDeLogin)).not.toHaveProperty('dadosDoColaborador');
+
+      await aceitar(tokenDeLogin, tokenDoConvite, dados).expect(201);
+
+      const eu = await me(tokenDeLogin);
+      expect(eu.dadosDoColaborador).toEqual({ ...gravados, ativo: true });
+      expect(eu.firstName).toBe(convidada.firstName);
+      expect(eu.phone).toBe(convidada.phone);
+    }, 30000);
+
+    it('⚠️ editar a conta depois só leva ao colaborador o que mudou', async () => {
+      const { tokenDeLogin, tokenDoConvite } = await convidarQuemTemConta();
+      await aceitar(tokenDeLogin, tokenDoConvite, dados).expect(201);
+      const editar = (corpo: object) =>
+        request(app.getHttpServer())
+          .put('/user')
+          .set({ Authorization: `Bearer ${tokenDeLogin}` })
+          .send({ useSocialName: false, ...corpo })
+          .expect(200);
+
+      await editar({ city: 'Campinas' });
+      expect((await me(tokenDeLogin)).dadosDoColaborador).toMatchObject(
+        gravados,
+      );
+
+      await editar({ lastName: 'Lima' });
+      expect((await me(tokenDeLogin)).dadosDoColaborador).toMatchObject({
+        ...gravados,
+        lastName: 'Lima',
+      });
+    }, 30000);
+
+    it('⚠️ dado inválido → 400, e o convite segue pendente', async () => {
+      const { tokenDeLogin, tokenDoConvite, convidada } =
+        await convidarQuemTemConta();
+      const invalidos = [
+        { ...dados, socialName: '  ' },
+        { ...dados, socialName: undefined },
+        { ...dados, useSocialName: false, socialName: { a: 1 } },
+        { ...dados, firstName: '   ' },
+        { ...dados, lastName: undefined },
+        { ...dados, phone: '98888-0000' },
+        { ...dados, phone: '119888800001' },
+        { ...dados, phone: undefined },
+        {},
+        [],
+        'x',
+      ];
+      for (const invalido of invalidos) {
+        await aceitar(tokenDeLogin, tokenDoConvite, invalido).expect(400);
+      }
+
+      expect(await pendentes(convidada.email.toLowerCase())).toBe(1);
+      expect(await me(tokenDeLogin)).not.toHaveProperty('dadosDoColaborador');
+
+      // sem nome social, com telefone fixo: vale
+      await aceitar(tokenDeLogin, tokenDoConvite, {
+        firstName: 'Ana',
+        lastName: 'Souza',
+        socialName: '',
+        phone: '1132220000',
+      }).expect(201);
+      expect((await me(tokenDeLogin)).dadosDoColaborador).toMatchObject({
+        useSocialName: false,
+        socialName: null,
+        phone: '1132220000',
+      });
+    }, 30000);
+  });
 
   it('⚠️ aceitar que falha ao gravar o perfil desfaz tudo: coluna, users_roles e vínculo (066/01b)', async () => {
     const { tokenDeLogin, tokenDoConvite, convidada } =
@@ -483,7 +588,10 @@ describe('Convite de colaborador (e2e)', () => {
     const { dados, tokenDoConvite, funcao, admin } =
       await convidarQuemNaoTemConta();
 
-    const resposta = await cadastrar(tokenDoConvite, dados).expect(201);
+    const resposta = await cadastrar(tokenDoConvite, {
+      ...dados,
+      socialName: 'Nina',
+    }).expect(201);
 
     expect(resposta.body).toHaveProperty('access_token');
     expect(String(resposta.headers['set-cookie'])).toMatch(/refresh_token=/);
@@ -502,6 +610,9 @@ describe('Convite de colaborador (e2e)', () => {
     const cursinho = await partnerPrepCourseService.getByUserId(admin.id);
     expect(colaborador.partnerPrepCourse.id).toBe(cursinho.id);
     await esperarDadosDaConta(usuario.id);
+    expect(await nomeSocialDoColaborador(usuario.id)).toEqual([
+      { social_name: 'Nina', use_social_name: 1 },
+    ]);
   }, 30000);
 
   it('⚠️ sem a etapa de confirmar email — entra com a senha na hora', async () => {
@@ -566,6 +677,7 @@ describe('Convite de colaborador (e2e)', () => {
   const segundoPasso = {
     firstName: 'Bia',
     lastName: 'Lima',
+    socialName: 'Nina',
     phone: '(11) 98888-0000',
     gender: 2,
     birthday: '1999-03-01',
@@ -643,6 +755,9 @@ describe('Convite de colaborador (e2e)', () => {
       .findOne({ where: { user: { id: usuario.id } } });
     expect(colaborador).toBeTruthy();
     await esperarDadosDaConta(usuario.id);
+    expect(await nomeSocialDoColaborador(usuario.id)).toEqual([
+      { social_name: 'Nina', use_social_name: 1 },
+    ]);
   }, 30000);
 
   it('⚠️ conta Google com OUTRO email: recusa, e a conta NÃO é criada', async () => {

@@ -93,7 +93,11 @@ export class ConviteColaboradorController {
   @ApiResponse({ status: 201, description: 'virou colaborador, com a função' })
   @ApiResponse({ status: 403, description: 'o convite é para outro email' })
   async aceitar(@Body() dto: AceitarConviteDtoInput, @Req() req: Request) {
-    return await this.service.aceitar((req.user as User).id, dto.token);
+    return await this.service.aceitar(
+      (req.user as User).id,
+      dto.token,
+      dto.dados,
+    );
   }
 
   /**

@@ -12,6 +12,7 @@ import {
 import { User } from '../../user/user.entity';
 import { UserService } from '../../user/user.service';
 import { CollaboratorRepository } from '../collaborator/collaborator.repository';
+import { CollaboratorPersonalDataDtoInput } from '../collaborator/dtos/collaborator-personal-data.dto.input';
 import { LogPartner } from '../partnerPrepCourse/log-partner/log-partner.entity';
 import { LogPartnerRepository } from '../partnerPrepCourse/log-partner/log-partner.repository';
 import { PartnerPrepCourse } from '../partnerPrepCourse/partner-prep-course.entity';
@@ -330,8 +331,15 @@ export class ConviteColaboradorService {
    *
    * ⚠️ **O email do convite tem de ser o da conta** — senão quem recebe o link
    * encaminhado entra no cursinho com a conta dele.
+   *
+   * `dados` é o nome e o telefone do colaborador (tickets/074 02); sem ele,
+   * são copiados da conta.
    */
-  async aceitar(userId: string, token: string): Promise<void> {
+  async aceitar(
+    userId: string,
+    token: string,
+    dados?: CollaboratorPersonalDataDtoInput,
+  ): Promise<void> {
     const convite = await this.pelaChave(token);
     const situacao = situacaoDoConvite(convite, new Date());
     if (situacao !== 'pendente') {
@@ -366,7 +374,7 @@ export class ConviteColaboradorService {
 
     try {
       await this.dataSource.transaction((manager) =>
-        this.vincular(manager, convite, userId),
+        this.vincular(manager, convite, userId, dados),
       );
     } catch (erro) {
       throw this.traduzirCorrida(erro);
@@ -507,6 +515,7 @@ export class ConviteColaboradorService {
     manager: EntityManager,
     convite: ConviteColaborador,
     userId: string,
+    dados?: CollaboratorPersonalDataDtoInput,
   ): Promise<void> {
     const { affected } = await manager
       .getRepository(ConviteColaborador)
@@ -520,11 +529,11 @@ export class ConviteColaboradorService {
         HttpStatus.CONFLICT,
       );
     }
-    // tickets/074 01: até o aceite pedir os dados (card 02), vêm da conta. Lida
-    // no `manager`: no cadastro pelo convite ela nasce nesta transação.
-    const usuario = await manager
-      .getRepository(User)
-      .findOneByOrFail({ id: userId });
+    // tickets/074 02: sem `dados` (conta nova, ou client antigo até o card 05)
+    // vêm da conta. Lida no `manager`: no cadastro ela nasce nesta transação.
+    const origem =
+      dados ??
+      (await manager.getRepository(User).findOneByOrFail({ id: userId }));
     await manager.getRepository(Collaborator).save(
       manager.getRepository(Collaborator).create({
         user: { id: userId } as User,
@@ -532,7 +541,7 @@ export class ConviteColaboradorService {
           id: convite.partnerPrepCourseId,
         } as PartnerPrepCourse,
         description: '',
-        ...dadosPessoaisDoUsuario(usuario),
+        ...dadosPessoaisDoUsuario(origem),
       }),
     );
     // tickets/066 07b (D6): as funções do convite entram; quem já tinha
