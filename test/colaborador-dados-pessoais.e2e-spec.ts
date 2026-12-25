@@ -244,6 +244,19 @@ describe('Dados pessoais do colaborador (e2e)', () => {
       expect(JSON.stringify(publica)).not.toContain('11988887777');
     }, 30000);
 
+    it('⚠️ trocar a descrição não devolve a conta do colaborador (nem o hash da senha)', async () => {
+      const { user } = await cenario();
+      const { id } = await dataSource
+        .getRepository(Collaborator)
+        .findOneBy({ user: { id: user.id } });
+      const r = await request(app.getHttpServer())
+        .patch(`/collaborator/${id}/description`)
+        .set(await auth(user.id))
+        .send({ description: 'Professora' });
+      expect(r.status).toBe(200);
+      expect(r.body).toEqual({ id, description: 'Professora' });
+    }, 30000);
+
     it('representante: detalhe e lista de cursinhos', async () => {
       const { cursinhoId } = await cenario();
 

@@ -567,7 +567,8 @@ export class CollaboratorService extends BaseService<Collaborator> {
     collaborator.description = description;
     await this.repository.update(collaborator);
     await this.limparCacheDaPagina(collaborator.id);
-    return collaborator;
+    // ⚠️ Nunca a entidade: o `user` vem junto, com o hash da senha.
+    return { id: collaborator.id, description: collaborator.description };
   }
 
   /**
