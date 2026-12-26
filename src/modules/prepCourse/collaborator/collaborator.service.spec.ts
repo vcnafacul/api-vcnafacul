@@ -761,7 +761,7 @@ describe('CollaboratorService — photo handling', () => {
           code: 'ACTIVE_IN_ANOTHER_PREP_COURSE',
           prepCourseName: 'Cursinho B',
           message:
-            'Esta pessoa já é colaboradora ativa do cursinho Cursinho B.',
+            'Esta pessoa já é colaboradora ativa em outro cursinho: Cursinho B.',
         });
         expect(repository.reativar).not.toHaveBeenCalled();
         expect(logPartnerRepository.create).not.toHaveBeenCalled();

@@ -599,7 +599,7 @@ export class CollaboratorService extends BaseService<Collaborator> {
         code: 'ACTIVE_IN_ANOTHER_PREP_COURSE',
         prepCourseName: nome,
         message: nome
-          ? `Esta pessoa já é colaboradora ativa do cursinho ${nome}.`
+          ? `Esta pessoa já é colaboradora ativa em outro cursinho: ${nome}.`
           : 'Esta pessoa já é colaboradora ativa de outro cursinho.',
       },
       HttpStatus.CONFLICT,

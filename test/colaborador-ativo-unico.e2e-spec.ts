@@ -233,7 +233,7 @@ describe('Um colaborador ativo por usuário (e2e)', () => {
       expect(recusa.body).toMatchObject({
         code: 'ACTIVE_IN_ANOTHER_PREP_COURSE',
         prepCourseName: b.nome,
-        message: `Esta pessoa já é colaboradora ativa do cursinho ${b.nome}.`,
+        message: `Esta pessoa já é colaboradora ativa em outro cursinho: ${b.nome}.`,
       });
       expect(await funcoesDe(pessoa.id)).toEqual([b.professor.id]);
 
