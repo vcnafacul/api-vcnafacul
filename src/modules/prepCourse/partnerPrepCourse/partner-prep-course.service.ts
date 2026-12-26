@@ -1,5 +1,8 @@
 import { EntityManager } from 'typeorm';
-import { conferirListaDePerfis } from 'src/modules/user/perfis';
+import {
+  conferirListaDePerfis,
+  gravarPerfisNoEscopo,
+} from 'src/modules/user/perfis';
 import {
   HttpException,
   HttpStatus,
@@ -10,7 +13,6 @@ import {
 import { InjectDataSource } from '@nestjs/typeorm';
 import { StatusLogGeo } from 'src/modules/geo/enum/status-log-geo';
 import { LogGeo } from 'src/modules/geo/log-geo/log-geo.entity';
-import { LogGeoRepository } from 'src/modules/geo/log-geo/log-geo.repository';
 import { CreateRoleDtoInput } from 'src/modules/role/dto/create-role.dto';
 import { UpdateRoleDtoInput } from 'src/modules/role/dto/update.role.dto';
 import { Role } from 'src/modules/role/role.entity';
@@ -63,7 +65,6 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
     private readonly userService: UserService,
     private readonly emailService: EmailService,
     private readonly collaboratorRepository: CollaboratorRepository,
-    private readonly logGeoRepository: LogGeoRepository,
     private readonly logPartnerRepository: LogPartnerRepository,
     private readonly roleService: RoleService,
     @Inject('BlobService') private readonly blobService: BlobService,
@@ -134,6 +135,11 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
     }
     try {
       await this.dataSource.transaction(async (manager) => {
+        await tirarFuncoesDoCursinhoAntigo(
+          manager,
+          futureRepresentative.id,
+          existingCollaborador,
+        );
         // Criar o cursinho primeiro
         partnerPrepCourse = new PartnerPrepCourse();
         partnerPrepCourse.geoId = dto.geoId;
@@ -171,7 +177,9 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
           logGeo.description = 'Criaçao de cursinho parceiro';
           logGeo.geo = partnerPrepCourse.geo;
           logGeo.user = user;
-          await this.logGeoRepository.create(logGeo);
+          // ⚠️ na transação: por outra conexão, a FK esperaria a linha de quem
+          // pede, travada aqui quando é o próprio representante
+          await manager.getRepository(LogGeo).save(logGeo);
 
           const logPartner = new LogPartner();
           logPartner.partnerId = partnerPrepCourse.id;
@@ -724,6 +732,19 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
     const existingCollaborador =
       await this.collaboratorRepository.findAnyByUserId(user.id);
     recusarRepresentanteInativo(existingCollaborador);
+    // tickets/077 02: ativa em outro e inativa neste — o `force` moveria a
+    // ativa para cá, e o cursinho ficaria com dois vínculos da mesma pessoa
+    const nesteCursinho =
+      await this.collaboratorRepository.findOneByUserIdAndPrepCourse(
+        user.id,
+        id,
+      );
+    if (nesteCursinho && !nesteCursinho.actived) {
+      throw new HttpException(
+        'Esta pessoa está inativa neste cursinho e ativa em outro. Ela precisa ser inativada no outro e reativada aqui antes de se tornar representante.',
+        HttpStatus.CONFLICT,
+      );
+    }
 
     // Verificar se o colaborador já está associado a outro cursinho
     if (
@@ -744,6 +765,13 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
 
     try {
       await this.dataSource.transaction(async (manager) => {
+        if (existingCollaborador?.partnerPrepCourse?.id !== id) {
+          await tirarFuncoesDoCursinhoAntigo(
+            manager,
+            user.id,
+            existingCollaborador,
+          );
+        }
         const colRepository = manager.getRepository(Collaborator);
         const partnerRepository = manager.getRepository(PartnerPrepCourse);
 
@@ -831,6 +859,23 @@ function recusarRepresentanteInativo(vinculo: Collaborator | null): void {
       HttpStatus.CONFLICT,
     );
   }
+}
+
+/**
+ * tickets/077 02: o `force` move o vínculo para outro cursinho, e as funções do
+ * antigo não vão junto — seguiriam valendo no novo, sem aparecer na lista dele.
+ *
+ * ⚠️ Primeiro passo da transação: trava o usuário antes do cursinho, na mesma
+ * ordem de quem inativa (senão, deadlock).
+ */
+async function tirarFuncoesDoCursinhoAntigo(
+  m: EntityManager,
+  userId: string,
+  vinculo: Collaborator | null,
+): Promise<void> {
+  const antigo = vinculo?.partnerPrepCourse?.id;
+  if (!antigo) return;
+  await gravarPerfisNoEscopo(m, userId, { cursinhoId: antigo }, []);
 }
 
 /**

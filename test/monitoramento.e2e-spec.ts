@@ -296,6 +296,18 @@ describe('Monitoramento por cursinho (e2e)', () => {
         B,
         await usuario([], { lastAccess: '2026-03-07 10:00:00' }),
       );
+      // inativo no A e ativo no B: o acesso é do B (tickets/077 02)
+      const inativoNoA = await usuario([], {
+        lastAccess: '2026-03-08 10:00:00',
+      });
+      ids.colaboradores.push(
+        await inserirColaborador(db, {
+          userId: inativoNoA,
+          cursinhoId: A,
+          ativo: false,
+        }),
+      );
+      await colaborador(B, inativoNoA);
 
       // maio: estudante com duas inscrições no A conta 1; estudante só de teste não conta
       const duasInscricoes = await usuario([], {

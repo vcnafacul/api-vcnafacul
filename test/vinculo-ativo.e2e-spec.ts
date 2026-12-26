@@ -39,8 +39,6 @@ jest.mock('src/shared/services/email/email.service');
 jest.mock('src/shared/services/blob/blob-service.ts');
 jest.mock('src/shared/services/webhooks/discord.ts');
 
-const INDICE = 'UQ_collaborator_nao_excluido_por_usuario';
-
 /**
  * tickets/077 01 — quem está logado é do cursinho em que está **ativo**.
  *
@@ -56,7 +54,6 @@ describe('O cursinho vem do vínculo ativo (e2e)', () => {
   let roleService: RoleService;
   let geoService: GeoService;
   let cursinhos: PartnerPrepCourseService;
-  let indiceRemovido = false;
   const criados: string[] = [];
 
   beforeAll(async () => {
@@ -97,10 +94,6 @@ describe('O cursinho vem do vínculo ativo (e2e)', () => {
     await app.init();
     await moduleFixture.get(RoleSeedService).seed();
     await moduleFixture.get(RoleUpdateAdminSeedService).seed();
-
-    // ⚠️ Até o 077/02 o índice proíbe o segundo vínculo; aqui ele sai e volta
-    await dataSource.query(`DROP INDEX ${INDICE} ON collaborators`);
-    indiceRemovido = true;
   });
 
   afterAll(async () => {
@@ -108,11 +101,6 @@ describe('O cursinho vem do vínculo ativo (e2e)', () => {
       await dataSource.query('DELETE FROM collaborators WHERE id IN (?)', [
         criados,
       ]);
-    }
-    if (indiceRemovido) {
-      await dataSource.query(
-        `CREATE UNIQUE INDEX ${INDICE} ON collaborators (active_user_id)`,
-      );
     }
     if (app) await app.close();
   }, 30000);
@@ -389,7 +377,7 @@ describe('O cursinho vem do vínculo ativo (e2e)', () => {
         ),
     ]) {
       await expect(tentar()).rejects.toMatchObject({
-        status: 409, // o client só mostra o texto da api no 409
+        status: 409,
         message: expect.stringContaining('Reative-a antes'),
       });
     }

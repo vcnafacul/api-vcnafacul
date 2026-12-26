@@ -1,4 +1,5 @@
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
+import { chaveDoDashboardDoColaborador } from '../prepCourse/collaborator/cache-dos-colaboradores';
 import { CollaboratorFrenteRepository } from '../prepCourse/collaborator/collaborator-frente.repository';
 import { CollaboratorRepository } from '../prepCourse/collaborator/collaborator.repository';
 import { StudentAttendanceRepository } from '../prepCourse/attendance/studentAttendance/student-attendance.repository';
@@ -80,8 +81,20 @@ export class DashboardService {
   async getCollaboratorDashboard(
     userId: string,
   ): Promise<CollaboratorDashboardDtoOutput> {
+    const naoEncontrado = () =>
+      new HttpException(
+        'Colaborador não encontrado ou inativo',
+        HttpStatus.NOT_FOUND,
+      );
+    // ⚠️ Fora do cache (tickets/077 02): quem foi inativado ou trocou de
+    // cursinho muda na hora
+    const vinculo = (
+      await this.collaboratorRepository.vinculosDoUsuario(userId)
+    ).find((v) => v.ativo);
+    if (!vinculo?.cursinhoId) throw naoEncontrado();
+
     return this.cache.wrap(
-      `dashboard:collab:${userId}`,
+      chaveDoDashboardDoColaborador(vinculo.id, vinculo.cursinhoId),
       async () => {
         const collaborator =
           await this.collaboratorRepository.findActiveByUserIdWithDetails(
@@ -89,10 +102,7 @@ export class DashboardService {
           );
 
         if (!collaborator) {
-          throw new HttpException(
-            'Colaborador não encontrado ou inativo',
-            HttpStatus.NOT_FOUND,
-          );
+          throw naoEncontrado();
         }
 
         const frenteRecords =
@@ -132,10 +142,6 @@ export class DashboardService {
       },
       7 * 24 * 60 * 60 * 1000, // 7d
     );
-  }
-
-  async invalidateCollaboratorDashboard(userId: string): Promise<void> {
-    await this.cache.del(`dashboard:collab:${userId}`);
   }
 
   async getStudentsCurrentlyEnrolled(): Promise<{ total: number }> {

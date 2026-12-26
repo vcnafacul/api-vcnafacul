@@ -22,13 +22,15 @@ import { PartnerPrepCourse } from '../partnerPrepCourse/partner-prep-course.enti
  * fica como **ex-membro** (tickets/040) e a pessoa pode voltar por convite,
  * numa linha nova.
  *
- * ⚠️ No máximo **um colaborador não excluído por usuário**, garantido pelo
- * índice único em `active_user_id` — que também é a trava de corrida do aceite
- * de convite (`ER_DUP_ENTRY`). O `UNIQUE (user_id)` de antes contava as linhas
- * excluídas e não deixava a pessoa voltar.
+ * ⚠️ No máximo **um colaborador ativo por usuário** (tickets/077), garantido
+ * pelo índice único em `active_user_id` — que também é a trava de corrida do
+ * aceite de convite e da reativação (`ER_DUP_ENTRY`). Quem está inativo num
+ * cursinho pode ser colaborador ativo de outro: a pessoa pode ter **mais de
+ * uma** linha não excluída. No mesmo cursinho o índice não barra um segundo
+ * vínculo com o primeiro inativo; quem confere é o convite.
  */
 @Entity('collaborators')
-@Index('UQ_collaborator_nao_excluido_por_usuario', ['activeUserId'], {
+@Index('UQ_collaborator_active_user', ['activeUserId'], {
   unique: true,
 })
 export class Collaborator {
@@ -67,8 +69,8 @@ export class Collaborator {
   public user: User;
 
   /**
-   * `user_id` enquanto não excluído; `NULL` depois (o índice único aceita
-   * vários `NULL`). Só existe para o índice.
+   * `user_id` enquanto **ativo** e não excluído; `NULL` nos outros casos (o
+   * índice único aceita vários `NULL`). Só existe para o índice.
    *
    * ⚠️ Homol/prod são MariaDB: a migration não pode ter `NULL` depois do
    * `STORED` (ver CLAUDE.md).
@@ -79,7 +81,7 @@ export class Collaborator {
     length: 36,
     nullable: true,
     generatedType: 'STORED',
-    asExpression: 'IF(`deleted_at` IS NULL, `user_id`, NULL)',
+    asExpression: 'IF(`deleted_at` IS NULL AND `actived` = 1, `user_id`, NULL)',
     select: false,
     insert: false,
     update: false,

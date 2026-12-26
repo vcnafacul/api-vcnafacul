@@ -20,6 +20,9 @@ describe('DashboardService', () => {
     };
     mockCollaboratorRepository = {
       findActiveByUserIdWithDetails: jest.fn(),
+      vinculosDoUsuario: jest
+        .fn()
+        .mockResolvedValue([{ id: 'col-1', cursinhoId: 'A', ativo: true }]),
     };
     mockCollaboratorFrenteRepository = {
       findByCollaboratorId: jest.fn(),
@@ -144,6 +147,34 @@ describe('DashboardService', () => {
       expect(result.frentes).toHaveLength(2);
       expect(result.frentes[0]).toEqual({ id: 'frente-1', name: 'Matemática' });
       expect(result.frentes[1]).toEqual({ id: 'frente-2', name: 'Física' });
+    });
+
+    it('⚠️ 077/02: a chave é do vínculo ativo; sem nenhum, 404 sem olhar o cache', async () => {
+      mockCollaboratorRepository.vinculosDoUsuario.mockResolvedValue([
+        { id: 'col-A', cursinhoId: 'A', ativo: false },
+        { id: 'col-B', cursinhoId: 'B', ativo: true },
+      ]);
+      mockCollaboratorRepository.findActiveByUserIdWithDetails.mockResolvedValue(
+        { id: 'col-B', partnerPrepCourse: { geo: { name: 'B' } } },
+      );
+      mockCollaboratorFrenteRepository.findByCollaboratorId.mockResolvedValue(
+        [],
+      );
+      await service.getCollaboratorDashboard('user-1');
+      expect(mockCacheService.wrap).toHaveBeenCalledWith(
+        'dashboard:collab:col-B:B',
+        expect.any(Function),
+        expect.any(Number),
+      );
+
+      mockCacheService.wrap.mockClear();
+      mockCollaboratorRepository.vinculosDoUsuario.mockResolvedValue([
+        { id: 'col-A', cursinhoId: 'A', ativo: false },
+      ]);
+      await expect(service.getCollaboratorDashboard('user-1')).rejects.toThrow(
+        'Colaborador não encontrado ou inativo',
+      );
+      expect(mockCacheService.wrap).not.toHaveBeenCalled();
     });
 
     it('should throw 404 when collaborator not found', async () => {
@@ -294,15 +325,6 @@ describe('DashboardService', () => {
       await service.invalidateStudentDashboard('user-1');
       expect(mockCacheService.del).toHaveBeenCalledWith(
         'dashboard:student:user-1',
-      );
-    });
-  });
-
-  describe('invalidateCollaboratorDashboard', () => {
-    it('should delete collaborator dashboard cache', async () => {
-      await service.invalidateCollaboratorDashboard('user-1');
-      expect(mockCacheService.del).toHaveBeenCalledWith(
-        'dashboard:collab:user-1',
       );
     });
   });

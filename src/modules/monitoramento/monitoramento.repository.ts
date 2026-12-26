@@ -57,7 +57,8 @@ export class MonitoramentoRepository {
 
   /**
    * Último acesso dos usuários do cursinho, em duas séries (D1):
-   * - colaboradores **ativos** do cursinho (`collaborators` sem `deleted_at`);
+   * - colaboradores **ativos** do cursinho — o inativo não conta: ele pode
+   *   estar em outro cursinho, e o acesso é de lá (tickets/077 02);
    * - estudantes com inscrição não excluída em processo **não teste** do cursinho.
    * Quem é os dois conta nas duas. Cada usuário conta uma vez por série.
    */
@@ -77,6 +78,7 @@ export class MonitoramentoRepository {
                ON c.user_id = u.id
               AND c.partner_prep_course_id = ?
               AND c.deleted_at IS NULL
+              AND c.actived = 1
             WHERE u.lastAccess IS NOT NULL
             GROUP BY period`,
         [cursinhoId],

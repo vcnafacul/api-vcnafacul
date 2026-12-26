@@ -10,7 +10,7 @@ const EM_7_DIAS = () => new Date(Date.now() + 7 * 864e5);
 const montar = (
   opcoes: {
     usuario?: unknown;
-    colaborador?: unknown;
+    vinculos?: { cursinhoId: string; ativo: boolean }[];
     funcao?: unknown;
     vigente?: unknown;
     convite?: unknown;
@@ -70,12 +70,13 @@ const montar = (
     ),
   };
   const emailService = { sendConviteColaborador: jest.fn() };
+  const vinculosDoUsuario = jest.fn().mockResolvedValue(opcoes.vinculos ?? []);
   const service = new ConviteColaboradorService(
     dataSource as any,
     { findOneByUserId: jest.fn().mockResolvedValue(CURSINHO) } as any,
     userService as any,
     {
-      findAnyByUserId: jest.fn().mockResolvedValue(opcoes.colaborador ?? null),
+      vinculosDoUsuario,
       nomesNoCursinho: jest.fn(
         // diferente do nome da conta (tickets/074 06)
         async (ids: string[]) => new Map(ids.map((id) => [id, 'Nina Lima'])),
@@ -100,6 +101,8 @@ const montar = (
     salvos,
     dataSource,
     dataSourceQuery,
+    vinculosDoUsuario,
+    userService,
   };
 };
 
@@ -238,7 +241,7 @@ describe('ConviteColaboradorService.criar', () => {
   it('já é colaboradora DESTE cursinho: 409', async () => {
     const { service } = montar({
       usuario: { id: 'u-ana' },
-      colaborador: { partnerPrepCourse: { id: 'c1' } },
+      vinculos: [{ cursinhoId: 'c1', ativo: true }],
     });
 
     const erro = await erroDe(service.criar('gestor', 'ana@x.com', ['r1']));
@@ -246,17 +249,44 @@ describe('ConviteColaboradorService.criar', () => {
     expect(erro?.message).toBe('Esta pessoa já é colaboradora deste cursinho.');
   });
 
-  it('⚠️ vinculada a OUTRO cursinho: 409 — "outro cursinho = Não"', async () => {
+  it('⚠️ ATIVA em outro cursinho: 409, mesmo que inativa neste', async () => {
     const { service } = montar({
       usuario: { id: 'u-ana' },
-      colaborador: { partnerPrepCourse: { id: 'c2' }, actived: false },
+      vinculos: [
+        { cursinhoId: 'c1', ativo: false },
+        { cursinhoId: 'c2', ativo: true },
+      ],
     });
 
     const erro = await erroDe(service.criar('gestor', 'ana@x.com', ['r1']));
 
     expect(erro?.message).toBe(
-      'Esta pessoa já está vinculada a outro cursinho e não pode ser convidada no momento.',
+      'Esta pessoa já é colaboradora ativa de outro cursinho e não pode ser convidada no momento.',
     );
+  });
+
+  it('⚠️ inativa em outro cursinho: convida (077/02)', async () => {
+    const { service, emailService } = montar({
+      usuario: { id: 'u-ana', firstName: 'Ana' },
+      vinculos: [{ cursinhoId: 'c2', ativo: false }],
+    });
+
+    await service.criar('gestor', 'ana@x.com', ['r1']);
+
+    expect(emailService.sendConviteColaborador).toHaveBeenCalledTimes(1);
+  });
+
+  it('⚠️ inativa NESTE cursinho: 409 mandando reativar (077/02)', async () => {
+    const { service, emailService } = montar({
+      usuario: { id: 'u-ana' },
+      vinculos: [{ cursinhoId: 'c1', ativo: false }],
+    });
+
+    const erro = await erroDe(service.criar('gestor', 'ana@x.com', ['r1']));
+
+    expect(erro?.getStatus()).toBe(409);
+    expect(erro?.message).toContain('Reative-a na lista de colaboradores');
+    expect(emailService.sendConviteColaborador).not.toHaveBeenCalled();
   });
 
   it('⚠️ função de outro cursinho ou da plataforma: 400', async () => {
@@ -499,5 +529,46 @@ describe('ConviteColaboradorService — quem só gerencia colaboradores (correç
     await service.criar('gestor', 'nova.admin@x.com', ['r-adm']);
 
     expect(salvos).toHaveLength(1);
+  });
+});
+
+describe('ConviteColaboradorService.aceitar', () => {
+  it('⚠️ 077/02: virou inativa neste cursinho depois da 1ª conferência: 409 na trava, nada salvo', async () => {
+    const m = montar({
+      convite: {
+        id: 'cv1',
+        email: 'ana@x.com',
+        status: StatusDoConvite.pendente,
+        expiraEm: EM_7_DIAS(),
+        partnerPrepCourseId: 'c1',
+        roles: [FUNCAO],
+      },
+    });
+    m.userService.findOneBy.mockResolvedValue({
+      id: 'u-ana',
+      email: 'ana@x.com',
+    } as any);
+    m.vinculosDoUsuario
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ cursinhoId: 'c1', ativo: false }]);
+
+    const erro = await erroDe(
+      m.service.aceitar('u-ana', 'token', {
+        firstName: 'Ana',
+        lastName: 'Lima',
+        phone: '11900000000',
+      } as any),
+    );
+
+    expect(erro?.getStatus()).toBe(409);
+    expect(erro?.message).toContain('está inativo');
+    expect(m.dataSourceQuery).toHaveBeenCalledWith(
+      expect.stringContaining('FOR UPDATE'),
+      ['u-ana'],
+    );
+    // a 2ª leitura é na transação
+    expect(m.vinculosDoUsuario.mock.calls[1][1]).toBeDefined();
+    expect(m.repoTx.update).not.toHaveBeenCalled();
+    expect(m.repoTx.save).not.toHaveBeenCalled();
   });
 });
