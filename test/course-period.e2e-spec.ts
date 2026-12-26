@@ -6,9 +6,7 @@ import { AppModule } from 'src/app.module';
 import { GeoService } from 'src/modules/geo/geo.service';
 import { LogGeoRepository } from 'src/modules/geo/log-geo/log-geo.repository';
 import { CoursePeriodRepository } from 'src/modules/prepCourse/coursePeriod/course-period.repository';
-import { PartnerPrepCourseDtoInput } from 'src/modules/prepCourse/partnerPrepCourse/dtos/create-partner-prep-course.input.dto';
 import { LogPartnerRepository } from 'src/modules/prepCourse/partnerPrepCourse/log-partner/log-partner.repository';
-import { PartnerPrepCourseService } from 'src/modules/prepCourse/partnerPrepCourse/partner-prep-course.service';
 import { CreateRoleDtoInput } from 'src/modules/role/dto/create-role.dto';
 import { Role } from 'src/modules/role/role.entity';
 import { RoleService } from 'src/modules/role/role.service';
@@ -24,6 +22,7 @@ import { CreateGeoDTOInputFaker } from './faker/create-geo.dto.input.faker';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import { createNestAppTest } from './utils/createNestAppTest';
 import { atualizarComPerfil } from './utils/gravacao-dupla';
+import { criarCursinhoComRepresentante } from './utils/cursinho';
 
 // Mock the EmailService globally
 jest.mock('src/shared/services/email/email.service');
@@ -37,7 +36,6 @@ describe('CoursePeriod (e2e)', () => {
   let jwtService: JwtService;
   let roleService: RoleService;
   let semTurmas: Role;
-  let partnerService: PartnerPrepCourseService;
   let coursePeriodRepository: CoursePeriodRepository;
   let geoService: GeoService;
   let role: Role = null;
@@ -74,9 +72,6 @@ describe('CoursePeriod (e2e)', () => {
     emailService = moduleFixture.get<EmailService>(EmailService);
     jwtService = moduleFixture.get<JwtService>(JwtService);
     roleService = moduleFixture.get<RoleService>(RoleService);
-    partnerService = moduleFixture.get<PartnerPrepCourseService>(
-      PartnerPrepCourseService,
-    );
     coursePeriodRepository = moduleFixture.get<CoursePeriodRepository>(
       CoursePeriodRepository,
     );
@@ -157,12 +152,7 @@ describe('CoursePeriod (e2e)', () => {
     const geoDto = CreateGeoDTOInputFaker();
     const geo = await geoService.create(geoDto);
 
-    const partnerDto: PartnerPrepCourseDtoInput = {
-      geoId: geo.id,
-      representative: user.id,
-    };
-
-    const partner = await partnerService.create(partnerDto, user.id);
+    const partner = await criarCursinhoComRepresentante(app, geo.id, user.id);
     return { user, partner };
   };
 

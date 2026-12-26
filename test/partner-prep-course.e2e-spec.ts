@@ -13,7 +13,6 @@ import { Collaborator } from 'src/modules/prepCourse/collaborator/collaborator.e
 import { InscriptionCourseService } from 'src/modules/prepCourse/InscriptionCourse/inscription-course.service';
 import { PartnerPrepCourseDtoInput } from 'src/modules/prepCourse/partnerPrepCourse/dtos/create-partner-prep-course.input.dto';
 import { LogPartnerRepository } from 'src/modules/prepCourse/partnerPrepCourse/log-partner/log-partner.repository';
-import { PartnerPrepCourseService } from 'src/modules/prepCourse/partnerPrepCourse/partner-prep-course.service';
 import { StatusApplication } from 'src/modules/prepCourse/studentCourse/enums/stastusApplication';
 import { StudentCourse } from 'src/modules/prepCourse/studentCourse/student-course.entity';
 import { CreateRoleDtoInput } from 'src/modules/role/dto/create-role.dto';
@@ -36,6 +35,7 @@ import { DADOS_DO_COLABORADOR } from './utils/colaborador';
 import createFakeDocxBase64 from './utils/createFakeDocxBase64';
 import { createNestAppTest } from './utils/createNestAppTest';
 import { atualizarComPerfil } from './utils/gravacao-dupla';
+import { criarCursinhoComRepresentante } from './utils/cursinho';
 
 // Mock the EmailService globally
 jest.mock('src/shared/services/email/email.service');
@@ -52,7 +52,6 @@ describe('PartnerPrepCourse (e2e)', () => {
   let roleUpdateAdminSeedService: RoleUpdateAdminSeedService;
   let jwtService: JwtService;
   let roleService: RoleService;
-  let partnerPrepCourseService: PartnerPrepCourseService;
   let inscriptionCourseService: InscriptionCourseService;
   let blobService: BlobService;
   let submissionService: SubmissionService;
@@ -100,9 +99,6 @@ describe('PartnerPrepCourse (e2e)', () => {
     );
     jwtService = moduleFixture.get<JwtService>(JwtService);
     roleService = moduleFixture.get<RoleService>(RoleService);
-    partnerPrepCourseService = moduleFixture.get<PartnerPrepCourseService>(
-      PartnerPrepCourseService,
-    );
     inscriptionCourseService = moduleFixture.get<InscriptionCourseService>(
       InscriptionCourseService,
     );
@@ -178,11 +174,9 @@ describe('PartnerPrepCourse (e2e)', () => {
     const geo = await geoService.create(CreateGeoDTOInputFaker());
     const representative = await createUserRepresentative();
 
-    const partnerPrepCourse = await partnerPrepCourseService.create(
-      {
-        geoId: geo.id,
-        representative: representative.id,
-      },
+    const partnerPrepCourse = await criarCursinhoComRepresentante(
+      app,
+      geo.id,
       representative.id,
     );
     partnerPrepCourse.geo = {
@@ -214,6 +208,12 @@ describe('PartnerPrepCourse (e2e)', () => {
     };
   }
 
+  const perfilBase = () =>
+    roleService.create({
+      name: `Base ${Date.now()}-${Math.random()}`,
+      base: true,
+    } as CreateRoleDtoInput);
+
   it('should create a new PartnerPrepCourse', async () => {
     const geoDto = CreateGeoDTOInputFaker();
     const geo = await geoService.create(geoDto);
@@ -235,7 +235,8 @@ describe('PartnerPrepCourse (e2e)', () => {
 
     const dto: PartnerPrepCourseDtoInput = {
       geoId: geo.id,
-      representative: user.id,
+      representativeEmail: CreateUserDtoInputFaker().email,
+      roleIds: [(await perfilBase()).id],
     };
 
     const token = await jwtService.signAsync(
@@ -259,7 +260,8 @@ describe('PartnerPrepCourse (e2e)', () => {
 
     const dto: PartnerPrepCourseDtoInput = {
       geoId: partnerPrepCourse.geo.id,
-      representative: representative.id,
+      representativeEmail: CreateUserDtoInputFaker().email,
+      roleIds: [(await perfilBase()).id],
     };
 
     const token = await jwtService.signAsync(
@@ -281,31 +283,21 @@ describe('PartnerPrepCourse (e2e)', () => {
       });
   }, 30000);
 
-  it('should not create a new PartnerPrepCourse without representative', async () => {
-    const { representative, partnerPrepCourse } =
-      await createPartnerPrepCourse();
-
-    const dto: PartnerPrepCourseDtoInput = {
-      geoId: partnerPrepCourse.geo.id,
-      representative: 'hash-not-exist',
-    };
-
-    const token = await jwtService.signAsync(
-      { user: { id: representative.id } },
-      { expiresIn: '2h' },
-    );
-
-    return await request(app.getHttpServer())
+  it('⚠️ pela conta, sem convite (corpo antigo) → 400, e o cursinho não é criado', async () => {
+    const { representative, token } = await createPartnerPrepCourse();
+    const geo = await geoService.create(CreateGeoDTOInputFaker());
+    const { body } = await request(app.getHttpServer())
       .post('/partner-prep-course')
-      .send(dto)
-      .set({
-        Authorization: `Bearer ${token}`,
-      })
-      .expect(400)
-      .expect((res) => {
-        expect(res.body).toHaveProperty('message');
-        expect(res.body.message[0]).toBe('Usuário não encontrado');
-      });
+      .set({ Authorization: `Bearer ${token}` })
+      .send({ geoId: geo.id, representative: representative.id, force: true })
+      .expect(400);
+    expect(body.message).toContain('Informe um email válido');
+    expect(
+      await dataSource.query(
+        'SELECT id FROM partner_prep_course WHERE geo_id = ?',
+        [geo.id],
+      ),
+    ).toEqual([]);
   }, 30000);
 
   describe('contagem de estudantes e membros', () => {
@@ -477,7 +469,10 @@ describe('PartnerPrepCourse (e2e)', () => {
       await request(app.getHttpServer())
         .put(`/partner-prep-course/representative/${id}`)
         .set({ Authorization: `Bearer ${token}` })
-        .send({ representative: representative.id })
+        .send({
+          representative: representative.id,
+          roleIds: [(await perfilBase()).id],
+        })
         .expect(200);
       const { body } = await buscar(`/partner-prep-course/${id}`, token);
       expect(body.representative).toMatchObject({

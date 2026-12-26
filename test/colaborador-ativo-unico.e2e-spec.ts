@@ -25,6 +25,7 @@ import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import { inserirColaborador } from './utils/colaborador';
 import { createNestAppTest } from './utils/createNestAppTest';
 import { atualizarComPerfil } from './utils/gravacao-dupla';
+import { criarCursinhoComRepresentante } from './utils/cursinho';
 
 jest.mock('src/shared/services/email/email.service');
 jest.mock('src/shared/services/blob/blob-service.ts');
@@ -111,10 +112,7 @@ describe('Um colaborador ativo por usuário (e2e)', () => {
       await roleService.findOneBy({ name: 'admin' }),
     );
     const geo = await geoService.create(CreateGeoDTOInputFaker());
-    const { id } = await cursinhos.create(
-      { geoId: geo.id, representative: admin.id },
-      admin.id,
-    );
+    const { id } = await criarCursinhoComRepresentante(app, geo.id, admin.id);
     const funcao = (nome: string, permissoes: object) =>
       cursinhos.createRole(
         {
@@ -299,56 +297,6 @@ describe('Um colaborador ativo por usuário (e2e)', () => {
     expect(linha.dada).toBeNull();
   }, 30000);
 
-  it.each(['trocar o representante', 'criar cursinho'])(
-    '⚠️ %s com "forçar": as funções do cursinho antigo não vão junto',
-    async (como) => {
-      const [a, b] = [await novoCursinho(), await novoCursinho()];
-      const pessoa = await novoUsuario();
-      await entrar(b, pessoa);
-      let destino = a.id;
-      if (como === 'criar cursinho') {
-        const geo = await geoService.create(CreateGeoDTOInputFaker());
-        destino = (
-          await cursinhos.create(
-            { geoId: geo.id, representative: pessoa.id, force: true } as any,
-            a.admin.id,
-          )
-        ).id;
-      } else {
-        await cursinhos.updateRepresentative(a.id, pessoa.id, true);
-      }
-      expect(await ativosEm(pessoa.id)).toEqual([destino]);
-      expect(await funcoesDe(pessoa.id)).toEqual([]);
-    },
-    30000,
-  );
-
-  it('⚠️ criar cursinho com "forçar" sendo a própria representante: não trava', async () => {
-    const b = await novoCursinho();
-    const pessoa = await novoUsuario();
-    await entrar(b, pessoa);
-    const geo = await geoService.create(CreateGeoDTOInputFaker());
-    // o log é da própria pessoa, cuja linha em `users` a transação travou
-    const { id } = await cursinhos.create(
-      { geoId: geo.id, representative: pessoa.id, force: true } as any,
-      pessoa.id,
-    );
-    expect(await ativosEm(pessoa.id)).toEqual([id]);
-    const logs = await dataSource.query(
-      'SELECT user_id AS quem FROM log_geo WHERE geo_id = ?',
-      [geo.id],
-    );
-    expect(logs).toEqual([{ quem: pessoa.id }]);
-  }, 30000);
-
-  it('⚠️ representante do próprio cursinho: mantém as funções', async () => {
-    const b = await novoCursinho();
-    const pessoa = await novoUsuario();
-    await entrar(b, pessoa);
-    await cursinhos.updateRepresentative(b.id, pessoa.id);
-    expect(await funcoesDe(pessoa.id)).toEqual([b.professor.id]);
-  }, 30000);
-
   it('⚠️ contagem de redações: muda na hora com o cursinho, apesar do cache', async () => {
     const { a, b, pessoa, emA, emB } = await emDois();
     const essays = app.get(EssayRepository, { strict: false });
@@ -420,17 +368,6 @@ describe('Um colaborador ativo por usuário (e2e)', () => {
     ]);
     expect(respostas.map((r) => r.status).sort()).toEqual([201, 409]);
     expect(await ativosEm(pessoa.id)).toHaveLength(1);
-  }, 30000);
-
-  it('⚠️ representante: ativa em B e inativa em A não é movida para A, nem com "forçar"', async () => {
-    const { a, b, pessoa } = await emDois();
-    await expect(
-      cursinhos.updateRepresentative(a.id, pessoa.id, true),
-    ).rejects.toMatchObject({
-      status: 409,
-      message: expect.stringContaining('inativada no outro'),
-    });
-    expect(await ativosEm(pessoa.id)).toEqual([b.id]);
   }, 30000);
 
   it('o banco recusa o segundo vínculo ativo', async () => {
