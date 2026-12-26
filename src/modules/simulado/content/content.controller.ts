@@ -33,6 +33,7 @@ import { CreateContentDto } from './dtos/create-content.dto';
 import { ReviewProposalDto } from './dtos/review-proposal.dto';
 import { SendVideoDto } from './dtos/send-video.dto';
 import { docxUploadOptions } from './upload-docx.options';
+import { UploadProposalDtoInput } from './dtos/upload-proposal.dto.input';
 
 @ApiTags('Content')
 @Controller('content')
@@ -197,9 +198,7 @@ export class ContentProxyController {
   async uploadProposal(
     @Param('id') id: string,
     @UploadedFile() file: Express.Multer.File | undefined,
-    @Body('comment') comment: string | undefined,
-    // Vídeo: o client manda `url` no mesmo FormData, sem `file`.
-    @Body('url') url: string | undefined,
+    @Body() { comment, url }: UploadProposalDtoInput,
     @Req() req: Request,
   ) {
     return await this.contentService.uploadProposal(

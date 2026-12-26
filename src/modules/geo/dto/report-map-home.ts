@@ -1,9 +1,10 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsOptional, IsString } from 'class-validator';
+import { IsBoolean, IsOptional, IsString } from 'class-validator';
 
 export class ReportMapHome {
   @ApiProperty()
   @IsOptional()
+  @IsString()
   updatedBy?: string;
 
   @ApiProperty()
@@ -16,13 +17,16 @@ export class ReportMapHome {
 
   @ApiProperty()
   @IsOptional()
+  @IsBoolean()
   address: boolean;
 
   @ApiProperty()
   @IsOptional()
+  @IsBoolean()
   contact: boolean;
 
   @ApiProperty()
   @IsOptional()
+  @IsBoolean()
   other: boolean;
 }
