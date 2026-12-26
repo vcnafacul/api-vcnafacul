@@ -20,9 +20,10 @@ export class PartnerPrepCourse extends BaseEntity {
   @JoinColumn({ name: 'geo_id' })
   public geo: Geolocation;
 
+  /** `null`: cursinho sem representante (tickets/075 01). */
   @OneToOne(() => User)
   @JoinColumn({ name: 'representative' })
-  representative: User;
+  representative: User | null;
 
   @Column({ nullable: true })
   partnershipAgreement: string;

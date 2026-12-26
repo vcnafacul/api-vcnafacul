@@ -430,4 +430,60 @@ describe('PartnerPrepCourse (e2e)', () => {
       });
     }, 30000);
   });
+
+  describe('cursinho sem representante (tickets/075 01)', () => {
+    const semRepresentante = async () => {
+      const { partnerPrepCourse, representative, token } =
+        await createPartnerPrepCourse();
+      await dataSource.query(
+        'UPDATE partner_prep_course SET representative = NULL WHERE id = ?',
+        [partnerPrepCourse.id],
+      );
+      return { id: partnerPrepCourse.id, representative, token };
+    };
+    const buscar = (rota: string, token: string) =>
+      request(app.getHttpServer())
+        .get(rota)
+        .set({ Authorization: `Bearer ${token}` })
+        .expect(200);
+
+    it('aparece na lista ao lado de um com representante, e abre o detalhe', async () => {
+      const outro = await createPartnerPrepCourse();
+      const { id, token } = await semRepresentante();
+
+      const { body: lista } = await buscar(
+        '/partner-prep-course?page=1&limit=100',
+        token,
+      );
+      const daLista = (cursinhoId: string) =>
+        lista.data.find((c: { id: string }) => c.id === cursinhoId);
+      expect(daLista(id)).toMatchObject({ id, representative: null });
+      expect(daLista(outro.partnerPrepCourse.id).representative).toMatchObject({
+        id: outro.representative.id,
+        email: outro.representative.email,
+        name: expect.any(String),
+      });
+
+      const { body: detalhe } = await buscar(
+        `/partner-prep-course/${id}`,
+        token,
+      );
+      expect(detalhe).toMatchObject({ id, representative: null });
+      expect(detalhe.geo.name).toBeTruthy();
+    }, 30000);
+
+    it('definir o representante depois volta a mostrá-lo', async () => {
+      const { id, representative, token } = await semRepresentante();
+      await request(app.getHttpServer())
+        .put(`/partner-prep-course/representative/${id}`)
+        .set({ Authorization: `Bearer ${token}` })
+        .send({ representative: representative.id })
+        .expect(200);
+      const { body } = await buscar(`/partner-prep-course/${id}`, token);
+      expect(body.representative).toMatchObject({
+        id: representative.id,
+        email: representative.email,
+      });
+    }, 30000);
+  });
 });

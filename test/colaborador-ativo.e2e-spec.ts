@@ -246,6 +246,26 @@ describe('Ativar e inativar colaborador (e2e)', () => {
     expect(saida.dada).toBeNull();
   });
 
+  it('excluir funciona em cursinho sem representante (075/01)', async () => {
+    const c = await cursinho();
+    const gestor = await membro(c.id, c.gestao);
+    const prof = await membro(c.id, c.professor);
+    await dataSource.query(
+      'UPDATE partner_prep_course SET representative = NULL WHERE id = ?',
+      [c.id],
+    );
+    await request(app.getHttpServer())
+      .patch(`/collaborator/${prof.colabId}/excluir`)
+      .set({ Authorization: `Bearer ${gestor.token}` })
+      .send({})
+      .expect(200);
+    const [saida] = await dataSource.query(
+      'SELECT deleted_at FROM collaborators WHERE id = ?',
+      [prof.colabId],
+    );
+    expect(saida.deleted_at).not.toBeNull();
+  });
+
   it('⚠️ excluir que falha depois de gravar o perfil desfaz a coluna e a users_roles (066/01b)', async () => {
     const c = await cursinho();
     const gestor = await membro(c.id, c.gestao);

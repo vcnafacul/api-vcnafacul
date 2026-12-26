@@ -27,7 +27,7 @@ class PrepCourseGeoDtoOutput {
   city: string;
 }
 
-class PrepCourseRepresentativeDtoOutput {
+export class PrepCourseRepresentativeDtoOutput {
   @ApiProperty()
   id: string;
 
@@ -48,8 +48,9 @@ export class PrepCourseDtoOutput {
   @ApiProperty()
   geo: PrepCourseGeoDtoOutput;
 
-  @ApiProperty()
-  representative: PrepCourseRepresentativeDtoOutput;
+  /** `null`: cursinho sem representante (tickets/075 01). */
+  @ApiProperty({ type: PrepCourseRepresentativeDtoOutput, nullable: true })
+  representative: PrepCourseRepresentativeDtoOutput | null;
 
   @ApiProperty()
   logo: string;
