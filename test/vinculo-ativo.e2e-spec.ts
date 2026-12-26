@@ -19,6 +19,7 @@ import { StudentCourseService } from 'src/modules/prepCourse/studentCourse/stude
 import { cursinhoDoColaboradorAtivo } from 'src/modules/prepCourse/partnerPrepCourse/cursinho-do-colaborador-ativo';
 import { PartnerPrepCourseService } from 'src/modules/prepCourse/partnerPrepCourse/partner-prep-course.service';
 import { Permissions } from 'src/modules/role/permissions/permissions';
+import { Role } from 'src/modules/role/role.entity';
 import { RoleService } from 'src/modules/role/role.service';
 import { ResumoDoUsuarioService } from 'src/modules/user/resumo/resumo-do-usuario.service';
 import { UserRepository } from 'src/modules/user/user.repository';
@@ -310,6 +311,17 @@ describe('O cursinho vem do vínculo ativo (e2e)', () => {
     const [a, b] = [await novoCursinho(), await novoCursinho()];
     const { id } = await novoUsuario();
     await vinculo(id, b.id, true, '2026-01-01');
+    // sem `alterarPermissao`: com ela, alcança qualquer cursinho (077/04)
+    const gestao = (await cursinhos.createRole(
+      {
+        name: `Gestão ${randomUUID()}`,
+        base: false,
+        gerenciarColaboradores: true,
+        gerenciarPermissoesCursinho: true,
+      } as any,
+      a.dono.id,
+    )) as Role;
+    await atualizarComPerfil(userRepository, a.dono, gestao);
     await expect(cursinhos.atribuirFuncao(a.dono.id, id, [])).rejects.toThrow(
       'não é colaboradora deste cursinho',
     );

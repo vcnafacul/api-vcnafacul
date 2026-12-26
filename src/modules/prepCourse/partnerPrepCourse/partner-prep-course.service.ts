@@ -512,16 +512,27 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
   ): Promise<{ roles: { id: string; name: string }[] }> {
     const quemPede = await this.userService.findOneBy({ id: quemPedeId });
     // tickets/077 04: a administração do projeto age no cursinho do alvo, sem
-    // precisar ser colaboradora dele
+    // precisar ser colaboradora dele. Se o alvo também tem vínculo com o
+    // cursinho dela, vale esse: é o que a tela mostra.
     const quemPedeEhDaPlataforma = tem(
       quemPede?.roles,
       Permissions.alterarPermissao,
     );
-    const cursinho =
-      (quemPedeEhDaPlataforma &&
-        (await this.collaboratorRepository.findAnyByUserId(alvoUserId))
-          ?.partnerPrepCourse) ||
-      (await this.repository.findOneByUserId(quemPedeId));
+    let cursinho = await this.repository.findOneByUserId(quemPedeId);
+    if (
+      quemPedeEhDaPlataforma &&
+      !(
+        cursinho &&
+        (await this.collaboratorRepository.findOneByUserIdAndPrepCourse(
+          alvoUserId,
+          cursinho.id,
+        ))
+      )
+    ) {
+      const doAlvo =
+        await this.collaboratorRepository.findAnyByUserId(alvoUserId);
+      cursinho = doAlvo?.partnerPrepCourse ?? cursinho;
+    }
     if (!cursinho) {
       throw new HttpException('Cursinho não encontrado', HttpStatus.NOT_FOUND);
     }
