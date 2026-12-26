@@ -102,7 +102,13 @@ export type EscopoDosPerfis =
    * convite. Quem aceita não é colaborador de cursinho nenhum: perfil de outro
    * cursinho que sobrou é lixo e daria as permissões dele no cursinho novo.
    */
-  | 'cursinhos';
+  | 'cursinhos'
+  /**
+   * tickets/075 02: as funções daquele cursinho **e** os perfis base — o que o
+   * admin escolhe para o representante e para quem deixa o cargo. Perfil de
+   * plataforma que não é base (ex.: admin) fica.
+   */
+  | { cursinhoId: string; comBase: true };
 
 /**
  * Troca só os perfis do `escopo` por `roleIds` e mantém os outros. Trava a
@@ -122,9 +128,9 @@ export async function gravarPerfisNoEscopo(
 ): Promise<{ id: string; name: string }[]> {
   await manager.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [userId]);
   if (conferir) await conferir(manager);
-  const atuais: { id: string; cursinhoId: string | null }[] =
+  const atuais: { id: string; cursinhoId: string | null; base: number }[] =
     await manager.query(
-      `SELECT ur.role_id AS id, r.partnerPrepCourseId AS cursinhoId
+      `SELECT ur.role_id AS id, r.partnerPrepCourseId AS cursinhoId, r.base AS base
        FROM users_roles ur JOIN roles r ON r.id = ur.role_id
        WHERE ur.user_id = ?`,
       [userId],
@@ -135,7 +141,8 @@ export async function gravarPerfisNoEscopo(
         ? a.cursinhoId !== null
         : escopo === 'cursinhos'
           ? a.cursinhoId === null
-          : a.cursinhoId !== escopo.cursinhoId,
+          : a.cursinhoId !== escopo.cursinhoId &&
+            !('comBase' in escopo && a.cursinhoId === null && !!Number(a.base)),
     )
     .map((a) => a.id);
   const ids = [...new Set([...ficam, ...roleIds])];

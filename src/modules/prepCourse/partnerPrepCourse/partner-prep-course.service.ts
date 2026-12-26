@@ -17,6 +17,7 @@ import { CreateRoleDtoInput } from 'src/modules/role/dto/create-role.dto';
 import { UpdateRoleDtoInput } from 'src/modules/role/dto/update.role.dto';
 import { Role } from 'src/modules/role/role.entity';
 import { RoleService } from 'src/modules/role/role.service';
+import { User } from 'src/modules/user/user.entity';
 import { UserService } from 'src/modules/user/user.service';
 import { BaseService } from 'src/shared/modules/base/base.service';
 import { GetAllOutput } from 'src/shared/modules/base/interfaces/get-all.output';
@@ -43,6 +44,8 @@ import { LogPartner } from './log-partner/log-partner.entity';
 import { LogPartnerRepository } from './log-partner/log-partner.repository';
 import { PartnerPrepCourse } from './partner-prep-course.entity';
 import { PartnerPrepCourseRepository } from './partner-prep-course.repository';
+import { RepresentativeService } from './representative/representative.service';
+import { RepresentativeInviteDtoOutput } from './representative/dtos/representative-invite.output.dto';
 import { createTermOfUse } from './utils/create-term-of-use';
 import {
   motivosParaNaoAtribuir,
@@ -73,6 +76,7 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
     private envService: EnvService,
     private readonly cache: CacheService,
     private readonly formService: FormService,
+    private readonly representatives: RepresentativeService,
   ) {
     super(repository);
   }
@@ -83,7 +87,12 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
     dto: PartnerPrepCourseDtoInput,
     userId: string,
   ): Promise<PrepCourseDtoOutput | null | undefined> {
-    let partnerPrepCourse: PartnerPrepCourse = null;
+    if (!dto.representativeEmail === !dto.representative) {
+      throw new HttpException(
+        'Informe o email do representante.',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
     const user = await this.userService.findOneBy({ id: userId });
 
     const existingCourse = await this.repository.findOneBy({
@@ -96,6 +105,113 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
       );
     }
 
+    let convite: RepresentativeInviteDtoOutput | null = null;
+    let partnerPrepCourse: PartnerPrepCourse;
+    if (dto.representativeEmail) {
+      ({ partnerPrepCourse, convite } = await this.criarComConvite(dto, user));
+    } else {
+      partnerPrepCourse = await this.criarComRepresentante(dto, user);
+    }
+    // Cria form do parceiro no vcnafacul-form (best-effort, não bloqueia criação do cursinho)
+    if (partnerPrepCourse) {
+      try {
+        await this.formService.createPartnerForm(partnerPrepCourse.id);
+      } catch (error) {
+        this.logger.warn(
+          `Falha ao criar form para parceiro ${partnerPrepCourse.id}: ${error.message}`,
+        );
+      }
+    }
+    if (partnerPrepCourse) {
+      const newPrep = await this.repository.findOneByIdRes(
+        partnerPrepCourse.id,
+      );
+      const contagem = (
+        await this.repository.contagensPorCursinho([newPrep.id])
+      ).get(newPrep.id);
+      const representanteDe = await this.representantesDe([newPrep]);
+      return {
+        id: newPrep.id,
+        geo: {
+          id: newPrep.geo.id,
+          name: newPrep.geo.name,
+          category: newPrep.geo.category,
+          street: newPrep.geo.street,
+          number: newPrep.geo.number,
+          complement: newPrep.geo.complement,
+          neighborhood: newPrep.geo.neighborhood,
+          city: newPrep.geo.city,
+          state: newPrep.geo.state,
+          phone: newPrep.geo.phone,
+        },
+        representative: representanteDe(newPrep),
+        representativeInvite: convite,
+        logo: newPrep.logo,
+        agreement: newPrep.partnershipAgreement,
+        thumbnail: newPrep.thumbnail
+          ? `data:image/webp;base64,${newPrep.thumbnail.toString('base64')}`
+          : null,
+        numberStudents: contagem.numberStudents,
+        numberMembers: contagem.numberMembers,
+        createdAt: newPrep.createdAt,
+        updatedAt: newPrep.updatedAt,
+      } as unknown as PrepCourseDtoOutput;
+    }
+    return null;
+  }
+
+  /**
+   * tickets/075 02: o cursinho nasce sem representante e sem colaborador, com o
+   * convite pendente. As recusas vêm antes de gravar; o email, depois.
+   */
+  private async criarComConvite(
+    dto: PartnerPrepCourseDtoInput,
+    user: User,
+  ): Promise<{
+    partnerPrepCourse: PartnerPrepCourse;
+    convite: RepresentativeInviteDtoOutput;
+  }> {
+    const preparado = await this.representatives.prepareInvite(
+      dto.representativeEmail,
+      dto.roleIds,
+      null,
+    );
+    const { cursinhoId, invite, token } =
+      await this.representatives.saveTranslatingRace(() =>
+        this.dataSource.transaction(async (manager) => {
+          const novo = new PartnerPrepCourse();
+          novo.geoId = dto.geoId;
+          await manager.getRepository(PartnerPrepCourse).save(novo);
+          await registrarCriacaoNoMapa(manager, novo, user);
+          return {
+            cursinhoId: novo.id,
+            ...(await this.representatives.saveInvite(
+              manager,
+              novo.id,
+              user.id,
+              preparado,
+            )),
+          };
+        }),
+      );
+    const partnerPrepCourse = await this.repository.findOneById(cursinhoId);
+    return {
+      partnerPrepCourse,
+      convite: await this.representatives.announce(
+        invite,
+        token,
+        preparado.user,
+        partnerPrepCourse,
+      ),
+    };
+  }
+
+  /** O caminho antigo: a conta vira representante na hora. Sai no 075/04. */
+  private async criarComRepresentante(
+    dto: PartnerPrepCourseDtoInput,
+    user: User,
+  ): Promise<PartnerPrepCourse> {
+    let partnerPrepCourse: PartnerPrepCourse = null;
     const futureRepresentative = await this.userService.findOneBy({
       id: dto.representative,
     });
@@ -170,22 +286,7 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
               description: 'Representante Cursinho',
             });
         }
-        if (partnerPrepCourse) {
-          const logGeo = new LogGeo();
-          logGeo.geoId = partnerPrepCourse.geoId;
-          logGeo.status = StatusLogGeo.Partner;
-          logGeo.description = 'Criaçao de cursinho parceiro';
-          logGeo.geo = partnerPrepCourse.geo;
-          logGeo.user = user;
-          // ⚠️ na transação: por outra conexão, a FK esperaria a linha de quem
-          // pede, travada aqui quando é o próprio representante
-          await manager.getRepository(LogGeo).save(logGeo);
-
-          const logPartner = new LogPartner();
-          logPartner.partnerId = partnerPrepCourse.id;
-          logPartner.description = `Cursinho parceiro criado por ${user.firstName} ${user.lastName}`;
-          // await this.logPartnerRepository.create(logPartner);
-        }
+        await registrarCriacaoNoMapa(manager, partnerPrepCourse, user);
       });
     } catch (error) {
       throw new HttpException(
@@ -193,51 +294,7 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
         HttpStatus.INTERNAL_SERVER_ERROR,
       );
     }
-    // Cria form do parceiro no vcnafacul-form (best-effort, não bloqueia criação do cursinho)
-    if (partnerPrepCourse) {
-      try {
-        await this.formService.createPartnerForm(partnerPrepCourse.id);
-      } catch (error) {
-        this.logger.warn(
-          `Falha ao criar form para parceiro ${partnerPrepCourse.id}: ${error.message}`,
-        );
-      }
-    }
-    if (partnerPrepCourse) {
-      const newPrep = await this.repository.findOneByIdRes(
-        partnerPrepCourse.id,
-      );
-      const contagem = (
-        await this.repository.contagensPorCursinho([newPrep.id])
-      ).get(newPrep.id);
-      const representanteDe = await this.representantesDe([newPrep]);
-      return {
-        id: newPrep.id,
-        geo: {
-          id: newPrep.geo.id,
-          name: newPrep.geo.name,
-          category: newPrep.geo.category,
-          street: newPrep.geo.street,
-          number: newPrep.geo.number,
-          complement: newPrep.geo.complement,
-          neighborhood: newPrep.geo.neighborhood,
-          city: newPrep.geo.city,
-          state: newPrep.geo.state,
-          phone: newPrep.geo.phone,
-        },
-        representative: representanteDe(newPrep),
-        logo: newPrep.logo,
-        agreement: newPrep.partnershipAgreement,
-        thumbnail: newPrep.thumbnail
-          ? `data:image/webp;base64,${newPrep.thumbnail.toString('base64')}`
-          : null,
-        numberStudents: contagem.numberStudents,
-        numberMembers: contagem.numberMembers,
-        createdAt: newPrep.createdAt,
-        updatedAt: newPrep.updatedAt,
-      } as unknown as PrepCourseDtoOutput;
-    }
-    return null;
+    return partnerPrepCourse;
   }
 
   async updateLogo(id: string, file: Express.Multer.File) {
@@ -326,7 +383,10 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
     const contagens = await this.repository.contagensPorCursinho(
       prepCourses.data.map((i) => i.id),
     );
-    const representanteDe = await this.representantesDe(prepCourses.data);
+    const [representanteDe, convites] = await Promise.all([
+      this.representantesDe(prepCourses.data),
+      this.representatives.openInvites(prepCourses.data.map((i) => i.id)),
+    ]);
     return {
       data: prepCourses.data.map((i) =>
         Object.assign(new PrepCourseDtoOutput(), {
@@ -344,6 +404,7 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
             phone: i.geo.phone,
           },
           representative: representanteDe(i),
+          representativeInvite: convites.get(i.id) ?? null,
           logo: i.logo,
           agreement: i.partnershipAgreement,
           thumbnail: i.thumbnail
@@ -364,11 +425,15 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
   async getOneById(id: string): Promise<GetOnePrepCourseByIdDtoOutput> {
     const prepCourses = await this.repository.findOneById(id);
     const contagem = (await this.repository.contagensPorCursinho([id])).get(id);
-    const representanteDe = await this.representantesDe([prepCourses]);
+    const [representanteDe, convites] = await Promise.all([
+      this.representantesDe([prepCourses]),
+      this.representatives.openInvites([id]),
+    ]);
     return Object.assign(new GetOnePrepCourseByIdDtoOutput(), {
       id: prepCourses.id,
       geo: prepCourses.geo,
       representative: representanteDe(prepCourses),
+      representativeInvite: convites.get(id) ?? null,
       partnershipAgreement: prepCourses.partnershipAgreement,
       logo: prepCourses.logo,
       numberMembers: contagem.numberMembers,
@@ -719,6 +784,19 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
     );
   }
 
+  /** Quem já é colaborador deste cursinho vira representante (tickets/075 02). */
+  async promoteRepresentative(
+    id: string,
+    userId: string,
+    roleIds: string[],
+    previousRoleIds?: string[],
+  ): Promise<PrepCourseRepresentativeDtoOutput> {
+    await this.representatives.promote(id, userId, roleIds, previousRoleIds);
+    const atual = await this.repository.findOneById(id);
+    return (await this.representantesDe([atual]))(atual);
+  }
+
+  /** O caminho antigo, sem perfil nem aviso. Sai no 075/04. */
   async updateRepresentative(
     id: string,
     userId: string,
@@ -859,6 +937,24 @@ function recusarRepresentanteInativo(vinculo: Collaborator | null): void {
       HttpStatus.CONFLICT,
     );
   }
+}
+
+/**
+ * ⚠️ Na transação: por outra conexão, a FK esperaria a linha de quem pede,
+ * travada aqui quando é o próprio representante.
+ */
+async function registrarCriacaoNoMapa(
+  manager: EntityManager,
+  cursinho: PartnerPrepCourse,
+  user: User,
+): Promise<void> {
+  const logGeo = new LogGeo();
+  logGeo.geoId = cursinho.geoId;
+  logGeo.status = StatusLogGeo.Partner;
+  logGeo.description = 'Criaçao de cursinho parceiro';
+  logGeo.geo = cursinho.geo;
+  logGeo.user = user;
+  await manager.getRepository(LogGeo).save(logGeo);
 }
 
 /**

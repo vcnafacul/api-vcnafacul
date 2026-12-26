@@ -14,10 +14,12 @@ import { CursinhoPaginaService } from './pagina/cursinho-pagina.service';
 import { PartnerPrepCourseController } from './partner-prep-course.controller';
 import { PartnerPrepCourseRepository } from './partner-prep-course.repository';
 import { PartnerPrepCourseService } from './partner-prep-course.service';
+import { RepresentativeController } from './representative/representative.controller';
+import { RepresentativeService } from './representative/representative.service';
 import { PartnerPrepCourseExistValidator } from './validator/partner-pret-course-exist.validator';
 
 @Module({
-  controllers: [PartnerPrepCourseController],
+  controllers: [PartnerPrepCourseController, RepresentativeController],
   imports: [
     UserModule,
     forwardRef(() => CollaboratorModule),
@@ -31,6 +33,7 @@ import { PartnerPrepCourseExistValidator } from './validator/partner-pret-course
     PartnerPrepCourseService,
     PartnerPrepCourseRepository,
     PartnerPrepCourseExistValidator,
+    RepresentativeService,
     EmailService,
     LogPartnerRepository,
     CursinhoPaginaRepository,

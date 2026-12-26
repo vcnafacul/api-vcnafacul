@@ -19,6 +19,7 @@ import { PartnerPrepCourse } from '../partnerPrepCourse/partner-prep-course.enti
 import { PartnerPrepCourseRepository } from '../partnerPrepCourse/partner-prep-course.repository';
 import {
   ConviteColaborador,
+  InviteType,
   StatusDoConvite,
 } from './convite-colaborador.entity';
 import {
@@ -26,7 +27,7 @@ import {
   funcoesEmTexto,
   gerarTokenDeConvite,
   hashDoToken,
-  MENSAGEM_DA_SITUACAO,
+  mensagemDaSituacao,
   normalizarEmail,
   situacaoDoConvite,
   VALIDADE_DO_CONVITE_MS,
@@ -47,6 +48,11 @@ import { CadastroPeloGoogleDtoInput } from '../../user/google/cadastro-pelo-goog
 import { GoogleAuthService } from '../../user/google/google-auth.service';
 import { tem } from 'src/modules/role/permissoes-efetivas';
 import { Permissions } from 'src/modules/role/permissions/permissions';
+import { comRetentativaEmDeadlock } from 'src/utils/retry-on-deadlock';
+import {
+  lockRepresentativeChange,
+  setRepresentative,
+} from '../partnerPrepCourse/representative/representative-change';
 
 /**
  * Convites de colaborador gravados, já com a função (card 03 de
@@ -195,7 +201,11 @@ export class ConviteColaboradorService {
   async listar(quemPedeId: string): Promise<ConviteDtoOutput[]> {
     const cursinho = await this.cursinhoDe(quemPedeId);
     const convites = await this.repo.find({
-      where: { partnerPrepCourseId: cursinho.id },
+      // o de representante é da administração do projeto (tickets/075 02)
+      where: {
+        partnerPrepCourseId: cursinho.id,
+        type: InviteType.collaborator,
+      },
       relations: ['roles'],
       order: { createdAt: 'DESC' },
     });
@@ -327,6 +337,7 @@ export class ConviteColaboradorService {
     const convite = await this.pelaChave(token);
     const usuario = await this.userService.findOneBy({ email: convite.email });
     return {
+      type: convite.type,
       nomeCursinho: convite.partnerPrepCourse?.geo?.name ?? '',
       funcoes: nomes(funcoesDoConvite(convite)),
       email: convite.email,
@@ -357,7 +368,7 @@ export class ConviteColaboradorService {
     const situacao = situacaoDoConvite(convite, new Date());
     if (situacao !== 'pendente') {
       throw new HttpException(
-        MENSAGEM_DA_SITUACAO[situacao],
+        mensagemDaSituacao(situacao, convite.type),
         HttpStatus.BAD_REQUEST,
       );
     }
@@ -386,7 +397,7 @@ export class ConviteColaboradorService {
 
     await this.registrar(
       convite.partnerPrepCourseId,
-      `${nomeDoColaborador(dadosPessoaisDoUsuario(dados))} (${usuario.email}) aceitou o convite como ${funcoesEmTexto(nomes(funcoesDoConvite(convite)), true)}`,
+      `${nomeDoColaborador(dadosPessoaisDoUsuario(dados))} (${usuario.email}) aceitou o convite como ${funcoesEmTexto(nomes(funcoesDoConvite(convite)), true)}${sufixoDoRepresentante(convite)}`,
     );
   }
 
@@ -462,7 +473,7 @@ export class ConviteColaboradorService {
     const situacao = situacaoDoConvite(convite, new Date());
     if (situacao !== 'pendente') {
       throw new HttpException(
-        MENSAGEM_DA_SITUACAO[situacao],
+        mensagemDaSituacao(situacao, convite.type),
         HttpStatus.BAD_REQUEST,
       );
     }
@@ -505,7 +516,7 @@ export class ConviteColaboradorService {
     const usuario = await this.userService.findOneBy({ id: userId! });
     await this.registrar(
       convite.partnerPrepCourseId,
-      `${nomeDoColaborador(dadosPessoaisDoUsuario(usuario))} (${usuario.email}) ${comoEntrou} e entrou como ${funcoesEmTexto(nomes(funcoesDoConvite(convite)), true)}`,
+      `${nomeDoColaborador(dadosPessoaisDoUsuario(usuario))} (${usuario.email}) ${comoEntrou} e entrou como ${funcoesEmTexto(nomes(funcoesDoConvite(convite)), true)}${sufixoDoRepresentante(convite)}`,
     );
     return await this.userService.emitirSessao(usuario);
   }
@@ -526,9 +537,19 @@ export class ConviteColaboradorService {
     userId: string,
     dados: Parameters<typeof dadosPessoaisDoUsuario>[0],
   ): Promise<void> {
-    await manager.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [
-      userId,
-    ]);
+    const ehRepresentante = convite.type === InviteType.representative;
+    let representanteAtual: string | null = null;
+    if (ehRepresentante) {
+      representanteAtual = await lockRepresentativeChange(
+        manager,
+        convite.partnerPrepCourseId,
+        [userId, convite.previousRepresentativeId],
+      );
+    } else {
+      await manager.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [
+        userId,
+      ]);
+    }
     await this.recusarSeImpedido(userId, convite.partnerPrepCourseId, manager);
     const { affected } = await manager
       .getRepository(ConviteColaborador)
@@ -548,7 +569,7 @@ export class ConviteColaboradorService {
         partnerPrepCourse: {
           id: convite.partnerPrepCourseId,
         } as PartnerPrepCourse,
-        description: '',
+        description: ehRepresentante ? 'Representante Cursinho' : '',
         ...dadosPessoaisDoUsuario(dados),
       }),
     );
@@ -562,6 +583,21 @@ export class ConviteColaboradorService {
       'cursinhos',
       funcoesDoConvite(convite).map((r) => r.id),
     );
+    if (ehRepresentante) {
+      // tickets/075 02: o antigo só muda se ainda for o de quando se convidou
+      const anterior = convite.previousRepresentativeId;
+      await setRepresentative(
+        manager,
+        convite.partnerPrepCourseId,
+        userId,
+        anterior && anterior === representanteAtual
+          ? {
+              userId: anterior,
+              roleIds: convite.previousRepresentativeRoles.map((r) => r.id),
+            }
+          : null,
+      );
+    }
   }
 
   private async recusarSeImpedido(
@@ -595,7 +631,12 @@ export class ConviteColaboradorService {
   private async pelaChave(token: string): Promise<ConviteColaborador> {
     const convite = await this.repo.findOne({
       where: { tokenHash: hashDoToken(token) },
-      relations: ['roles', 'partnerPrepCourse', 'partnerPrepCourse.geo'],
+      relations: [
+        'roles',
+        'previousRepresentativeRoles',
+        'partnerPrepCourse',
+        'partnerPrepCourse.geo',
+      ],
     });
     if (!convite) {
       throw new HttpException(
@@ -671,7 +712,12 @@ export class ConviteColaboradorService {
     cursinho: PartnerPrepCourse,
   ): Promise<ConviteColaborador> {
     const convite = await this.repo.findOne({
-      where: { id, partnerPrepCourseId: cursinho.id },
+      where: {
+        id,
+        partnerPrepCourseId: cursinho.id,
+        // ⚠️ senão o gestor trocaria a função ou cancelaria o convite do admin
+        type: InviteType.collaborator,
+      },
       relations: ['roles'],
     });
     if (!convite) {
@@ -760,6 +806,13 @@ function funcoesDoConvite(c: ConviteColaborador): Role[] {
   return c.roles ?? [];
 }
 
+/** Para o histórico do cursinho (tickets/075 02). */
+function sufixoDoRepresentante(c: ConviteColaborador): string {
+  return c.type === InviteType.representative
+    ? ' e passou a representar o cursinho'
+    : '';
+}
+
 /** Para a escalada: as funções do convite. */
 function paraEscalada(c: ConviteColaborador): Role[] {
   return funcoesDoConvite(c);
@@ -768,28 +821,4 @@ function paraEscalada(c: ConviteColaborador): Role[] {
 /** Os nomes na ordem das saídas (o principal primeiro). */
 function nomes(roles: Role[] | undefined): string[] {
   return perfisParaSaida(roles).map((r) => r.name);
-}
-
-/** Código do MySQL/MariaDB para "Deadlock found when trying to get lock". */
-export const ER_LOCK_DEADLOCK = 'ER_LOCK_DEADLOCK';
-
-/**
- * Roda `fn` de novo quando o banco mata a transação por deadlock. Só deadlock:
- * qualquer outro erro sobe na hora. Depois de `tentativas` deadlocks seguidos,
- * o último sobe (vai virar 500 — e aí é caso de olhar o banco).
- */
-export async function comRetentativaEmDeadlock<T>(
-  fn: () => Promise<T>,
-  tentativas = 3,
-): Promise<T> {
-  let ultimo: unknown;
-  for (let i = 0; i < tentativas; i++) {
-    try {
-      return await fn();
-    } catch (erro) {
-      if ((erro as { code?: string })?.code !== ER_LOCK_DEADLOCK) throw erro;
-      ultimo = erro;
-    }
-  }
-  throw ultimo;
 }
