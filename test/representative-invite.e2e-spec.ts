@@ -660,7 +660,9 @@ describe('Convite de representante (e2e)', () => {
       });
     };
     expect((await ativar(a, false)).status).toBe(200);
-    expect(await funcoesDe(pessoa.id)).toEqual([base.id]);
+    // quem saiu antes do 075/05 ainda tem o base
+    expect(await funcoesDe(pessoa.id)).toEqual([]);
+    await dar(pessoa.id, base);
     const volta = await ativar(b, true);
     expect(volta.status).toBe(200);
     expect(volta.body.funcaoRestaurada).toBe(false);
@@ -679,6 +681,95 @@ describe('Convite de representante (e2e)', () => {
     expect(r.status).toBe(200);
     expect(await funcoesDe(daCasa.id)).toEqual([base.id]);
   }, 30000);
+
+  describe('sair do cursinho tira o perfil base que o gerencia (075/05)', () => {
+    /** Representou `c` e saiu do cargo com a função Professor e estes perfis. */
+    const exRepresentante = async (c: Cursinho, ...perfis: Role[]) => {
+      const pessoa = await novoUsuario();
+      await convidar(c, pessoa.email);
+      expect((await aceitar(pessoa.id)).status).toBe(201);
+      await promover(c, c.gestor, {
+        previousRepresentativeRoleIds: [c.professor.id, base.id],
+      });
+      await dar(pessoa.id, ...perfis);
+      const [{ id }] = await dataSource.query(
+        `SELECT id FROM collaborators
+         WHERE user_id = ? AND partner_prep_course_id = ?`,
+        [pessoa.id, c.id],
+      );
+      return { id: pessoa.id, colabId: id as string };
+    };
+    const ativar = (colabId: string, actived: boolean) =>
+      chamar('patch', `/collaborator/${colabId}/active`, admin, { actived });
+    const daAdministracao = () =>
+      perfil({
+        base: true,
+        alterarPermissao: true,
+        gerenciarPermissoesCursinho: true,
+      });
+    /** Exclui como um admin do cursinho, que não é o representante. */
+    const excluir = async (c: Cursinho, colabId: string) => {
+      const chefe = await novoUsuario(
+        await perfil({
+          gerenciarColaboradores: true,
+          gerenciarPermissoesCursinho: true,
+        }),
+      );
+      await membro(c.id, chefe.id);
+      return await chamar(
+        'patch',
+        `/collaborator/${colabId}/excluir`,
+        chefe.id,
+        {},
+      );
+    };
+
+    it('⚠️ inativado: sai; os outros de plataforma ficam, e reativar não o devolve', async () => {
+      const c = await novoCursinho();
+      const adm = await daAdministracao();
+      const p = await exRepresentante(c, outroBase, deProjeto, adm);
+      const ficam = [outroBase.id, deProjeto.id, adm.id];
+
+      expect((await ativar(p.colabId, false)).status).toBe(200);
+      expect(await funcoesDe(p.id)).toEqual([...ficam].sort());
+
+      expect((await ativar(p.colabId, true)).status).toBe(200);
+      expect(await funcoesDe(p.id)).toEqual([...ficam, c.professor.id].sort());
+    }, 30000);
+
+    it('⚠️ o próprio representante, inativado pela administração', async () => {
+      const c = await novoCursinho();
+      const pessoa = await novoUsuario();
+      await convidar(c, pessoa.email);
+      await aceitar(pessoa.id);
+      const { representative } = await detalhe(c.id);
+      expect(representative.id).toBe(pessoa.id);
+      const r = await ativar(representative.collaboratorId, false);
+      expect(r.status).toBe(200);
+      expect(r.body.roles).toEqual([]);
+      expect(await funcoesDe(pessoa.id)).toEqual([]);
+      expect(await representanteDe(c.id)).toBeNull();
+    }, 30000);
+
+    it('⚠️ excluído: sai; os outros de plataforma ficam', async () => {
+      const c = await novoCursinho();
+      const adm = await daAdministracao();
+      const p = await exRepresentante(c, outroBase, adm);
+      expect((await excluir(c, p.colabId)).status).toBe(200);
+      expect(await funcoesDe(p.id)).toEqual([outroBase.id, adm.id].sort());
+    }, 30000);
+
+    it('⚠️ excluído de A, onde estava inativo, e representante de B: nada muda em B', async () => {
+      const [a, b] = [await novoCursinho(), await novoCursinho()];
+      const pessoa = await novoUsuario();
+      const colabId = await membro(a.id, pessoa.id, false);
+      await convidar(b, pessoa.email);
+      expect((await aceitar(pessoa.id)).status).toBe(201);
+      expect((await excluir(a, colabId)).status).toBe(200);
+      expect(await funcoesDe(pessoa.id)).toEqual([base.id]);
+      expect(await representanteDe(b.id)).toBe(pessoa.id);
+    }, 30000);
+  });
 
   it('⚠️ função de outro cursinho → 400 ao convidar e ao promover, nos dois perfis', async () => {
     const [c, outro] = [await novoCursinho(), await novoCursinho()];
