@@ -41,15 +41,19 @@ export class SimuladoService {
   }
 
   async getToAnswer(id: string) {
-    return await this.axios.get<SimuladoDTO>(`v1/simulado/toanswer/${id}`);
+    return await this.axios.get<SimuladoDTO>(
+      `v1/simulado/toanswer/${encodeURIComponent(id)}`,
+    );
   }
 
   async getById(id: string) {
-    return await this.axios.get<SimuladoDTO>(`v1/simulado/${id}`);
+    return await this.axios.get<SimuladoDTO>(
+      `v1/simulado/${encodeURIComponent(id)}`,
+    );
   }
 
   public async delete(id: string): Promise<void> {
-    await this.axios.delete(`v1/simulado/${id}`);
+    await this.axios.delete(`v1/simulado/${encodeURIComponent(id)}`);
   }
 
   public async updateDisponibilidade(
@@ -57,7 +61,7 @@ export class SimuladoService {
     dto: UpdateDisponibilidadeDTO,
   ): Promise<SimuladoDTO> {
     return await this.axios.patch<SimuladoDTO>(
-      `v1/simulado/${id}/disponibilidade`,
+      `v1/simulado/${encodeURIComponent(id)}/disponibilidade`,
       dto,
     );
   }
@@ -83,7 +87,7 @@ export class SimuladoService {
   }
 
   public async questoes(status: Status) {
-    return await this.axios.get(`v1/questao/${status}`);
+    return await this.axios.get(`v1/questao/${encodeURIComponent(status)}`);
   }
 
   public async questoesInfo() {
@@ -91,7 +95,9 @@ export class SimuladoService {
   }
 
   public async questoesUpdateStatus(id: string, status: Status) {
-    return await this.axios.patch(`v1/questao/${id}/${status}`);
+    return await this.axios.patch(
+      `v1/questao/${encodeURIComponent(id)}/${encodeURIComponent(status)}`,
+    );
   }
 
   public async questoesUpdate(questao: unknown) {
@@ -111,7 +117,7 @@ export class SimuladoService {
 
   public async getAvailable(type: string) {
     return await this.axios.get<AvailableSimuladoDTOoutput[]>(
-      `v1/simulado/available?tipo=${type}`,
+      `v1/simulado/available?tipo=${encodeURIComponent(type)}`,
     );
   }
 

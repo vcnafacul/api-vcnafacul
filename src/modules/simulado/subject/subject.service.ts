@@ -24,24 +24,28 @@ export class SubjectProxyService {
 
   async getAll(page: number, limit: number, frente?: string) {
     let url = `v1/subject?page=${page}&limit=${limit}`;
-    if (frente) url += `&frente=${frente}`;
+    if (frente) url += `&frente=${encodeURIComponent(frente)}`;
     return await this.axios.get(url);
   }
 
   async getById(id: string) {
-    return await this.axios.get(`v1/subject/${id}`);
+    return await this.axios.get(`v1/subject/${encodeURIComponent(id)}`);
   }
 
   async getByFrente(frenteId: string) {
-    return await this.axios.get(`v1/subject/frente/${frenteId}`);
+    return await this.axios.get(
+      `v1/subject/frente/${encodeURIComponent(frenteId)}`,
+    );
   }
 
   async getOrder(frenteId: string) {
-    return await this.axios.get(`v1/subject/frente/${frenteId}`);
+    return await this.axios.get(
+      `v1/subject/frente/${encodeURIComponent(frenteId)}`,
+    );
   }
 
   async update(id: string, body: any) {
-    return await this.axios.patch(`v1/subject/${id}`, body);
+    return await this.axios.patch(`v1/subject/${encodeURIComponent(id)}`, body);
   }
 
   async changeOrder(body: any) {
@@ -56,6 +60,6 @@ export class SubjectProxyService {
   }
 
   async delete(id: string) {
-    return await this.axios.delete(`v1/subject/${id}`);
+    return await this.axios.delete(`v1/subject/${encodeURIComponent(id)}`);
   }
 }

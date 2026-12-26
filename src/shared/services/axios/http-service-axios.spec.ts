@@ -26,6 +26,18 @@ describe('HttpServiceAxios', () => {
   });
 
   describe('getFullURL', () => {
+    it.each(['v1/a/..', 'v1/a/../b', 'v1/a/%2E%2e/b', 'v1/a/.\\..\\b', '../b'])(
+      'recusa o segmento de ponto em %s',
+      (url) => {
+        expect(() => service.getFullURL(url)).toThrow('identificador inválido');
+      },
+    );
+
+    it('aceita ponto dentro do segmento e na query', () => {
+      for (const url of ['v1/a/foto..1.png', 'v1/a?termo=../b'])
+        expect(service.getFullURL(url)).toBe(`http://localhost:3000/${url}`);
+    });
+
     it('should build full URL correctly', () => {
       expect(service.getFullURL('v1/test')).toBe(
         'http://localhost:3000/v1/test',

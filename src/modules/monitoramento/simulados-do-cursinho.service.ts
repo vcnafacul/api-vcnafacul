@@ -58,7 +58,7 @@ export class SimuladosDoCursinhoService {
       async () => {
         try {
           return await this.ms.get<unknown>(
-            `v1/monitoramento/historico/${metrica}?${query.toString()}`,
+            `v1/monitoramento/historico/${encodeURIComponent(metrica)}?${query.toString()}`,
           );
         } catch (err) {
           if (err instanceof HttpException && err.getStatus() < 500) throw err;

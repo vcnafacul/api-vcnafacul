@@ -33,7 +33,7 @@ export class RuleSetFormService {
   }
 
   public async getRuleSetById(id: string) {
-    return await this.axios.get(`v1/rules-set/${id}`);
+    return await this.axios.get(`v1/rules-set/${encodeURIComponent(id)}`);
   }
 
   public async createRuleSet(dto: unknown) {
@@ -41,11 +41,14 @@ export class RuleSetFormService {
   }
 
   public async updateRuleSet(id: string, dto: unknown) {
-    return await this.axios.patch(`v1/rules-set/${id}`, dto);
+    return await this.axios.patch(
+      `v1/rules-set/${encodeURIComponent(id)}`,
+      dto,
+    );
   }
 
   public async deleteRuleSet(id: string) {
-    return await this.axios.delete(`v1/rules-set/${id}`);
+    return await this.axios.delete(`v1/rules-set/${encodeURIComponent(id)}`);
   }
 
   public async addRule(dto: unknown) {
@@ -61,10 +64,14 @@ export class RuleSetFormService {
   }
 
   public async getLastRanking(id: string) {
-    return await this.axios.get(`v1/rules-set/${id}/last-ranking`);
+    return await this.axios.get(
+      `v1/rules-set/${encodeURIComponent(id)}/last-ranking`,
+    );
   }
 
   public async getRuleSetByInscriptionId(inscriptionId: string) {
-    return await this.axios.get(`v1/rules-set/by-inscription/${inscriptionId}`);
+    return await this.axios.get(
+      `v1/rules-set/by-inscription/${encodeURIComponent(inscriptionId)}`,
+    );
   }
 }

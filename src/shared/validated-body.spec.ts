@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
+import { defaultMetadataStorage } from 'class-transformer/cjs/storage';
 import { getMetadataStorage, ValidationTypes } from 'class-validator';
 import { ROUTE_ARGS_METADATA } from '@nestjs/common/constants';
 import { RouteParamtypes } from '@nestjs/common/enums/route-paramtypes.enum';
@@ -10,7 +11,7 @@ import { RouteParamtypes } from '@nestjs/common/enums/route-paramtypes.enum';
  */
 
 /**
- * Repasses ao ms-simulado e ao vcnafacul-form, que validam o corpo. No
+ * Repasses ao ms-simulado e ao vcnafacul-form. No
  * `FrontendErrors`, quem limpa é o serviço.
  * ⚠️ Rota nova não entra aqui: crie o DTO.
  */
@@ -57,21 +58,44 @@ const isValidated = (type: unknown) =>
   getMetadataStorage().getTargetValidationMetadatas(type, '', false, false)
     .length > 0;
 
-/** Não dizem o tipo do campo. O `@ValidateIf` e o `@IsOptional` são condição. */
-const NOT_A_TYPE = ['isNotEmpty', 'isDefined'];
+/** Os validadores que conferem o tipo. O `*Exist` só consulta o banco. */
+const TYPE_VALIDATORS =
+  /^(isString|isBoolean|isNumber|isInt|isEnum|isIn|isUuid|isEmail|isUrl|isDateString|isIso8601|isDate|isObject|isMongoId|isNumberString|isPositive|min|max|minLength|maxLength|matches|equals)$/i;
 
-/** Campos da classe sem nenhum validador que confira o tipo. */
-function untypedFields(type: { name: string }): string[] {
-  const fields = new Map<string, boolean>();
+/** Campos da classe, e das classes aninhadas, sem o tipo conferido. */
+function untypedFields(type: { name: string }, seen = new Set()): string[] {
+  if (seen.has(type)) return [];
+  seen.add(type);
+  const fields = new Map<
+    string,
+    { typed: boolean; each: boolean; list: boolean; nested: boolean }
+  >();
   getMetadataStorage()
     .getTargetValidationMetadatas(type as never, '', false, false)
     .forEach((m) => {
-      const checksType =
-        m.type !== ValidationTypes.CONDITIONAL_VALIDATION &&
-        !NOT_A_TYPE.includes(m.name ?? '');
-      fields.set(m.propertyName, fields.get(m.propertyName) || checksType);
+      const f = fields.get(m.propertyName) ?? {
+        typed: false,
+        each: false,
+        list: false,
+        nested: false,
+      };
+      fields.set(m.propertyName, {
+        typed: f.typed || TYPE_VALIDATORS.test(m.name ?? ''),
+        each: f.each || m.each,
+        list: f.list || m.name === 'isArray',
+        nested: f.nested || m.type === ValidationTypes.NESTED_VALIDATION,
+      });
     });
-  return [...fields].filter(([, ok]) => !ok).map(([f]) => `${type.name}.${f}`);
+  return [...fields].flatMap(([name, { typed, each, list, nested }]) => {
+    if (!nested)
+      return typed && (!each || list) ? [] : [`${type.name}.${name}`];
+    const child = defaultMetadataStorage
+      .findTypeMetadata(type as never, name)
+      ?.typeFunction();
+    return child
+      ? untypedFields(child as { name: string }, seen)
+      : [`${type.name}.${name}`];
+  });
 }
 
 function bodyTypes(file: string): { name: string }[] {
@@ -121,7 +145,7 @@ describe('corpo das rotas', () => {
   it('todo campo de corpo tem o tipo validado', () => {
     const types = [...new Set(files.flatMap(bodyTypes))];
     expect(types.length).toBeGreaterThan(40);
-    expect(types.flatMap(untypedFields).sort()).toEqual([]);
+    expect(types.flatMap((t) => untypedFields(t)).sort()).toEqual([]);
   });
 
   it('nenhum controller lê req.body direto', () => {

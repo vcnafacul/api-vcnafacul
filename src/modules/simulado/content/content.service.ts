@@ -34,7 +34,9 @@ export class ContentProxyService {
    * ⚠️ Era um `findUserById` por item: a lista de propostas e o histórico
    * faziam N consultas, e a listagem de demandas não resolvia nome nenhum.
    */
-  private async nomesDe(ids: (string | undefined)[]): Promise<Map<string, string>> {
+  private async nomesDe(
+    ids: (string | undefined)[],
+  ): Promise<Map<string, string>> {
     const unicos = [...new Set(ids.filter((id): id is string => !!id))];
     const nomes = new Map<string, string>();
     try {
@@ -80,17 +82,23 @@ export class ContentProxyService {
    * Linha do tempo da demanda (050/02): os quatro cadastros do ms em
    * paralelo, montados em eventos, nomes resolvidos num lote só.
    */
-  async getTimeline(contentId: string): Promise<{ eventos: EventoDaTimeline[] }> {
+  async getTimeline(
+    contentId: string,
+  ): Promise<{ eventos: EventoDaTimeline[] }> {
     const content = await this.axios.get<any>(
-      `v1/content/${contentId}/populated`,
+      `v1/content/${encodeURIComponent(contentId)}/populated`,
     );
     if (!content) {
       throw new HttpException('demand not found', HttpStatus.NOT_FOUND);
     }
     const [historico, propostas, auditLog] = await Promise.all([
-      this.axios.get<any[]>(`v1/content-file-history/content/${contentId}`),
-      this.axios.get<any[]>(`v1/adjustment-proposal/content/${contentId}`),
-      this.axios.get<any[]>(`v1/auditLog/${contentId}`),
+      this.axios.get<any[]>(
+        `v1/content-file-history/content/${encodeURIComponent(contentId)}`,
+      ),
+      this.axios.get<any[]>(
+        `v1/adjustment-proposal/content/${encodeURIComponent(contentId)}`,
+      ),
+      this.axios.get<any[]>(`v1/auditLog/${encodeURIComponent(contentId)}`),
     ]);
     const eventos = montarTimeline({
       content,
@@ -100,7 +108,10 @@ export class ContentProxyService {
     });
     const nomes = await this.nomesDe(eventos.map((e) => e.porId));
     return {
-      eventos: eventos.map((e) => ({ ...e, por: nomes.get(e.porId) ?? e.porId })),
+      eventos: eventos.map((e) => ({
+        ...e,
+        por: nomes.get(e.porId) ?? e.porId,
+      })),
     };
   }
 
@@ -120,9 +131,7 @@ export class ContentProxyService {
         params.append(key, String(value));
       }
     }
-    const pagina = await this.axios.get<any>(
-      `v1/content?${params.toString()}`,
-    );
+    const pagina = await this.axios.get<any>(`v1/content?${params.toString()}`);
     if (!Array.isArray(pagina?.data)) return pagina;
     return { ...pagina, data: await this.comNomes(pagina.data) };
   }
@@ -133,14 +142,16 @@ export class ContentProxyService {
    * listagem.
    */
   async getById(id: string) {
-    const content = await this.axios.get<any>(`v1/content/${id}/populated`);
+    const content = await this.axios.get<any>(
+      `v1/content/${encodeURIComponent(id)}/populated`,
+    );
     if (!content) return content;
     const [comNomes] = await this.comNomes([content]);
     return comNomes;
   }
 
   async getBySubject(subjectId: string, status?: number) {
-    let url = `v1/content/subject/${subjectId}`;
+    let url = `v1/content/subject/${encodeURIComponent(subjectId)}`;
     if (status !== undefined) url += `?status=${status}`;
     return await this.axios.get(url);
   }
@@ -157,12 +168,15 @@ export class ContentProxyService {
     userId: string,
     reason?: string,
   ) {
-    const result = await this.axios.patch(`v1/content/${id}/status`, {
-      status,
-      userId,
-      // O ms grava o motivo na demanda (`rejectionReason`) e no AuditLog.
-      ...(reason ? { message: reason } : {}),
-    });
+    const result = await this.axios.patch(
+      `v1/content/${encodeURIComponent(id)}/status`,
+      {
+        status,
+        userId,
+        // O ms grava o motivo na demanda (`rejectionReason`) e no AuditLog.
+        ...(reason ? { message: reason } : {}),
+      },
+    );
     await this.invalidateContentCaches(id);
     return result;
   }
@@ -170,7 +184,7 @@ export class ContentProxyService {
   private async invalidateContentCaches(contentId: string) {
     try {
       const content = await this.axios.get<any>(
-        `v1/content/${contentId}/populated`,
+        `v1/content/${encodeURIComponent(contentId)}/populated`,
       );
       const materiaId =
         content?.subject?.frente?.materia?._id ||
@@ -186,9 +200,12 @@ export class ContentProxyService {
   }
 
   async reset(id: string, userId: string) {
-    const result = await this.axios.patch(`v1/content/${id}/reset`, {
-      userId,
-    });
+    const result = await this.axios.patch(
+      `v1/content/${encodeURIComponent(id)}/reset`,
+      {
+        userId,
+      },
+    );
     await this.invalidateContentCaches(id);
     return result;
   }
@@ -198,7 +215,9 @@ export class ContentProxyService {
       throw new HttpException('file not found', HttpStatus.BAD_REQUEST);
     }
 
-    const content = await this.axios.get<any>(`v1/content/${id}/populated`);
+    const content = await this.axios.get<any>(
+      `v1/content/${encodeURIComponent(id)}/populated`,
+    );
     if (!content) {
       throw new HttpException('demand not found', HttpStatus.NOT_FOUND);
     }
@@ -241,7 +260,9 @@ export class ContentProxyService {
         HttpStatus.BAD_REQUEST,
       );
     }
-    const content = await this.axios.get<any>(`v1/content/${id}/populated`);
+    const content = await this.axios.get<any>(
+      `v1/content/${encodeURIComponent(id)}/populated`,
+    );
     if (!content) {
       throw new HttpException('demand not found', HttpStatus.NOT_FOUND);
     }
@@ -266,7 +287,7 @@ export class ContentProxyService {
 
   async getFile(fileContentId: string) {
     const fileContent = await this.axios.get<any>(
-      `v1/file-content/${fileContentId}`,
+      `v1/file-content/${encodeURIComponent(fileContentId)}`,
     );
     if (!fileContent) {
       throw new HttpException('File not found', HttpStatus.NOT_FOUND);
@@ -286,7 +307,7 @@ export class ContentProxyService {
 
   async delete(id: string) {
     const fileContents = await this.axios.get<any[]>(
-      `v1/file-content/content/${id}`,
+      `v1/file-content/content/${encodeURIComponent(id)}`,
     );
 
     if (fileContents && Array.isArray(fileContents)) {
@@ -298,11 +319,13 @@ export class ContentProxyService {
             this.envService.get('BUCKET_CONTENT'),
           );
         }
-        await this.axios.delete(`v1/file-content/${fc._id}`);
+        await this.axios.delete(
+          `v1/file-content/${encodeURIComponent(fc._id)}`,
+        );
       }
     }
 
-    return await this.axios.delete(`v1/content/${id}`);
+    return await this.axios.delete(`v1/content/${encodeURIComponent(id)}`);
   }
 
   async changeOrder(body: { orderedIds: string[] }) {
@@ -366,7 +389,7 @@ export class ContentProxyService {
     }
 
     const content = await this.axios.get<any>(
-      `v1/content/${contentId}/populated`,
+      `v1/content/${encodeURIComponent(contentId)}/populated`,
     );
     if (!content) {
       throw new HttpException('demand not found', HttpStatus.NOT_FOUND);
@@ -389,10 +412,7 @@ export class ContentProxyService {
         directory,
       );
       if (!fileKey) {
-        throw new HttpException(
-          'error to upload file',
-          HttpStatus.BAD_REQUEST,
-        );
+        throw new HttpException('error to upload file', HttpStatus.BAD_REQUEST);
       }
       versao = await this.axios.post<any>('v1/file-content/standalone', {
         fileKey,
@@ -412,7 +432,7 @@ export class ContentProxyService {
 
   async getProposalsByContent(contentId: string) {
     const proposals = await this.axios.get<any[]>(
-      `v1/adjustment-proposal/content/${contentId}`,
+      `v1/adjustment-proposal/content/${encodeURIComponent(contentId)}`,
     );
     if (!proposals || !Array.isArray(proposals)) return proposals;
 
@@ -428,14 +448,14 @@ export class ContentProxyService {
 
   async reviewProposal(proposalId: string, status: number, reviewedBy: string) {
     const result = await this.axios.patch(
-      `v1/adjustment-proposal/${proposalId}/review`,
+      `v1/adjustment-proposal/${encodeURIComponent(proposalId)}/review`,
       { status, reviewedBy },
     );
 
     if (status === 1) {
       try {
         const proposal = await this.axios.get<any>(
-          `v1/adjustment-proposal/${proposalId}`,
+          `v1/adjustment-proposal/${encodeURIComponent(proposalId)}`,
         );
         if (proposal?.content) {
           const contentId =
@@ -454,7 +474,7 @@ export class ContentProxyService {
 
   async getFileHistory(contentId: string) {
     const history = await this.axios.get<any[]>(
-      `v1/content-file-history/content/${contentId}`,
+      `v1/content-file-history/content/${encodeURIComponent(contentId)}`,
     );
     if (!history || !Array.isArray(history)) return history;
 

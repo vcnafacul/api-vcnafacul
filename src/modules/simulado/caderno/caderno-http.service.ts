@@ -81,7 +81,7 @@ export class CadernoHttpService {
     // ⚠️ O literal, não o valor recebido: concatenar o que veio na query
     // injeta parâmetro na chamada interna. O `simuladoId` já veio validado
     // pelo ObjectIdPipe.
-    const rota = `v1/caderno/${simuladoId}${consulta({
+    const rota = `v1/caderno/${encodeURIComponent(simuladoId)}${consulta({
       draft,
       confirmarAnuladas,
     })}`;
@@ -105,7 +105,7 @@ export class CadernoHttpService {
   ): Promise<{ buffer: Buffer; contentType: string; avisos?: string }> {
     // O `provaId` já veio validado pelo ObjectIdPipe.
     return this.postar(
-      `v1/caderno/prova/${provaId}${consulta({ confirmarAnuladas })}`,
+      `v1/caderno/prova/${encodeURIComponent(provaId)}${consulta({ confirmarAnuladas })}`,
       logos,
     );
   }

@@ -1,6 +1,14 @@
 import { HttpService } from '@nestjs/axios';
-import { HttpException, Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  HttpException,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
 import axios, { AxiosError, AxiosInstance, AxiosResponse } from 'axios';
+
+/** `.` ou `..`, também codificados: `encodeURIComponent` não mexe neles. */
+const DOT_SEGMENT = /^(\.|%2e){1,2}$/i;
 
 @Injectable()
 export class HttpServiceAxiosFactory {
@@ -214,6 +222,10 @@ export class HttpServiceAxios {
     // Remove barras duplas e constrói URL corretamente
     const cleanBaseURL = this.baseURL.replace(/\/$/, ''); // Remove barra final se existir
     const cleanURL = url.replace(/^\//, ''); // Remove barra inicial se existir
+    const path = cleanURL.split(/[?#]/)[0];
+    if (path.split(/[/\\]/).some((part) => DOT_SEGMENT.test(part))) {
+      throw new BadRequestException('identificador inválido');
+    }
     return `${cleanBaseURL}/${cleanURL}`;
   }
 
