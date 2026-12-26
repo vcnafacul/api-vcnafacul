@@ -112,8 +112,13 @@ describe('O representante é protegido (e2e)', () => {
    * outro admin, um professor e o admin da plataforma, que não é de cursinho.
    */
   const cenario = async () => {
+    // só `alterarPermissao`: sem `gerenciarColaboradores`, sem cursinho
     const plataforma = await novoUsuario(
-      await roleService.findOneBy({ name: 'admin' }),
+      await roleService.create({
+        name: `Administração ${Date.now()}-${Math.random()}`,
+        base: false,
+        alterarPermissao: true,
+      } as any),
     );
     // criar o cursinho e as funções exige a permissão; depois ela sai
     const rep = await novoUsuario(
@@ -250,6 +255,28 @@ describe('O representante é protegido (e2e)', () => {
     const volta = await inativar(c.plataforma.id, c.rep.colabId, true);
     expect(volta.body).toMatchObject({ actived: true, funcaoRestaurada: true });
     expect(await representanteDe(c.id)).toBeNull();
+  }, 30000);
+
+  it('com alterarPermissao, sem ser colaborador: edita a função que o representante usa', async () => {
+    const c = await cenario();
+    expect((await editar(c.plataforma.id, c.coordenacao)).status).toBe(200);
+    const [f] = await dataSource.query(
+      `SELECT gerenciar_turmas AS t, partnerPrepCourseId AS cursinho
+       FROM roles WHERE id = ?`,
+      [c.coordenacao.id],
+    );
+    expect({ ...f, t: Number(f.t) }).toEqual({ t: 1, cursinho: c.id });
+    // o registro fica no cursinho da função
+    const [log] = await dataSource.query(
+      `SELECT COUNT(*) AS n FROM log_partner WHERE partner_id = ?
+        AND description LIKE '%atualizado%'`,
+      [c.id],
+    );
+    expect(Number(log.n)).toBe(1);
+    // perfil da plataforma não é editado por esta rota
+    const admin = await roleService.findOneBy({ name: 'admin' });
+    expect((await editar(c.plataforma.id, admin)).status).toBe(404);
+    expect((await editar(c.outroAdmin.id, admin)).status).toBe(400);
   }, 30000);
 
   it('com alterarPermissao: continua sem poder inativar a si mesmo', async () => {

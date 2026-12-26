@@ -600,15 +600,26 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
   }
 
   async updateRole(dto: UpdateRoleDtoInput, userId: string) {
-    const partnerPrepCourse = await this.repository.findOneByUserId(userId);
+    const [quemPede, role] = await Promise.all([
+      this.userService.findOneBy({ id: userId }),
+      this.roleService.findOneByIdWithPartner(dto.id),
+    ]);
+    // tickets/077 04: a administração do projeto edita a função de qualquer
+    // cursinho, sem precisar ser colaboradora dele
+    const quemPedeEhDaPlataforma = tem(
+      quemPede?.roles,
+      Permissions.alterarPermissao,
+    );
+    const partnerPrepCourse =
+      (quemPedeEhDaPlataforma && role?.partnerPrepCourse) ||
+      (await this.repository.findOneByUserId(userId));
     if (!partnerPrepCourse) {
       throw new HttpException('Cursinho não encontrado', HttpStatus.NOT_FOUND);
     }
-    const role = await this.roleService.findOneByIdWithPartner(dto.id);
     if (!role) {
       throw new HttpException('Role não encontrada', HttpStatus.NOT_FOUND);
     }
-    if (role.partnerPrepCourse.id !== partnerPrepCourse.id) {
+    if (role.partnerPrepCourse?.id !== partnerPrepCourse.id) {
       throw new HttpException(
         'Role não pertence ao cursinho parceiro',
         HttpStatus.BAD_REQUEST,
@@ -617,14 +628,11 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
     // tickets/077 04: senão ele mudaria o próprio acesso sem trocar de função.
     // 400 como as outras recusas daqui (o client antigo não mostra o 403).
     if (
+      !quemPedeEhDaPlataforma &&
       (await this.repository.representanteUsaFuncao(
         partnerPrepCourse.id,
         role.id,
-      )) &&
-      !tem(
-        (await this.userService.findOneBy({ id: userId }))?.roles,
-        Permissions.alterarPermissao,
-      )
+      ))
     ) {
       throw new HttpException(
         'Esta função é do representante do cursinho; peça a alteração à administração do projeto.',
