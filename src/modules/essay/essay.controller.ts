@@ -24,6 +24,7 @@ import { EssayThemeService } from './essay-theme.service';
 import { EssayService } from './essay.service';
 import { EssaySettingsService } from './essay-settings.service';
 import { CreateEssayThemeDto } from './dtos/create-essay-theme.dto';
+import { UpdateEssaySettingsDto } from './dtos/update-essay-settings.dto';
 import { UpdateEssayThemeDto } from './dtos/update-essay-theme.dto';
 import { CreateEssayDto } from './dtos/create-essay.dto';
 import { SubmitEssayDto } from './dtos/submit-essay.dto';
@@ -50,7 +51,7 @@ export class EssayController {
   @Patch('settings')
   @UseGuards(JwtAuthGuard, PermissionsGuard)
   @SetMetadata(PermissionsGuard.name, Permissions.gerenciarTemas)
-  updateSettings(@Body() body: { aiEnabled: boolean }) {
+  updateSettings(@Body() body: UpdateEssaySettingsDto) {
     return this.settingsService.updateSettings({ aiEnabled: body.aiEnabled });
   }
 

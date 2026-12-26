@@ -27,6 +27,7 @@ import { CartaoReprocessoService } from './cartao-reprocesso.service';
 import { CartaoImagemService } from './cartao-imagem.service';
 import { CartaoExclusaoService } from './cartao-exclusao.service';
 import { CartaoUploadService } from './cartao-upload.service';
+import { UploadCartaoDtoInput } from './dtos/upload-cartao.dto.input';
 
 /**
  * ⚠️ 8 MB. A rota de upload que já existe **não tem limite nenhum** — o
@@ -168,7 +169,7 @@ export class CartaoRespostaController {
   @UseInterceptors(FileInterceptor('file'))
   async upload(
     @UploadedFile() file: Express.Multer.File,
-    @Body('usuario') usuario: string,
+    @Body() { usuario }: UploadCartaoDtoInput,
     @Req() req: Request,
   ) {
     return this.uploadService.processar((req.user as User).id, usuario, file);

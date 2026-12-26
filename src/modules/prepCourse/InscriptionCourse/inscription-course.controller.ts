@@ -23,6 +23,10 @@ import { PermissionsGuard } from 'src/shared/guards/permission.guard';
 import { GetAllOutput } from 'src/shared/modules/base/interfaces/get-all.output';
 import { HasInscriptionActiveDtoOutput } from '../partnerPrepCourse/dtos/has-inscription-active.output.dto';
 import { CreateInscriptionCourseInput } from './dtos/create-inscription-course.dto.input';
+import {
+  UpdateOrderWaitingListDtoInput,
+  UpdateWaitingListDtoInput,
+} from './dtos/waiting-list.dto.input';
 import { ExtendInscriptionCourseDtoInput } from './dtos/extend-inscription-course.dto.input';
 import { InscriptionCourseDtoOutput } from './dtos/get-all-inscription.dto.output';
 import { GetAllWithNameDtoOutput } from './dtos/get-all-with-name';
@@ -202,7 +206,7 @@ export class InscriptionCourseController {
   @UseGuards(PermissionsGuard)
   @SetMetadata(PermissionsGuard.name, Permissions.gerenciarProcessoSeletivo)
   async updateWaitingList(
-    @Body() dto: { id: string; studentId: string; waitingList: boolean },
+    @Body() dto: UpdateWaitingListDtoInput,
     @Req() req: Request,
   ) {
     await this.service.garantirDoCursinho(dto.id, (req.user as User).id, [
@@ -220,7 +224,7 @@ export class InscriptionCourseController {
   @UseGuards(PermissionsGuard)
   @SetMetadata(PermissionsGuard.name, Permissions.gerenciarProcessoSeletivo)
   async updateOrderWaitingList(
-    @Body() dto: { id: string; studentsId: string[] },
+    @Body() dto: UpdateOrderWaitingListDtoInput,
     @Req() req: Request,
   ) {
     await this.service.garantirDoCursinho(

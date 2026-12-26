@@ -20,6 +20,7 @@ export class TypeOrmOptions implements TypeOrmOptionsFactory {
         connectionLimit: 10,
         queueLimit: 0, // sem limite de fila
         waitForConnections: true, // aguarda conexão em vez de lançar erro
+        stringifyObjects: true,
       },
     };
   }
