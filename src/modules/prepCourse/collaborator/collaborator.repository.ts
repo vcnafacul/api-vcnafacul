@@ -197,9 +197,13 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
    * Exclui o colaborador: vira ex-membro (soft delete), perde a função e as
    * turmas que administrava. Tudo ou nada — sem a transação, uma falha no
    * meio deixaria alguém sem cursinho e com a função de colaborador.
+   *
+   * Devolve se o perfil escolhido foi dado. ⚠️ Não é quando a pessoa está ativa
+   * em outro cursinho (tickets/077 02): o perfil vale para a conta toda, e este
+   * cursinho não muda as permissões de quem trabalha em outro.
    */
-  async excluir(e: ExclusaoDoColaborador): Promise<void> {
-    await this.naTravaDoUsuario(e.userId, async (m) => {
+  async excluir(e: ExclusaoDoColaborador): Promise<boolean> {
+    return await this.naTravaDoUsuario(e.userId, async (m) => {
       // tickets/066 07c (D6): sai todo perfil de cursinho; fica o de
       // plataforma, mais o recomendado escolhido.
       // ⚠️ tickets/077 02: se a pessoa está ativa em outro cursinho, as funções
@@ -207,11 +211,12 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
       const ativaEmOutro = (await this.vinculosDoUsuario(e.userId, m)).some(
         (v) => v.ativo && v.cursinhoId !== e.cursinhoId,
       );
+      const roleId = ativaEmOutro ? null : e.roleId;
       await gravarPerfisNoEscopo(
         m,
         e.userId,
         ativaEmOutro ? { cursinhoId: e.cursinhoId } : 'cursinhos',
-        e.roleId ? [e.roleId] : [],
+        roleId ? [roleId] : [],
       );
       await guardarFuncoes(m, e.collaboratorId, e.funcoesAnterioresIds);
       await m.getRepository(Collaborator).update(
@@ -219,7 +224,7 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
         {
           actived: false,
           excludedBy: { id: e.excluidoPorId } as User,
-          roleGiven: e.roleId ? ({ id: e.roleId } as Role) : null,
+          roleGiven: roleId ? ({ id: roleId } as Role) : null,
         },
       );
       await m.query(
@@ -227,6 +232,7 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
         [e.collaboratorId],
       );
       await m.getRepository(Collaborator).softDelete({ id: e.collaboratorId });
+      return !!roleId;
     });
   }
 

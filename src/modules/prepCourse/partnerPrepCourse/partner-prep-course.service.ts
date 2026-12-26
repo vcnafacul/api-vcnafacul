@@ -1,5 +1,8 @@
 import { EntityManager } from 'typeorm';
-import { conferirListaDePerfis } from 'src/modules/user/perfis';
+import {
+  conferirListaDePerfis,
+  gravarPerfisNoEscopo,
+} from 'src/modules/user/perfis';
 import {
   HttpException,
   HttpStatus,
@@ -134,6 +137,11 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
     }
     try {
       await this.dataSource.transaction(async (manager) => {
+        await tirarFuncoesDoCursinhoAntigo(
+          manager,
+          futureRepresentative.id,
+          existingCollaborador,
+        );
         // Criar o cursinho primeiro
         partnerPrepCourse = new PartnerPrepCourse();
         partnerPrepCourse.geoId = dto.geoId;
@@ -726,12 +734,17 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
     recusarRepresentanteInativo(existingCollaborador);
     // tickets/077 02: ativa em outro e inativa neste — o `force` moveria a
     // ativa para cá, e o cursinho ficaria com dois vínculos da mesma pessoa
-    recusarRepresentanteInativo(
+    const nesteCursinho =
       await this.collaboratorRepository.findOneByUserIdAndPrepCourse(
         user.id,
         id,
-      ),
-    );
+      );
+    if (nesteCursinho && !nesteCursinho.actived) {
+      throw new HttpException(
+        'Esta pessoa está inativa neste cursinho e ativa em outro. Ela precisa ser inativada no outro e reativada aqui antes de se tornar representante.',
+        HttpStatus.CONFLICT,
+      );
+    }
 
     // Verificar se o colaborador já está associado a outro cursinho
     if (
@@ -752,6 +765,13 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
 
     try {
       await this.dataSource.transaction(async (manager) => {
+        if (existingCollaborador?.partnerPrepCourse?.id !== id) {
+          await tirarFuncoesDoCursinhoAntigo(
+            manager,
+            user.id,
+            existingCollaborador,
+          );
+        }
         const colRepository = manager.getRepository(Collaborator);
         const partnerRepository = manager.getRepository(PartnerPrepCourse);
 
@@ -839,6 +859,23 @@ function recusarRepresentanteInativo(vinculo: Collaborator | null): void {
       HttpStatus.CONFLICT,
     );
   }
+}
+
+/**
+ * tickets/077 02: o `force` move o vínculo para outro cursinho, e as funções do
+ * antigo não vão junto — seguiriam valendo no novo, sem aparecer na lista dele.
+ *
+ * ⚠️ Primeiro passo da transação: trava o usuário antes do cursinho, na mesma
+ * ordem de quem inativa (senão, deadlock).
+ */
+async function tirarFuncoesDoCursinhoAntigo(
+  m: EntityManager,
+  userId: string,
+  vinculo: Collaborator | null,
+): Promise<void> {
+  const antigo = vinculo?.partnerPrepCourse?.id;
+  if (!antigo) return;
+  await gravarPerfisNoEscopo(m, userId, { cursinhoId: antigo }, []);
 }
 
 /**

@@ -870,7 +870,7 @@ describe('CollaboratorService — photo handling', () => {
     };
 
     beforeEach(() => {
-      repo().excluir = jest.fn();
+      repo().excluir = jest.fn(async (e: any) => !!e.roleId);
       repo().representanteDoCursinho = jest.fn().mockResolvedValue('rep');
       (roleRepository as any).findRecommended = jest
         .fn()
@@ -904,6 +904,17 @@ describe('CollaboratorService — photo handling', () => {
       expect(r.role.id).toBe('r-revisor');
       expect(repo().excluir).toHaveBeenCalledWith(
         expect.objectContaining({ roleId: 'r-revisor' }),
+      );
+    });
+
+    it('⚠️ 077/02: perfil não concedido (ativa em outro): a resposta e o log dizem sem perfil', async () => {
+      repo().excluir.mockResolvedValue(false);
+      const r = await service.excluir('c-1', 'gestor', 'r-revisor');
+      expect(r.role).toEqual({ id: null, name: 'Sem perfil' });
+      expect(logPartnerRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          description: expect.stringContaining('sem perfil depois da saída'),
+        }),
       );
     });
 
@@ -1051,6 +1062,15 @@ describe('CollaboratorService — photo handling', () => {
   });
 
   describe('frentes do colaborador (tickets-documentacao, card 42)', () => {
+    it('⚠️ 077/02: salvar as frentes limpa o dashboard do vínculo', async () => {
+      const frentes = (service as any).collaboratorFrenteRepository;
+      frentes.deleteByCollaboratorId = jest.fn();
+      frentes.createMany = jest.fn();
+      await service.updateFrentes('c-1', ['f1']);
+      // por extenso: a mesma chave que o dashboard lê
+      expect(cache.del).toHaveBeenCalledWith('dashboard:collab:c-1:cursinho-A');
+    });
+
     it('do próprio cursinho: devolve as frentes', async () => {
       await expect(
         service.getEnrichedFrentes('c-1', 'gestor'),

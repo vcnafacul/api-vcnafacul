@@ -266,6 +266,54 @@ describe('Um colaborador ativo por usuário (e2e)', () => {
     expect(await ativosEm(pessoa.id)).toEqual([b.id]);
   }, 30000);
 
+  it('⚠️ A exclui a inativa escolhendo um perfil recomendado: ela não o ganha em B', async () => {
+    const { a, b, pessoa, emA } = await emDois();
+    const recomendado = await dataSource.getRepository(Role).save({
+      name: `Recomendado ${Date.now()}-${Math.random()}`,
+      base: false,
+      isRecommended: true,
+      gerenciarEstudantes: true,
+    } as any);
+    const r = await chamar('patch', `/collaborator/${emA}/excluir`, a.gestor, {
+      roleId: recomendado.id,
+    });
+    await dataSource.query('UPDATE roles SET is_recommended = 0 WHERE id = ?', [
+      recomendado.id,
+    ]);
+    expect(r.status).toBe(200);
+    expect(r.body.role.id).toBeNull();
+    expect(await funcoesDe(pessoa.id)).toEqual([b.professor.id]);
+    const [linha] = await dataSource.query(
+      'SELECT role_given_id AS dada FROM collaborators WHERE id = ?',
+      [emA],
+    );
+    expect(linha.dada).toBeNull();
+  }, 30000);
+
+  it.each(['trocar o representante', 'criar cursinho'])(
+    '⚠️ %s com "forçar": as funções do cursinho antigo não vão junto',
+    async (como) => {
+      const [a, b] = [await novoCursinho(), await novoCursinho()];
+      const pessoa = await novoUsuario();
+      await entrar(b, pessoa);
+      let destino = a.id;
+      if (como === 'criar cursinho') {
+        const geo = await geoService.create(CreateGeoDTOInputFaker());
+        destino = (
+          await cursinhos.create(
+            { geoId: geo.id, representative: pessoa.id, force: true } as any,
+            a.admin.id,
+          )
+        ).id;
+      } else {
+        await cursinhos.updateRepresentative(a.id, pessoa.id, true);
+      }
+      expect(await ativosEm(pessoa.id)).toEqual([destino]);
+      expect(await funcoesDe(pessoa.id)).toEqual([]);
+    },
+    30000,
+  );
+
   it('⚠️ convite para a inativa do próprio cursinho: recusa e manda reativar', async () => {
     const a = await novoCursinho();
     const pessoa = await novoUsuario();
@@ -322,7 +370,7 @@ describe('Um colaborador ativo por usuário (e2e)', () => {
       cursinhos.updateRepresentative(a.id, pessoa.id, true),
     ).rejects.toMatchObject({
       status: 409,
-      message: expect.stringContaining('Reative-a antes'),
+      message: expect.stringContaining('inativada no outro'),
     });
     expect(await ativosEm(pessoa.id)).toEqual([b.id]);
   }, 30000);

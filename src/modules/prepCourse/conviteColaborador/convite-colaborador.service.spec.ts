@@ -70,12 +70,13 @@ const montar = (
     ),
   };
   const emailService = { sendConviteColaborador: jest.fn() };
+  const vinculosDoUsuario = jest.fn().mockResolvedValue(opcoes.vinculos ?? []);
   const service = new ConviteColaboradorService(
     dataSource as any,
     { findOneByUserId: jest.fn().mockResolvedValue(CURSINHO) } as any,
     userService as any,
     {
-      vinculosDoUsuario: jest.fn().mockResolvedValue(opcoes.vinculos ?? []),
+      vinculosDoUsuario,
       nomesNoCursinho: jest.fn(
         // diferente do nome da conta (tickets/074 06)
         async (ids: string[]) => new Map(ids.map((id) => [id, 'Nina Lima'])),
@@ -100,6 +101,8 @@ const montar = (
     salvos,
     dataSource,
     dataSourceQuery,
+    vinculosDoUsuario,
+    userService,
   };
 };
 
@@ -526,5 +529,46 @@ describe('ConviteColaboradorService — quem só gerencia colaboradores (correç
     await service.criar('gestor', 'nova.admin@x.com', ['r-adm']);
 
     expect(salvos).toHaveLength(1);
+  });
+});
+
+describe('ConviteColaboradorService.aceitar', () => {
+  it('⚠️ 077/02: virou inativa neste cursinho depois da 1ª conferência: 409 na trava, nada salvo', async () => {
+    const m = montar({
+      convite: {
+        id: 'cv1',
+        email: 'ana@x.com',
+        status: StatusDoConvite.pendente,
+        expiraEm: EM_7_DIAS(),
+        partnerPrepCourseId: 'c1',
+        roles: [FUNCAO],
+      },
+    });
+    m.userService.findOneBy.mockResolvedValue({
+      id: 'u-ana',
+      email: 'ana@x.com',
+    } as any);
+    m.vinculosDoUsuario
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ cursinhoId: 'c1', ativo: false }]);
+
+    const erro = await erroDe(
+      m.service.aceitar('u-ana', 'token', {
+        firstName: 'Ana',
+        lastName: 'Lima',
+        phone: '11900000000',
+      } as any),
+    );
+
+    expect(erro?.getStatus()).toBe(409);
+    expect(erro?.message).toContain('está inativo');
+    expect(m.dataSourceQuery).toHaveBeenCalledWith(
+      expect.stringContaining('FOR UPDATE'),
+      ['u-ana'],
+    );
+    // a 2ª leitura é na transação
+    expect(m.vinculosDoUsuario.mock.calls[1][1]).toBeDefined();
+    expect(m.repoTx.update).not.toHaveBeenCalled();
+    expect(m.repoTx.save).not.toHaveBeenCalled();
   });
 });

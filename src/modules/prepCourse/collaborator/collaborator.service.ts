@@ -501,16 +501,18 @@ export class CollaboratorService extends BaseService<Collaborator> {
     }
 
     // tickets/066 05a: sem perfil recomendado, sai sem perfil (era o `aluno`).
-    const role = roleId ? await this.perfilRecomendado(roleId) : null;
+    const escolhido = roleId ? await this.perfilRecomendado(roleId) : null;
 
-    await this.repository.excluir({
+    const concedido = await this.repository.excluir({
       collaboratorId: collaborator.id,
       userId: user.id,
       cursinhoId: cursinho.id,
-      roleId: role?.id ?? null,
+      roleId: escolhido?.id ?? null,
       funcoesAnterioresIds: funcoesAnteriores.map((r) => r.id),
       excluidoPorId: quemPedeId,
     });
+    // 077/02: ativa em outro cursinho, a pessoa sai daqui sem o perfil
+    const role = concedido ? escolhido : null;
 
     const log = new LogPartner();
     log.partnerId = cursinho.id;
