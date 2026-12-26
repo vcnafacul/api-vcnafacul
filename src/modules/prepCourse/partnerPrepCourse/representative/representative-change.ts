@@ -1,11 +1,22 @@
 import { HttpException, HttpStatus } from '@nestjs/common';
 import { gravarPerfisNoEscopo } from 'src/modules/user/perfis';
-import { EntityManager } from 'typeorm';
+import { EntityManager, In } from 'typeorm';
+import {
+  ConviteColaborador,
+  InviteType,
+  StatusDoConvite,
+} from '../../conviteColaborador/convite-colaborador.entity';
 
 /**
  * A troca do representante (tickets/075 02), usada pelo aceite do convite e
  * pela promoção de quem já é colaborador.
  */
+
+/** O papel que a página pública mostra enquanto a pessoa não escreve o dela. */
+export const REPRESENTATIVE_DESCRIPTION = 'Representante Cursinho';
+
+/** Convite em aberto: o admin ainda pode reenviar ou cancelar. */
+export const OPEN_INVITE = [StatusDoConvite.pendente, StatusDoConvite.expirado];
 
 /** Códigos das recusas (409) que viram popup na tela do admin. */
 export enum RepresentativeConflict {
@@ -33,7 +44,7 @@ export async function lockRepresentativeChange(
   return await lockPrepCourse(m, prepCourseId);
 }
 
-export async function lockPrepCourse(
+async function lockPrepCourse(
   m: EntityManager,
   prepCourseId: string,
 ): Promise<string | null> {
@@ -76,6 +87,22 @@ export async function setRepresentative(
       HttpStatus.CONFLICT,
     );
   }
+  // antes de trocar: o texto padrão sai de quem deixa o cargo; o escrito à mão
+  // fica
+  await m.query(
+    `UPDATE collaborators c
+     JOIN partner_prep_course p ON p.id = c.partner_prep_course_id
+     SET c.description = ''
+     WHERE p.id = ? AND c.user_id = p.representative AND c.user_id <> ?
+       AND c.description = ?`,
+    [prepCourseId, userId, REPRESENTATIVE_DESCRIPTION],
+  );
+  await m.query(
+    `UPDATE collaborators SET description = ?
+     WHERE partner_prep_course_id = ? AND user_id = ? AND deleted_at IS NULL
+       AND COALESCE(description, '') = ''`,
+    [REPRESENTATIVE_DESCRIPTION, prepCourseId, userId],
+  );
   await m.query(
     'UPDATE partner_prep_course SET representative = ? WHERE id = ?',
     [userId, prepCourseId],
@@ -88,4 +115,40 @@ export async function setRepresentative(
       previous.roleIds,
     );
   }
+}
+
+/** Cancela o convite de representante em aberto do cursinho, se houver. */
+export async function cancelOpenInvites(
+  m: EntityManager,
+  prepCourseId: string,
+): Promise<void> {
+  await m.getRepository(ConviteColaborador).update(
+    {
+      partnerPrepCourseId: prepCourseId,
+      type: InviteType.representative,
+      status: In(OPEN_INVITE),
+    },
+    { status: StatusDoConvite.cancelado },
+  );
+}
+
+/**
+ * Cancela o convite de **colaborador** pendente para o mesmo email: só cabe um
+ * pendente por email no cursinho, e o de representante já faz da pessoa
+ * colaboradora.
+ */
+export async function cancelCollaboratorInvite(
+  m: EntityManager,
+  prepCourseId: string,
+  email: string,
+): Promise<void> {
+  await m.getRepository(ConviteColaborador).update(
+    {
+      partnerPrepCourseId: prepCourseId,
+      email,
+      type: InviteType.collaborator,
+      status: StatusDoConvite.pendente,
+    },
+    { status: StatusDoConvite.cancelado },
+  );
 }

@@ -174,6 +174,29 @@ describe('Convite de representante (e2e)', () => {
       previousRepresentativeRoleIds: [outroBase.id],
       ...corpo,
     });
+  const vencer = (id: string) =>
+    dataSource.query(
+      `UPDATE convites_colaborador SET expira_em = '2020-01-01'
+       WHERE partner_prep_course_id = ?`,
+      [id],
+    );
+  const reenviar = (id: string) =>
+    chamar(
+      'post',
+      `/partner-prep-course/${id}/representative-invite/resend`,
+      admin,
+    );
+  /** O convite do gestor, como professor. Devolve o token. */
+  const convidarColaborador = async (c: Cursinho, email: string) => {
+    const mock = EmailService.prototype.sendConviteColaborador as jest.Mock;
+    mock.mockClear();
+    const r = await chamar('post', '/convites-colaborador', c.gestor, {
+      email,
+      roleIds: [c.professor.id],
+    });
+    expect(r.status).toBe(201);
+    return mock.mock.calls[0][0].token as string;
+  };
   const promover = (c: Cursinho, userId: string, corpo: object = {}) =>
     chamar('put', `/partner-prep-course/representative/${c.id}`, admin, {
       representative: userId,
@@ -489,11 +512,7 @@ describe('Convite de representante (e2e)', () => {
       const c = await novoCursinho();
       const pessoa = await novoUsuario();
       await convidar(c, pessoa.email);
-      await dataSource.query(
-        `UPDATE convites_colaborador SET expira_em = '2020-01-01'
-         WHERE partner_prep_course_id = ?`,
-        [c.id],
-      );
+      await vencer(c.id);
       expect((await detalhe(c.id)).representativeInvite.status).toBe(
         'expirado',
       );
@@ -505,6 +524,74 @@ describe('Convite de representante (e2e)', () => {
       );
       expect(r.body.status).toBe('pendente');
       expect((await aceitar(pessoa.id)).status).toBe(201);
+    }, 30000);
+
+    it('⚠️ reenviar o vencido com convite de colaborador para o mesmo email: vale o do admin', async () => {
+      const c = await novoCursinho();
+      const pessoa = await novoUsuario();
+      await convidar(c, pessoa.email);
+      await vencer(c.id);
+      const doGestor = await convidarColaborador(c, pessoa.email);
+      const r = await reenviar(c.id);
+      expect(r.status).toBe(201);
+      expect((await aceitar(pessoa.id, doGestor)).status).toBe(400);
+      expect((await aceitar(pessoa.id)).status).toBe(201);
+      expect(await representanteDe(c.id)).toBe(pessoa.id);
+    }, 30000);
+
+    it('⚠️ reenviar para quem já entrou num cursinho → 409 com o código, sem email', async () => {
+      const [c, outro] = [await novoCursinho(), await novoCursinho()];
+      const [daqui, deFora] = [await novoUsuario(), await novoUsuario()];
+      await convidar(c, daqui.email);
+      await membro(c.id, daqui.id);
+      expect((await reenviar(c.id)).body).toMatchObject({
+        code: 'COLLABORATOR_OF_THIS_PREP_COURSE',
+        userId: daqui.id,
+      });
+      await convidar(c, deFora.email);
+      await membro(outro.id, deFora.id);
+      enviado().mockClear();
+      const r = await reenviar(c.id);
+      expect(r.status).toBe(409);
+      expect(r.body).toMatchObject({
+        code: 'ACTIVE_IN_ANOTHER_PREP_COURSE',
+        prepCourseName: outro.nome,
+      });
+      expect(enviado()).not.toHaveBeenCalled();
+    }, 30000);
+
+    it('⚠️ a troca pelo caminho antigo cancela o convite em aberto', async () => {
+      const c = await novoCursinho();
+      const pessoa = await novoUsuario();
+      await convidar(c, pessoa.email);
+      const r = await chamar(
+        'put',
+        `/partner-prep-course/representative/${c.id}`,
+        admin,
+        { representative: c.gestor },
+      );
+      expect(r.status).toBe(200);
+      expect((await aceitar(pessoa.id)).status).toBe(400);
+      expect(await representanteDe(c.id)).toBe(c.gestor);
+    }, 30000);
+
+    it('⚠️ convidar outra pessoa enquanto a primeira aceita: sem erro 500', async () => {
+      for (let i = 0; i < 5; i++) {
+        const c = await novoCursinho();
+        const [a, b] = [await novoUsuario(), await novoUsuario()];
+        await convidar(c, a.email);
+        const token = ultimoToken();
+        const [aceite, convite] = await Promise.all([
+          aceitar(a.id, token),
+          convidar(c, b.email),
+        ]);
+        expect([aceite.status, convite.status].every((s) => s < 500)).toBe(
+          true,
+        );
+        expect(await representanteDe(c.id)).toBe(
+          aceite.status === 201 ? a.id : c.rep,
+        );
+      }
     }, 30000);
 
     it('cancelar: o link deixa de valer, e não há mais o que cancelar', async () => {
@@ -519,6 +606,75 @@ describe('Convite de representante (e2e)', () => {
       expect((await chamar('post', `${rota}/resend`, admin)).status).toBe(404);
     }, 30000);
   });
+
+  it('⚠️ quem representou um cursinho não administra o próximo em que entra', async () => {
+    const [a, b] = [await novoCursinho(), await novoCursinho()];
+    const pessoa = await novoUsuario();
+    await convidar(a, pessoa.email);
+    await aceitar(pessoa.id);
+    const daAdministracao = await perfil({
+      base: true,
+      alterarPermissao: true,
+      gerenciarPermissoesCursinho: true,
+    });
+    // sai de A, mas o perfil base fica (é de plataforma)
+    await promover(a, a.gestor, {
+      previousRepresentativeRoleIds: [base.id, outroBase.id],
+    });
+    await dar(pessoa.id, deProjeto, daAdministracao);
+    await dataSource.query(
+      'UPDATE collaborators SET actived = 0 WHERE user_id = ?',
+      [pessoa.id],
+    );
+    expect(await funcoesDe(pessoa.id)).toContain(base.id);
+
+    const token = await convidarColaborador(b, pessoa.email);
+    expect((await aceitar(pessoa.id, token)).status).toBe(201);
+    // sai só o base que administra cursinho e não é da administração do projeto
+    expect(await funcoesDe(pessoa.id)).toEqual(
+      [b.professor.id, outroBase.id, deProjeto.id, daAdministracao.id].sort(),
+    );
+  }, 30000);
+
+  it('⚠️ função de outro cursinho → 400 ao convidar e ao promover, nos dois perfis', async () => {
+    const [c, outro] = [await novoCursinho(), await novoCursinho()];
+    const pessoa = await novoUsuario();
+    const alheia = [outro.professor.id];
+    const respostas = [
+      await convidar(c, pessoa.email, { roleIds: alheia }),
+      await convidar(c, pessoa.email, {
+        previousRepresentativeRoleIds: alheia,
+      }),
+      await promover(c, c.gestor, { roleIds: alheia }),
+      await promover(c, c.gestor, { previousRepresentativeRoleIds: alheia }),
+    ];
+    expect(respostas.map((r) => r.status)).toEqual([400, 400, 400, 400]);
+    expect(await representanteDe(c.id)).toBe(c.rep);
+    expect(enviado()).not.toHaveBeenCalled();
+  }, 30000);
+
+  it('⚠️ o texto de representante acompanha o cargo; o escrito à mão fica', async () => {
+    const c = await novoCursinho();
+    const descricaoDe = async (userId: string) =>
+      (await colaboradores(c.id)).find((x) => x.userId === userId).description;
+    const descrever = (userId: string, texto: string) =>
+      dataSource.query(
+        'UPDATE collaborators SET description = ? WHERE user_id = ?',
+        [texto, userId],
+      );
+    await descrever(c.gestor, '');
+    expect(await descricaoDe(c.rep)).toBe('Representante Cursinho');
+    await promover(c, c.gestor);
+    expect(await descricaoDe(c.rep)).toBe('');
+    expect(await descricaoDe(c.gestor)).toBe('Representante Cursinho');
+
+    await descrever(c.gestor, 'Fundadora');
+    const pessoa = await novoUsuario();
+    await convidar(c, pessoa.email);
+    await aceitar(pessoa.id);
+    expect(await descricaoDe(c.gestor)).toBe('Fundadora');
+    expect(await descricaoDe(pessoa.id)).toBe('Representante Cursinho');
+  }, 30000);
 
   describe('promover quem já é colaborador', () => {
     it('⚠️ o convite responde 409 com os dados; confirmado, troca na hora', async () => {
@@ -619,6 +775,23 @@ describe('Convite de representante (e2e)', () => {
         (await chamar('get', `${doAdmin}roles`, quem)).status,
       ];
       expect(negadas).toEqual([403, 403, 403, 403]);
+
+      const troca = await chamar(
+        'put',
+        `/partner-prep-course/representative/${c.id}`,
+        quem,
+        {
+          representative: c.gestor,
+          roleIds: [base.id],
+          previousRepresentativeRoleIds: [c.professor.id],
+        },
+      );
+      const criacao = await chamar('post', '/partner-prep-course', quem, {
+        geoId: (await novoGeo()).id,
+        representativeEmail: pessoa.email,
+        roleIds: [base.id],
+      });
+      expect([troca.status, criacao.status]).toEqual([403, 403]);
     }
     expect((await aceitar(pessoa.id)).status).toBe(201);
   }, 30000);

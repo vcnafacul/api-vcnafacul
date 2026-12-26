@@ -37,8 +37,10 @@ import { ehPerfilBaseDaPlataforma } from '../permissoes-do-cursinho';
 import { InviteRepresentativeDtoInput } from './dtos/invite-representative.input.dto';
 import { RepresentativeInviteDtoOutput } from './dtos/representative-invite.output.dto';
 import {
-  lockPrepCourse,
+  cancelCollaboratorInvite,
+  cancelOpenInvites,
   lockRepresentativeChange,
+  OPEN_INVITE,
   otherRepresentedPrepCourse,
   RepresentativeConflict,
   setRepresentative,
@@ -52,9 +54,6 @@ export interface PreparedInvite {
   previousRepresentativeId: string | null;
   previousRepresentativeRoles: Role[];
 }
-
-/** Em aberto: o admin ainda pode reenviar ou cancelar. */
-const OPEN = [StatusDoConvite.pendente, StatusDoConvite.expirado];
 
 /**
  * O representante do cursinho, cuidado pela administração do projeto
@@ -92,7 +91,10 @@ export class RepresentativeService {
     );
     const { invite, token } = await this.saveTranslatingRace(() =>
       this.dataSource.transaction(async (m) => {
-        const current = await lockPrepCourse(m, prepCourseId);
+        // a mesma ordem do aceite (pessoa → cursinho): o INSERT aponta para ela
+        const current = await lockRepresentativeChange(m, prepCourseId, [
+          prepared.previousRepresentativeId,
+        ]);
         if (current !== prepared.previousRepresentativeId) throw changed();
         return await this.saveInvite(m, prepCourseId, adminId, prepared);
       }),
@@ -133,10 +135,6 @@ export class RepresentativeService {
   /**
    * Grava o convite na transação `m`. Um convite de representante em aberto por
    * cursinho: o anterior é cancelado.
-   *
-   * ⚠️ Cancela também o convite de **colaborador** pendente para o mesmo email:
-   * só cabe um pendente por email no cursinho, e o de representante já faz da
-   * pessoa colaboradora.
    */
   async saveInvite(
     m: EntityManager,
@@ -146,14 +144,7 @@ export class RepresentativeService {
   ): Promise<{ invite: ConviteColaborador; token: string }> {
     const repo = m.getRepository(ConviteColaborador);
     await cancelOpenInvites(m, prepCourseId);
-    await repo.update(
-      {
-        partnerPrepCourseId: prepCourseId,
-        email: prepared.email,
-        status: StatusDoConvite.pendente,
-      },
-      { status: StatusDoConvite.cancelado },
-    );
+    await cancelCollaboratorInvite(m, prepCourseId, prepared.email);
     const { token, hash } = gerarTokenDeConvite();
     const invite = await repo.save(
       repo.create({
@@ -196,6 +187,10 @@ export class RepresentativeService {
   async resend(prepCourseId: string): Promise<RepresentativeInviteDtoOutput> {
     const prepCourse = await this.prepCourse(prepCourseId);
     const invite = await this.openInvite(prepCourseId);
+    // a pessoa pode ter entrado num cursinho depois do convite: o link novo
+    // nunca seria aceito
+    const user = await this.userService.findOneBy({ email: invite.email });
+    if (user) await this.refuseIfLinked(user, prepCourseId);
     const { token, hash } = gerarTokenDeConvite();
     const fields = {
       tokenHash: hash,
@@ -204,12 +199,14 @@ export class RepresentativeService {
     };
     // ⚠️ condicionado a em aberto: um aceite no meio não é desfeito
     const { affected } = await this.saveTranslatingRace(() =>
-      this.dataSource
-        .getRepository(ConviteColaborador)
-        .update({ id: invite.id, status: In(OPEN) }, fields),
+      this.dataSource.transaction(async (m) => {
+        await cancelCollaboratorInvite(m, prepCourseId, invite.email);
+        return await m
+          .getRepository(ConviteColaborador)
+          .update({ id: invite.id, status: In(OPEN_INVITE) }, fields);
+      }),
     );
     if (!affected) throw noOpenInvite();
-    const user = await this.userService.findOneBy({ email: invite.email });
     return await this.announce(
       Object.assign(invite, fields),
       token,
@@ -224,7 +221,7 @@ export class RepresentativeService {
     const { affected } = await this.dataSource
       .getRepository(ConviteColaborador)
       .update(
-        { id: invite.id, status: In(OPEN) },
+        { id: invite.id, status: In(OPEN_INVITE) },
         { status: StatusDoConvite.cancelado },
       );
     if (!affected) throw noOpenInvite();
@@ -327,7 +324,7 @@ export class RepresentativeService {
         where: {
           partnerPrepCourseId: In(prepCourseIds),
           type: InviteType.representative,
-          status: In(OPEN),
+          status: In(OPEN_INVITE),
         },
         relations: ['roles'],
       });
@@ -377,7 +374,7 @@ export class RepresentativeService {
         where: {
           partnerPrepCourseId: prepCourseId,
           type: InviteType.representative,
-          status: In(OPEN),
+          status: In(OPEN_INVITE),
         },
         relations: ['roles'],
       });
@@ -541,21 +538,6 @@ export class RepresentativeService {
         : error;
     }
   }
-}
-
-/** Cancela o convite de representante em aberto do cursinho, se houver. */
-async function cancelOpenInvites(
-  m: EntityManager,
-  prepCourseId: string,
-): Promise<void> {
-  await m.getRepository(ConviteColaborador).update(
-    {
-      partnerPrepCourseId: prepCourseId,
-      type: InviteType.representative,
-      status: In(OPEN),
-    },
-    { status: StatusDoConvite.cancelado },
-  );
 }
 
 function toOutput(invite: ConviteColaborador): RepresentativeInviteDtoOutput {

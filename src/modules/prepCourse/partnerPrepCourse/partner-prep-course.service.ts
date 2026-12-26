@@ -44,6 +44,7 @@ import { LogPartner } from './log-partner/log-partner.entity';
 import { LogPartnerRepository } from './log-partner/log-partner.repository';
 import { PartnerPrepCourse } from './partner-prep-course.entity';
 import { PartnerPrepCourseRepository } from './partner-prep-course.repository';
+import { cancelOpenInvites } from './representative/representative-change';
 import { RepresentativeService } from './representative/representative.service';
 import { RepresentativeInviteDtoOutput } from './representative/dtos/representative-invite.output.dto';
 import { createTermOfUse } from './utils/create-term-of-use';
@@ -858,6 +859,8 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
           { id },
           { representative: { id: user.id } },
         );
+        // o aceite de um convite em aberto desfaria esta troca (075/02)
+        await cancelOpenInvites(manager, id);
 
         // Depois, lidar com o colaborador
         if (existingCollaborador) {

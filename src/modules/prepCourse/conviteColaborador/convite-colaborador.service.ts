@@ -388,8 +388,10 @@ export class ConviteColaboradorService {
     await this.recusarSeImpedido(userId, convite.partnerPrepCourseId);
 
     try {
-      await this.dataSource.transaction((manager) =>
-        this.vincular(manager, convite, userId, dados),
+      await comRetentativaEmDeadlock(() =>
+        this.dataSource.transaction((manager) =>
+          this.vincular(manager, convite, userId, dados),
+        ),
       );
     } catch (erro) {
       throw this.traduzirCorrida(erro);
@@ -503,12 +505,14 @@ export class ConviteColaboradorService {
   ): Promise<LoginTokenDTO> {
     let userId: string;
     try {
-      await this.dataSource.transaction(async (manager) => {
-        const usuario = await criarConta(manager);
-        userId = usuario.id;
-        // conta nova: os dados são os que a pessoa acabou de preencher
-        await this.vincular(manager, convite, usuario.id, usuario);
-      });
+      await comRetentativaEmDeadlock(() =>
+        this.dataSource.transaction(async (manager) => {
+          const usuario = await criarConta(manager);
+          userId = usuario.id;
+          // conta nova: os dados são os que a pessoa acabou de preencher
+          await this.vincular(manager, convite, usuario.id, usuario);
+        }),
+      );
     } catch (erro) {
       throw this.traduzirCorrida(erro);
     }
@@ -569,18 +573,20 @@ export class ConviteColaboradorService {
         partnerPrepCourse: {
           id: convite.partnerPrepCourseId,
         } as PartnerPrepCourse,
-        description: ehRepresentante ? 'Representante Cursinho' : '',
+        // a do representante quem grava é o `setRepresentative`
+        description: '',
         ...dadosPessoaisDoUsuario(dados),
       }),
     );
     // tickets/066 07b (D6): as funções do convite entram; quem já tinha
-    // perfil de plataforma fica com ele. Perfil de QUALQUER cursinho sai: quem
+    // perfil de plataforma fica com ele — menos, no de colaborador, o base que
+    // administraria o cursinho (tickets/075 02). Perfil de QUALQUER cursinho sai: quem
     // aceita não é colaborador ativo de nenhum (conferido antes). As funções de
     // um vínculo inativo estão guardadas nele, e não aqui.
     await gravarPerfisNoEscopo(
       manager,
       userId,
-      'cursinhos',
+      ehRepresentante ? 'cursinhos' : 'cursinho-novo',
       funcoesDoConvite(convite).map((r) => r.id),
     );
     if (ehRepresentante) {
