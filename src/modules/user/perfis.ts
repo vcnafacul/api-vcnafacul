@@ -105,7 +105,8 @@ export type EscopoDosPerfis =
   | 'cursinhos'
   /**
    * tickets/075 02: o de cima **e** os perfis base que gerenciam as permissões
-   * do cursinho — o aceite do convite de colaborador. Quem representou um
+   * do cursinho — o aceite do convite de colaborador e, desde o tickets/075 05,
+   * a exclusão. Quem representou um
    * cursinho pode ter um deles, e com ele administraria o cursinho novo, que não
    * consegue tirá-lo (é de plataforma). Quem tem `alterarPermissao` já é da
    * administração do projeto: o perfil fica.
@@ -116,7 +117,31 @@ export type EscopoDosPerfis =
    * admin escolhe para o representante e para quem deixa o cargo. Perfil de
    * plataforma que não é base (ex.: admin) fica.
    */
-  | { cursinhoId: string; comBase: true };
+  | { cursinhoId: string; comBase: true }
+  /**
+   * tickets/075 05: as funções daquele cursinho **e** o perfil base que gerencia
+   * as permissões do cursinho (o mesmo recorte do 'cursinho-novo') — inativar.
+   */
+  | { cursinhoId: string; comBaseDeGestao: true };
+
+interface PerfilAtual {
+  id: string;
+  cursinhoId: string | null;
+  base: number;
+  gerenciaCursinho: number;
+}
+
+/** O perfil está no `escopo` — é um dos que a troca tira? */
+function noEscopo(p: PerfilAtual, escopo: EscopoDosPerfis): boolean {
+  const dePlataforma = p.cursinhoId === null;
+  const baseDeGestao = dePlataforma && !!Number(p.gerenciaCursinho);
+  if (escopo === 'plataforma') return dePlataforma;
+  if (escopo === 'cursinhos') return !dePlataforma;
+  if (escopo === 'cursinho-novo') return !dePlataforma || baseDeGestao;
+  if (p.cursinhoId === escopo.cursinhoId) return true;
+  if ('comBase' in escopo) return dePlataforma && !!Number(p.base);
+  return 'comBaseDeGestao' in escopo && baseDeGestao;
+}
 
 /**
  * Troca só os perfis do `escopo` por `roleIds` e mantém os outros. Trava a
@@ -136,34 +161,14 @@ export async function gravarPerfisNoEscopo(
 ): Promise<{ id: string; name: string }[]> {
   await manager.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [userId]);
   if (conferir) await conferir(manager);
-  const atuais: {
-    id: string;
-    cursinhoId: string | null;
-    base: number;
-    gerenciaCursinho: number;
-  }[] = await manager.query(
+  const atuais: PerfilAtual[] = await manager.query(
     `SELECT ur.role_id AS id, r.partnerPrepCourseId AS cursinhoId, r.base AS base,
               (r.base AND r.gerenciar_permissoes_cursinho AND NOT r.alterar_permissao) AS gerenciaCursinho
        FROM users_roles ur JOIN roles r ON r.id = ur.role_id
        WHERE ur.user_id = ?`,
     [userId],
   );
-  const ficam = atuais
-    .filter((a) =>
-      escopo === 'plataforma'
-        ? a.cursinhoId !== null
-        : escopo === 'cursinhos'
-          ? a.cursinhoId === null
-          : escopo === 'cursinho-novo'
-            ? a.cursinhoId === null && !Number(a.gerenciaCursinho)
-            : a.cursinhoId !== escopo.cursinhoId &&
-              !(
-                'comBase' in escopo &&
-                a.cursinhoId === null &&
-                !!Number(a.base)
-              ),
-    )
-    .map((a) => a.id);
+  const ficam = atuais.filter((a) => !noEscopo(a, escopo)).map((a) => a.id);
   const ids = [...new Set([...ficam, ...roleIds])];
   await gravarPerfis(manager, userId, ids);
   const roles = ids.length

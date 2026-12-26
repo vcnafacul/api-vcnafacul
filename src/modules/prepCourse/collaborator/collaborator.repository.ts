@@ -149,6 +149,9 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
    * tickets/066 07c: inativa na transação `m` — guarda `funcoesIds` (as do
    * cursinho), tira só as do cursinho (D6: a de plataforma fica) e marca
    * inativo. Devolve os perfis que ficaram.
+   *
+   * ⚠️ tickets/075 05: o perfil base que gerencia o cursinho sai junto, e não é
+   * guardado — reativar não devolve o cargo.
    */
   async inativar(
     m: EntityManager,
@@ -159,7 +162,7 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
     const roles = await gravarPerfisNoEscopo(
       m,
       e.userId,
-      { cursinhoId: e.cursinhoId },
+      { cursinhoId: e.cursinhoId, comBaseDeGestao: true },
       [],
     );
     await m
@@ -175,7 +178,8 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
    *
    * ⚠️ tickets/075 02: quem passou por outro cursinho perde o perfil base que
    * administra cursinho, como no aceite do convite — senão quem representou A
-   * voltaria administrando B. Quem só esteve neste cursinho fica com ele.
+   * voltaria administrando B. Desde o 075/05 ele já sai na inativação; isto vale
+   * para quem saiu antes.
    */
   async reativar(
     m: EntityManager,
@@ -216,7 +220,8 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
   async excluir(e: ExclusaoDoColaborador): Promise<boolean> {
     return await this.naTravaDoUsuario(e.userId, async (m) => {
       // tickets/066 07c (D6): sai todo perfil de cursinho; fica o de
-      // plataforma, mais o recomendado escolhido.
+      // plataforma, mais o recomendado escolhido. 075/05: menos o base que
+      // gerencia o cursinho.
       // ⚠️ tickets/077 02: se a pessoa está ativa em outro cursinho, as funções
       // de lá não são deste para tirar.
       const ativaEmOutro = (await this.vinculosDoUsuario(e.userId, m)).some(
@@ -226,7 +231,7 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
       await gravarPerfisNoEscopo(
         m,
         e.userId,
-        ativaEmOutro ? { cursinhoId: e.cursinhoId } : 'cursinhos',
+        ativaEmOutro ? { cursinhoId: e.cursinhoId } : 'cursinho-novo',
         roleId ? [roleId] : [],
       );
       await guardarFuncoes(m, e.collaboratorId, e.funcoesAnterioresIds);

@@ -382,7 +382,8 @@ export class CollaboratorService extends BaseService<Collaborator> {
         throw await this.ativaEmOutroCursinho(user.id, collaborator.id, m);
       }
       if (!ativar) {
-        // D6: guarda e tira SÓ as funções deste cursinho; a de plataforma fica
+        // D6: guarda e tira as funções deste cursinho; a de plataforma fica,
+        // menos a base que gerencia o cursinho (075/05)
         user.roles = (await this.repository.inativar(
           m,
           alvo,
