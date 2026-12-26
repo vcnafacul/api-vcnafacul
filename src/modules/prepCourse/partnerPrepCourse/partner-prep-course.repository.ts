@@ -80,10 +80,8 @@ export class PartnerPrepCourseRepository extends BaseRepository<PartnerPrepCours
     return await this.repository
       .createQueryBuilder('partner_prep_course')
       .innerJoinAndSelect('partner_prep_course.geo', 'geo')
-      .innerJoinAndSelect(
-        'partner_prep_course.representative',
-        'representative',
-      )
+      // cursinho pode não ter representante (tickets/075 01)
+      .leftJoinAndSelect('partner_prep_course.representative', 'representative')
       .where('partner_prep_course.id = :id', { id })
       .getOne();
   }
@@ -109,7 +107,7 @@ export class PartnerPrepCourseRepository extends BaseRepository<PartnerPrepCours
           'geo.state',
           'geo.phone',
         ])
-        .innerJoin('partner_prep_course.representative', 'representative')
+        .leftJoin('partner_prep_course.representative', 'representative')
         .addSelect(['representative.id', 'representative.email'])
         .orderBy('partner_prep_course.createdAt', 'DESC')
         .skip((page - 1) * limit)
@@ -168,7 +166,7 @@ export class PartnerPrepCourseRepository extends BaseRepository<PartnerPrepCours
         'geo.state',
         'geo.phone',
       ])
-      .innerJoin('partner_prep_course.representative', 'representative')
+      .leftJoin('partner_prep_course.representative', 'representative')
       .addSelect(['representative.id', 'representative.email'])
       .where({ id })
       .getOne();
