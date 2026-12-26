@@ -724,6 +724,14 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
     const existingCollaborador =
       await this.collaboratorRepository.findAnyByUserId(user.id);
     recusarRepresentanteInativo(existingCollaborador);
+    // tickets/077 02: ativa em outro e inativa neste — o `force` moveria a
+    // ativa para cá, e o cursinho ficaria com dois vínculos da mesma pessoa
+    recusarRepresentanteInativo(
+      await this.collaboratorRepository.findOneByUserIdAndPrepCourse(
+        user.id,
+        id,
+      ),
+    );
 
     // Verificar se o colaborador já está associado a outro cursinho
     if (

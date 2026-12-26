@@ -31,6 +31,7 @@ describe('CollaboratorService — photo handling', () => {
     reativar: jest.Mock;
     naTravaDoUsuario: jest.Mock;
     representanteDoCursinho: jest.Mock;
+    vinculosDoUsuario: jest.Mock;
     deixarDeSerRepresentante: jest.Mock;
   };
   let partnerPrepCourseService: { getByUserId: jest.Mock };
@@ -61,6 +62,7 @@ describe('CollaboratorService — photo handling', () => {
       inativar: jest.fn().mockResolvedValue([]),
       representanteDoCursinho: jest.fn().mockResolvedValue('rep'),
       deixarDeSerRepresentante: jest.fn().mockResolvedValue(false),
+      vinculosDoUsuario: jest.fn().mockResolvedValue([]),
       // devolve os perfis que ficaram — aqui, só os pedidos
       reativar: jest.fn(async (_m, _e, ids: string[]) =>
         ids.length
@@ -738,6 +740,43 @@ describe('CollaboratorService — photo handling', () => {
       expect(repository.inativar).not.toHaveBeenCalled();
     });
 
+    describe('ativa em outro cursinho (077/02)', () => {
+      beforeEach(() =>
+        repository.findOneParaAtivacao.mockResolvedValue(
+          colaborador({ actived: false }),
+        ),
+      );
+
+      it('⚠️ reativar → 409, sem gravar nem log', async () => {
+        repository.vinculosDoUsuario.mockResolvedValue([
+          { id: 'c-1', cursinhoId: 'cursinho-A', ativo: false },
+          { id: 'c-2', cursinhoId: 'cursinho-B', ativo: true },
+        ]);
+        const e = await erro(service.changeActive('c-1', 'gestor', true));
+        expect(e.getStatus()).toBe(409);
+        expect(e.message).toBe(
+          'Esta pessoa já é colaboradora ativa de outro cursinho.',
+        );
+        expect(repository.reativar).not.toHaveBeenCalled();
+        expect(logPartnerRepository.create).not.toHaveBeenCalled();
+      });
+
+      it('o índice recusou (vínculo gravado sem a trava) → o mesmo 409', async () => {
+        repository.reativar.mockRejectedValue({ code: 'ER_DUP_ENTRY' });
+        const e = await erro(service.changeActive('c-1', 'gestor', true));
+        expect(e.getStatus()).toBe(409);
+      });
+
+      it('inativa também no outro: reativa', async () => {
+        repository.vinculosDoUsuario.mockResolvedValue([
+          { id: 'c-1', cursinhoId: 'cursinho-A', ativo: false },
+          { id: 'c-2', cursinhoId: 'cursinho-B', ativo: false },
+        ]);
+        const r = await service.changeActive('c-1', 'gestor', true);
+        expect(r.actived).toBe(true);
+      });
+    });
+
     it('⚠️ 077/04: o alvo virou representante entre a leitura e a trava → 403, sem gravar', async () => {
       repository.findOneParaAtivacao.mockResolvedValue(colaborador());
       repository.representanteDoCursinho
@@ -851,6 +890,7 @@ describe('CollaboratorService — photo handling', () => {
       expect(repo().excluir).toHaveBeenCalledWith({
         collaboratorId: 'c-1',
         userId: 'u-1',
+        cursinhoId: 'cursinho-A',
         roleId: null,
         funcoesAnterioresIds: ['r-prof'],
         excluidoPorId: 'gestor',

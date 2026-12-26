@@ -74,3 +74,39 @@ export function funcoesEmTexto(nomes: string[], aspas = false): string {
   if (n.length <= 1) return n[0] ?? '';
   return `${n.slice(0, -1).join(', ')} e ${n[n.length - 1]}`;
 }
+
+/** Por que um vínculo que a pessoa já tem impede o novo (tickets/077 02). */
+export type ImpedimentoDoVinculo =
+  | 'ativa-aqui'
+  | 'ativa-em-outro'
+  | 'inativa-aqui';
+
+/**
+ * Inativa em **outro** cursinho não impede. Ativa em outro vem antes de inativa
+ * aqui: mandar reativar não adiantaria, a reativação também seria recusada.
+ */
+export function impedimentoDoVinculo(
+  vinculos: { cursinhoId: string | null; ativo: boolean }[],
+  cursinhoId: string,
+): ImpedimentoDoVinculo | null {
+  const aqui = vinculos.filter((v) => v.cursinhoId === cursinhoId);
+  if (aqui.some((v) => v.ativo)) return 'ativa-aqui';
+  if (vinculos.some((v) => v.ativo)) return 'ativa-em-outro';
+  return aqui.length ? 'inativa-aqui' : null;
+}
+
+export const IMPEDIMENTO_AO_CONVIDAR: Record<ImpedimentoDoVinculo, string> = {
+  'ativa-aqui': 'Esta pessoa já é colaboradora deste cursinho.',
+  'ativa-em-outro':
+    'Esta pessoa já é colaboradora ativa de outro cursinho e não pode ser convidada no momento.',
+  'inativa-aqui':
+    'Esta pessoa já é colaboradora deste cursinho e está inativa. Reative-a na lista de colaboradores.',
+};
+
+export const IMPEDIMENTO_AO_ACEITAR: Record<ImpedimentoDoVinculo, string> = {
+  'ativa-aqui': 'Você já é colaborador deste cursinho.',
+  'ativa-em-outro':
+    'Você já é colaborador ativo de outro cursinho e não pode aceitar este convite no momento.',
+  'inativa-aqui':
+    'Seu cadastro de colaborador neste cursinho está inativo. Peça à coordenação para reativá-lo.',
+};

@@ -39,11 +39,20 @@ const contato = (l: LinhaDeContato): ContatoDoColaborador => ({
 export interface ExclusaoDoColaborador {
   collaboratorId: string;
   userId: string;
+  /** O cursinho que exclui. */
+  cursinhoId: string;
   /** O perfil que a pessoa recebe; `null` = sai sem perfil (tickets/066 05a). */
   roleId: string | null;
   /** As funções do cursinho que ela tinha — as "funções que tinha" dos ex-membros. */
   funcoesAnterioresIds: string[];
   excluidoPorId: string;
+}
+
+/** Um vínculo não excluído da pessoa — ver `vinculosDoUsuario`. */
+export interface VinculoDoUsuario {
+  id: string;
+  cursinhoId: string | null;
+  ativo: boolean;
 }
 
 @Injectable()
@@ -75,6 +84,9 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
         // tickets/066: LEFT — o colaborador inativado (sem perfil, na fase 2)
         // não pode sumir da tela em que o gestor o reativa
         .leftJoinAndSelect('user.roles', 'role')
+        // de que cursinho é cada função (tickets/077 02)
+        .leftJoin('role.partnerPrepCourse', 'rolePrep')
+        .addSelect('rolePrep.id')
         .getMany(),
       this.repository
         .createQueryBuilder('entity')
@@ -187,13 +199,18 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
    * meio deixaria alguém sem cursinho e com a função de colaborador.
    */
   async excluir(e: ExclusaoDoColaborador): Promise<void> {
-    await this._entityManager.transaction(async (m) => {
+    await this.naTravaDoUsuario(e.userId, async (m) => {
       // tickets/066 07c (D6): sai todo perfil de cursinho; fica o de
-      // plataforma, mais o recomendado escolhido
+      // plataforma, mais o recomendado escolhido.
+      // ⚠️ tickets/077 02: se a pessoa está ativa em outro cursinho, as funções
+      // de lá não são deste para tirar.
+      const ativaEmOutro = (await this.vinculosDoUsuario(e.userId, m)).some(
+        (v) => v.ativo && v.cursinhoId !== e.cursinhoId,
+      );
       await gravarPerfisNoEscopo(
         m,
         e.userId,
-        'cursinhos',
+        ativaEmOutro ? { cursinhoId: e.cursinhoId } : 'cursinhos',
         e.roleId ? [e.roleId] : [],
       );
       await guardarFuncoes(m, e.collaboratorId, e.funcoesAnterioresIds);
@@ -296,6 +313,23 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
       linhas.map((l) => [`${l.userId}:${l.cursinhoId}`, l.id]),
     );
     return (userId, cursinhoId) => ids.get(`${userId}:${cursinhoId}`) ?? null;
+  }
+
+  /**
+   * Os vínculos não excluídos da pessoa (tickets/077 02): no máximo um ativo, e
+   * inativos em outros cursinhos. Sem carregar mais nada.
+   */
+  async vinculosDoUsuario(
+    userId: string,
+    m: EntityManager = this._entityManager,
+  ): Promise<VinculoDoUsuario[]> {
+    const linhas: { id: string; cursinhoId: string | null; ativo: number }[] =
+      await m.query(
+        `SELECT id, partner_prep_course_id AS cursinhoId, actived AS ativo
+         FROM collaborators WHERE user_id = ? AND deleted_at IS NULL`,
+        [userId],
+      );
+    return linhas.map((l) => ({ ...l, ativo: !!Number(l.ativo) }));
   }
 
   /** O cursinho do colaborador (id), sem carregar mais nada. */

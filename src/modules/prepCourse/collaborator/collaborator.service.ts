@@ -15,7 +15,10 @@ import { BaseService } from 'src/shared/modules/base/base.service';
 import { GetAllOutput } from 'src/shared/modules/base/interfaces/get-all.output';
 import { ExMembroDtoOutput } from './dtos/ex-membro.dto.output';
 import { CacheService } from 'src/shared/modules/cache/cache.service';
-import { chaveDosColaboradoresDoCursinho } from './cache-dos-colaboradores';
+import {
+  chaveDoDashboardDoColaborador,
+  chaveDosColaboradoresDoCursinho,
+} from './cache-dos-colaboradores';
 import {
   DadosPessoaisDoColaborador,
   dadosPessoaisDoUsuario,
@@ -122,7 +125,10 @@ export class CollaboratorService extends BaseService<Collaborator> {
         email: c.user.email,
         phone: c.phone,
         // tickets/066: a lista (vazia: inativo/sem perfil)
-        roles: perfisParaSaida(c.user.roles),
+        // 077/02: sem as funções que a pessoa tem em outro cursinho
+        roles: perfisParaSaida(
+          semOutrosCursinhos(c.user.roles, partnerPrepCourse.id),
+        ),
         lastAccess: c.user.lastAccess,
       },
     }));
@@ -268,6 +274,9 @@ export class CollaboratorService extends BaseService<Collaborator> {
    * - `actived` é a intenção explícita; sem ele, alterna (o client antigo).
    *   Pedir o estado que já está não muda nada.
    *
+   * - tickets/077 02: quem está ativo em outro cursinho não é reativado aqui
+   *   (409) — cada pessoa é colaboradora ativa de um só.
+   *
    * ⚠️ Ordem das gravações: se a segunda falhar, repetir a ação conserta —
    * a função guardada só é apagada depois de devolvida.
    */
@@ -346,7 +355,7 @@ export class CollaboratorService extends BaseService<Collaborator> {
     let devolvidas: Role[] = [];
     let jaEstava: Collaborator | null = null;
     let eraRepresentante = false;
-    await this.repository.naTravaDoUsuario(user.id, async (m) => {
+    const gravar = async (m: EntityManager) => {
       const agora = await this.repository.findOneParaAtivacao(
         collaborator.id,
         m,
@@ -363,6 +372,14 @@ export class CollaboratorService extends BaseService<Collaborator> {
         return;
       }
       await recusarSe(agora, m);
+      if (
+        ativar &&
+        (await this.repository.vinculosDoUsuario(user.id, m)).some(
+          (v) => v.ativo && v.id !== collaborator.id,
+        )
+      ) {
+        throw ativaEmOutroCursinho();
+      }
       if (!ativar) {
         // D6: guarda e tira SÓ as funções deste cursinho; a de plataforma fica
         user.roles = (await this.repository.inativar(
@@ -388,7 +405,16 @@ export class CollaboratorService extends BaseService<Collaborator> {
           funcaoRestaurada = true;
         }
       }
-    });
+    };
+    try {
+      await this.repository.naTravaDoUsuario(user.id, gravar);
+    } catch (erro) {
+      // quem grava vínculo sem a trava (trocar o representante): o índice único
+      // recusa, e a mensagem é a mesma
+      throw (erro as { code?: string })?.code === 'ER_DUP_ENTRY'
+        ? ativaEmOutroCursinho()
+        : erro;
+    }
     if (jaEstava) return this.resultadoDaAtivacao(jaEstava, false);
     collaborator.actived = ativar;
 
@@ -480,6 +506,7 @@ export class CollaboratorService extends BaseService<Collaborator> {
     await this.repository.excluir({
       collaboratorId: collaborator.id,
       userId: user.id,
+      cursinhoId: cursinho.id,
       roleId: role?.id ?? null,
       funcoesAnterioresIds: funcoesAnteriores.map((r) => r.id),
       excluidoPorId: quemPedeId,
@@ -556,7 +583,9 @@ export class CollaboratorService extends BaseService<Collaborator> {
     return {
       id: c.id,
       actived: c.actived,
-      roles: perfisParaSaida(c.user.roles),
+      roles: perfisParaSaida(
+        semOutrosCursinhos(c.user.roles, c.partnerPrepCourse?.id),
+      ),
       funcaoRestaurada,
     };
   }
@@ -646,11 +675,12 @@ export class CollaboratorService extends BaseService<Collaborator> {
     await this.collaboratorFrenteRepository.createMany(entities);
 
     // Invalidate collaborator dashboard cache
-    const collaborator = await this.repository.findOneBy({
-      id: collaboratorId,
-    });
-    if (collaborator?.user?.id) {
-      await this.cache.del(`dashboard:collab:${collaborator.user.id}`);
+    const cursinhoId =
+      await this.repository.cursinhoDoColaborador(collaboratorId);
+    if (cursinhoId) {
+      await this.cache.del(
+        chaveDoDashboardDoColaborador(collaboratorId, cursinhoId),
+      );
     }
   }
 
@@ -801,6 +831,25 @@ function funcoesGuardadas(c: Collaborator): Role[] {
 /** Para a escalada: as funções guardadas (a coluna única saiu no 09c). */
 function paraEscalada(c: Collaborator): Role[] {
   return funcoesGuardadas(c);
+}
+
+const ativaEmOutroCursinho = () =>
+  new HttpException(
+    'Esta pessoa já é colaboradora ativa de outro cursinho.',
+    HttpStatus.CONFLICT,
+  );
+
+/**
+ * As funções que o cursinho pode ver: as dele e as de plataforma. As de outro
+ * cursinho não são da conta dele (tickets/077 02).
+ */
+function semOutrosCursinhos(
+  roles: Role[] | undefined,
+  cursinhoId: string | undefined,
+): Role[] {
+  return (roles ?? []).filter(
+    (r) => !r.partnerPrepCourse || r.partnerPrepCourse.id === cursinhoId,
+  );
 }
 
 /** As funções de `roles` que são do cursinho `cursinhoId`. */

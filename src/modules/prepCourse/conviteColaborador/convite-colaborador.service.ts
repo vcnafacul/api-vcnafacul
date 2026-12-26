@@ -30,6 +30,9 @@ import {
   normalizarEmail,
   situacaoDoConvite,
   VALIDADE_DO_CONVITE_MS,
+  impedimentoDoVinculo,
+  IMPEDIMENTO_AO_ACEITAR,
+  IMPEDIMENTO_AO_CONVIDAR,
 } from './convite-colaborador.regras';
 import { ConviteDtoOutput } from './dtos/convite.output.dto';
 import { ConvitePorTokenDtoOutput } from './dtos/convite-por-token.output.dto';
@@ -86,21 +89,19 @@ export class ConviteColaboradorService {
     await this.semEscalada(quemPedeId, roles);
 
     /*
-      ⚠️ **"Outro cursinho = Não"**, decidido 2026-09-24. Com `Collaborator` 1:1
-      com `User` (UNIQUE em `user_id`), não há como distinguir quem saiu de
-      quem está — então qualquer linha em outro cursinho bloqueia. A série
-      `desligamento-de-colaborador` troca isto por "vínculo ATIVO".
+      ⚠️ Outro cursinho só bloqueia se a pessoa está **ativa** nele
+      (tickets/077 02). Neste cursinho qualquer vínculo bloqueia: a inativa é
+      reativada, para não ter dois vínculos no mesmo lugar.
     */
     const usuario = await this.userService.findOneBy({ email });
     if (usuario) {
-      const colaborador = await this.collaboratorRepository.findAnyByUserId(
-        usuario.id,
+      const impedimento = impedimentoDoVinculo(
+        await this.collaboratorRepository.vinculosDoUsuario(usuario.id),
+        cursinho.id,
       );
-      if (colaborador) {
+      if (impedimento) {
         throw new HttpException(
-          colaborador.partnerPrepCourse?.id === cursinho.id
-            ? 'Esta pessoa já é colaboradora deste cursinho.'
-            : 'Esta pessoa já está vinculada a outro cursinho e não pode ser convidada no momento.',
+          IMPEDIMENTO_AO_CONVIDAR[impedimento],
           HttpStatus.CONFLICT,
         );
       }
@@ -373,16 +374,7 @@ export class ConviteColaboradorService {
       ⚠️ **De novo, e não só no convite**: a pessoa pode ter virado
       colaboradora de outro cursinho entre o convite e o aceite.
     */
-    const colaborador =
-      await this.collaboratorRepository.findAnyByUserId(userId);
-    if (colaborador) {
-      throw new HttpException(
-        colaborador.partnerPrepCourse?.id === convite.partnerPrepCourseId
-          ? 'Você já é colaborador deste cursinho.'
-          : 'Você já está vinculado a outro cursinho e não pode aceitar este convite no momento.',
-        HttpStatus.CONFLICT,
-      );
-    }
+    await this.recusarSeImpedido(userId, convite.partnerPrepCourseId);
 
     try {
       await this.dataSource.transaction((manager) =>
@@ -523,6 +515,10 @@ export class ConviteColaboradorService {
    *
    * ⚠️ O convite é marcado `aceito` **condicionado a `pendente`**: dois
    * aceites em paralelo, o segundo não acha mais o pendente e não escreve.
+   *
+   * ⚠️ Trava o usuário **antes** e confere os vínculos de novo (tickets/077
+   * 02): o índice único não barra um segundo vínculo no mesmo cursinho quando o
+   * primeiro está inativo. É a mesma trava de ativar, inativar e excluir.
    */
   private async vincular(
     manager: EntityManager,
@@ -530,6 +526,10 @@ export class ConviteColaboradorService {
     userId: string,
     dados: Parameters<typeof dadosPessoaisDoUsuario>[0],
   ): Promise<void> {
+    await manager.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [
+      userId,
+    ]);
+    await this.recusarSeImpedido(userId, convite.partnerPrepCourseId, manager);
     const { affected } = await manager
       .getRepository(ConviteColaborador)
       .update(
@@ -554,7 +554,8 @@ export class ConviteColaboradorService {
     );
     // tickets/066 07b (D6): as funções do convite entram; quem já tinha
     // perfil de plataforma fica com ele. Perfil de QUALQUER cursinho sai: quem
-    // aceita não é colaborador de nenhum (conferido antes).
+    // aceita não é colaborador ativo de nenhum (conferido antes). As funções de
+    // um vínculo inativo estão guardadas nele, e não aqui.
     await gravarPerfisNoEscopo(
       manager,
       userId,
@@ -563,11 +564,28 @@ export class ConviteColaboradorService {
     );
   }
 
-  /** ⚠️ `UNIQUE (user_id)` em `collaborators` fecha a corrida com outro aceite. */
+  private async recusarSeImpedido(
+    userId: string,
+    cursinhoId: string,
+    manager?: EntityManager,
+  ): Promise<void> {
+    const impedimento = impedimentoDoVinculo(
+      await this.collaboratorRepository.vinculosDoUsuario(userId, manager),
+      cursinhoId,
+    );
+    if (impedimento) {
+      throw new HttpException(
+        IMPEDIMENTO_AO_ACEITAR[impedimento],
+        HttpStatus.CONFLICT,
+      );
+    }
+  }
+
+  /** ⚠️ O índice único do colaborador ativo fecha a corrida com outro vínculo. */
   private traduzirCorrida(erro: unknown): unknown {
     return (erro as { code?: string })?.code === 'ER_DUP_ENTRY'
       ? new HttpException(
-          'Você já é colaborador de um cursinho.',
+          'Você já é colaborador ativo de um cursinho.',
           HttpStatus.CONFLICT,
         )
       : erro;

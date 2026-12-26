@@ -10,7 +10,7 @@ const EM_7_DIAS = () => new Date(Date.now() + 7 * 864e5);
 const montar = (
   opcoes: {
     usuario?: unknown;
-    colaborador?: unknown;
+    vinculos?: { cursinhoId: string; ativo: boolean }[];
     funcao?: unknown;
     vigente?: unknown;
     convite?: unknown;
@@ -75,7 +75,7 @@ const montar = (
     { findOneByUserId: jest.fn().mockResolvedValue(CURSINHO) } as any,
     userService as any,
     {
-      findAnyByUserId: jest.fn().mockResolvedValue(opcoes.colaborador ?? null),
+      vinculosDoUsuario: jest.fn().mockResolvedValue(opcoes.vinculos ?? []),
       nomesNoCursinho: jest.fn(
         // diferente do nome da conta (tickets/074 06)
         async (ids: string[]) => new Map(ids.map((id) => [id, 'Nina Lima'])),
@@ -238,7 +238,7 @@ describe('ConviteColaboradorService.criar', () => {
   it('já é colaboradora DESTE cursinho: 409', async () => {
     const { service } = montar({
       usuario: { id: 'u-ana' },
-      colaborador: { partnerPrepCourse: { id: 'c1' } },
+      vinculos: [{ cursinhoId: 'c1', ativo: true }],
     });
 
     const erro = await erroDe(service.criar('gestor', 'ana@x.com', ['r1']));
@@ -246,17 +246,44 @@ describe('ConviteColaboradorService.criar', () => {
     expect(erro?.message).toBe('Esta pessoa já é colaboradora deste cursinho.');
   });
 
-  it('⚠️ vinculada a OUTRO cursinho: 409 — "outro cursinho = Não"', async () => {
+  it('⚠️ ATIVA em outro cursinho: 409, mesmo que inativa neste', async () => {
     const { service } = montar({
       usuario: { id: 'u-ana' },
-      colaborador: { partnerPrepCourse: { id: 'c2' }, actived: false },
+      vinculos: [
+        { cursinhoId: 'c1', ativo: false },
+        { cursinhoId: 'c2', ativo: true },
+      ],
     });
 
     const erro = await erroDe(service.criar('gestor', 'ana@x.com', ['r1']));
 
     expect(erro?.message).toBe(
-      'Esta pessoa já está vinculada a outro cursinho e não pode ser convidada no momento.',
+      'Esta pessoa já é colaboradora ativa de outro cursinho e não pode ser convidada no momento.',
     );
+  });
+
+  it('⚠️ inativa em outro cursinho: convida (077/02)', async () => {
+    const { service, emailService } = montar({
+      usuario: { id: 'u-ana', firstName: 'Ana' },
+      vinculos: [{ cursinhoId: 'c2', ativo: false }],
+    });
+
+    await service.criar('gestor', 'ana@x.com', ['r1']);
+
+    expect(emailService.sendConviteColaborador).toHaveBeenCalledTimes(1);
+  });
+
+  it('⚠️ inativa NESTE cursinho: 409 mandando reativar (077/02)', async () => {
+    const { service, emailService } = montar({
+      usuario: { id: 'u-ana' },
+      vinculos: [{ cursinhoId: 'c1', ativo: false }],
+    });
+
+    const erro = await erroDe(service.criar('gestor', 'ana@x.com', ['r1']));
+
+    expect(erro?.getStatus()).toBe(409);
+    expect(erro?.message).toContain('Reative-a na lista de colaboradores');
+    expect(emailService.sendConviteColaborador).not.toHaveBeenCalled();
   });
 
   it('⚠️ função de outro cursinho ou da plataforma: 400', async () => {
