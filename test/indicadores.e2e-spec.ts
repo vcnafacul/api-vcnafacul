@@ -20,7 +20,6 @@ import { preencherFotos } from 'src/modules/prepCourse/indicadores/preencher-fot
 import { CalculoDosIndicadores } from 'src/modules/prepCourse/indicadores/calculo-dos-indicadores';
 import { InscriptionCourseService } from 'src/modules/prepCourse/InscriptionCourse/inscription-course.service';
 import { LogPartnerRepository } from 'src/modules/prepCourse/partnerPrepCourse/log-partner/log-partner.repository';
-import { PartnerPrepCourseService } from 'src/modules/prepCourse/partnerPrepCourse/partner-prep-course.service';
 import { StatusApplication } from 'src/modules/prepCourse/studentCourse/enums/stastusApplication';
 import { StudentCourseRepository } from 'src/modules/prepCourse/studentCourse/student-course.repository';
 import { StudentCourseService } from 'src/modules/prepCourse/studentCourse/student-course.service';
@@ -43,6 +42,7 @@ import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import createFakeDocxBase64 from './utils/createFakeDocxBase64';
 import { createNestAppTest } from './utils/createNestAppTest';
 import { atualizarComPerfil } from './utils/gravacao-dupla';
+import { criarCursinhoComRepresentante } from './utils/cursinho';
 
 jest.mock('src/shared/services/email/email.service');
 jest.mock('src/shared/services/blob/blob-service.ts');
@@ -61,7 +61,6 @@ describe('Indicadores do cursinho (e2e)', () => {
   let userRepository: UserRepository;
   let roleService: RoleService;
   let geoService: GeoService;
-  let partnerService: PartnerPrepCourseService;
   let periodService: CoursePeriodService;
   let classService: ClassService;
   let inscriptionService: InscriptionCourseService;
@@ -96,7 +95,6 @@ describe('Indicadores do cursinho (e2e)', () => {
     userRepository = mod.get(UserRepository);
     roleService = mod.get(RoleService);
     geoService = mod.get(GeoService);
-    partnerService = mod.get(PartnerPrepCourseService);
     periodService = mod.get(CoursePeriodService);
     classService = mod.get(ClassService);
     inscriptionService = mod.get(InscriptionCourseService);
@@ -157,10 +155,7 @@ describe('Indicadores do cursinho (e2e)', () => {
     await userService.create(userDto);
     const user = await userRepository.findOneBy({ email: userDto.email });
     await atualizarComPerfil(userRepository, user, await papel(permissoes));
-    const cursinho = await partnerService.create(
-      { geoId: geo.id, representative: user.id },
-      user.id,
-    );
+    const cursinho = await criarCursinhoComRepresentante(app, geo.id, user.id);
     const bearer = `Bearer ${await jwt.signAsync({ user: { id: user.id } }, { expiresIn: '2h' })}`;
     const inscricao = await inscriptionService.create(
       CreateInscriptionCourseDTOInputFaker(),

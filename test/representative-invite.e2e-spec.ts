@@ -25,6 +25,7 @@ import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import { inserirColaborador } from './utils/colaborador';
 import { createNestAppTest } from './utils/createNestAppTest';
 import { atualizarComPerfil } from './utils/gravacao-dupla';
+import { criarCursinhoComRepresentante } from './utils/cursinho';
 
 jest.mock('src/shared/services/email/email.service');
 jest.mock('src/shared/services/blob/blob-service.ts');
@@ -122,16 +123,13 @@ describe('Convite de representante (e2e)', () => {
   }, 30000);
 
   const novoGeo = () => geoService.create(CreateGeoDTOInputFaker());
-  /** Cursinho com representante (caminho antigo), um gestor e um professor. */
+  /** Cursinho com representante já definido, um gestor e um professor. */
   const novoCursinho = async () => {
     const rep = await novoUsuario(
       await roleService.findOneBy({ name: 'admin' }),
     );
     const geo = await novoGeo();
-    const { id } = await cursinhos.create(
-      { geoId: geo.id, representative: rep.id },
-      rep.id,
-    );
+    const { id } = await criarCursinhoComRepresentante(app, geo.id, rep.id);
     const funcao = (n: string, permissoes: object) =>
       cursinhos.createRole(
         { name: nome(n), base: false, ...permissoes } as any,
@@ -562,17 +560,11 @@ describe('Convite de representante (e2e)', () => {
       expect(enviado()).not.toHaveBeenCalled();
     }, 30000);
 
-    it('⚠️ a troca pelo caminho antigo cancela o convite em aberto', async () => {
+    it('⚠️ a promoção de um colaborador cancela o convite em aberto', async () => {
       const c = await novoCursinho();
       const pessoa = await novoUsuario();
       await convidar(c, pessoa.email);
-      const r = await chamar(
-        'put',
-        `/partner-prep-course/representative/${c.id}`,
-        admin,
-        { representative: c.gestor },
-      );
-      expect(r.status).toBe(200);
+      expect((await promover(c, c.gestor)).status).toBe(200);
       expect((await aceitar(pessoa.id)).status).toBe(400);
       expect(await representanteDe(c.id)).toBe(c.gestor);
     }, 30000);
@@ -871,6 +863,21 @@ describe('Convite de representante (e2e)', () => {
       });
       expect(semPerfil.status).toBe(400);
       expect(await representanteDe(c.id)).toBe(c.rep);
+    }, 30000);
+
+    it('⚠️ corpo antigo: sem perfis → 400; `force` não traz quem é de fora', async () => {
+      const [c, outro] = [await novoCursinho(), await novoCursinho()];
+      const pessoa = await novoUsuario();
+      await membro(outro.id, pessoa.id);
+      const antigo = await promover(c, c.gestor, {
+        roleIds: undefined,
+        force: true,
+      });
+      expect(antigo.status).toBe(400);
+      expect((await promover(c, pessoa.id, { force: true })).status).toBe(409);
+      expect(await representanteDe(c.id)).toBe(c.rep);
+      const daqui = (await colaboradores(c.id)).map((x) => x.userId).sort();
+      expect(daqui).toEqual([c.rep, c.gestor].sort());
     }, 30000);
 
     it('⚠️ aceite e promoção ao mesmo tempo: um representante só, sem erro 500', async () => {

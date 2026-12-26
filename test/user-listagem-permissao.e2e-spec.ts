@@ -21,6 +21,7 @@ import { PartnerPrepCourseService } from 'src/modules/prepCourse/partnerPrepCour
 import { StatusApplication } from 'src/modules/prepCourse/studentCourse/enums/stastusApplication';
 import { CreateGeoDTOInputFaker } from './faker/create-geo.dto.input.faker';
 import { atualizarComPerfil } from './utils/gravacao-dupla';
+import { criarCursinhoComRepresentante } from './utils/cursinho';
 
 jest.mock('src/shared/services/email/email.service');
 jest.mock('src/shared/services/webhooks/discord.ts');
@@ -138,9 +139,7 @@ describe('GET /user e GET /user/:id — permissão (e2e)', () => {
       ...CreateGeoDTOInputFaker(),
       status: 1,
     } as any);
-    await app
-      .get(PartnerPrepCourseService)
-      .create({ geoId: geo.id, representative: dono.id } as any, dono.id);
+    await criarCursinhoComRepresentante(app, geo.id, dono.id);
     const cursinho = await app
       .get(PartnerPrepCourseService)
       .getByUserId(dono.id);

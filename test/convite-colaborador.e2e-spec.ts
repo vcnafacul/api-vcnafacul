@@ -33,6 +33,7 @@ import { CreateGeoDTOInputFaker } from './faker/create-geo.dto.input.faker';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import { createNestAppTest } from './utils/createNestAppTest';
 import { perfilPrincipal } from 'src/modules/user/perfis';
+import { criarCursinhoComRepresentante } from './utils/cursinho';
 
 jest.mock('src/shared/services/email/email.service');
 jest.mock('src/shared/services/blob/blob-service.ts');
@@ -128,10 +129,7 @@ describe('Convite de colaborador (e2e)', () => {
     );
 
     const geo = await geoService.create(CreateGeoDTOInputFaker());
-    await partnerPrepCourseService.create(
-      { geoId: geo.id, representative: admin.id },
-      admin.id,
-    );
+    await criarCursinhoComRepresentante(app, geo.id, admin.id);
     const funcao = await partnerPrepCourseService.createRole(
       { name: `Professor ${Date.now()}`, base: false } as any,
       admin.id,

@@ -50,6 +50,7 @@ import { copiarDadosPessoais } from 'scripts/matricula-copiar-dados-pessoais';
 import * as certificado from 'src/modules/prepCourse/studentCourse/utils/create-enrollment-certificate';
 import { createNestAppTest } from './utils/createNestAppTest';
 import { atualizarComPerfil } from './utils/gravacao-dupla';
+import { criarCursinhoComRepresentante } from './utils/cursinho';
 
 // Mock the EmailService globally
 jest.mock('src/shared/services/email/email.service');
@@ -224,11 +225,9 @@ describe('StudentCourse (e2e)', () => {
     const geo = await geoService.create(CreateGeoDTOInputFaker());
     const representative = await createUserRepresentative();
 
-    const partnerPrepCourse = await partnerPrepCourseService.create(
-      {
-        geoId: geo.id,
-        representative: representative.id,
-      },
+    const partnerPrepCourse = await criarCursinhoComRepresentante(
+      app,
+      geo.id,
       representative.id,
     );
     partnerPrepCourse.geo = {
@@ -773,13 +772,7 @@ describe('StudentCourse (e2e)', () => {
       email: representativeDTO.email,
     });
 
-    await partnerPrepCourseService.create(
-      {
-        geoId: geo.id,
-        representative: representative.id,
-      },
-      representative.id,
-    );
+    await criarCursinhoComRepresentante(app, geo.id, representative.id);
 
     const userDto = CreateUserDtoInputFaker();
     await userService.create(userDto);
@@ -809,13 +802,7 @@ describe('StudentCourse (e2e)', () => {
       email: representativeDTO.email,
     });
 
-    await partnerPrepCourseService.create(
-      {
-        geoId: geo.id,
-        representative: representative.id,
-      },
-      representative.id,
-    );
+    await criarCursinhoComRepresentante(app, geo.id, representative.id);
 
     const inscriptionCourseDto = CreateInscriptionCourseDTOInputFaker();
     const inscription = await inscriptionCourseService.create(
@@ -851,13 +838,7 @@ describe('StudentCourse (e2e)', () => {
       email: representativeDTO.email,
     });
 
-    await partnerPrepCourseService.create(
-      {
-        geoId: geo.id,
-        representative: representative.id,
-      },
-      representative.id,
-    );
+    await criarCursinhoComRepresentante(app, geo.id, representative.id);
 
     const inscriptionCourseDto = CreateInscriptionCourseDTOInputFaker();
     const inscriptin = await inscriptionCourseService.create(

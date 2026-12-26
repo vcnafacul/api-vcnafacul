@@ -1,8 +1,5 @@
 import { EntityManager } from 'typeorm';
-import {
-  conferirListaDePerfis,
-  gravarPerfisNoEscopo,
-} from 'src/modules/user/perfis';
+import { conferirListaDePerfis } from 'src/modules/user/perfis';
 import {
   HttpException,
   HttpStatus,
@@ -28,11 +25,7 @@ import { EmailService } from 'src/shared/services/email/email.service';
 import { FormService } from 'src/modules/vcnafacul-form/form/form.service';
 import { createThumbnail } from 'src/utils/createThumbnail';
 import { DataSource } from 'typeorm';
-import { Collaborator } from '../collaborator/collaborator.entity';
-import {
-  dadosPessoaisDoUsuario,
-  nomeDoColaborador,
-} from '../collaborator/dados-pessoais';
+import { nomeDoColaborador } from '../collaborator/dados-pessoais';
 import { CollaboratorRepository } from '../collaborator/collaborator.repository';
 import { PartnerPrepCourseDtoInput } from './dtos/create-partner-prep-course.input.dto';
 import {
@@ -44,7 +37,6 @@ import { LogPartner } from './log-partner/log-partner.entity';
 import { LogPartnerRepository } from './log-partner/log-partner.repository';
 import { PartnerPrepCourse } from './partner-prep-course.entity';
 import { PartnerPrepCourseRepository } from './partner-prep-course.repository';
-import { cancelOpenInvites } from './representative/representative-change';
 import { RepresentativeService } from './representative/representative.service';
 import { RepresentativeInviteDtoOutput } from './representative/dtos/representative-invite.output.dto';
 import { createTermOfUse } from './utils/create-term-of-use';
@@ -88,12 +80,6 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
     dto: PartnerPrepCourseDtoInput,
     userId: string,
   ): Promise<PrepCourseDtoOutput | null | undefined> {
-    if (!dto.representativeEmail === !dto.representative) {
-      throw new HttpException(
-        'Informe o email do representante.',
-        HttpStatus.BAD_REQUEST,
-      );
-    }
     const user = await this.userService.findOneBy({ id: userId });
 
     const existingCourse = await this.repository.findOneBy({
@@ -106,13 +92,10 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
       );
     }
 
-    let convite: RepresentativeInviteDtoOutput | null = null;
-    let partnerPrepCourse: PartnerPrepCourse;
-    if (dto.representativeEmail) {
-      ({ partnerPrepCourse, convite } = await this.criarComConvite(dto, user));
-    } else {
-      partnerPrepCourse = await this.criarComRepresentante(dto, user);
-    }
+    const { partnerPrepCourse, convite } = await this.criarComConvite(
+      dto,
+      user,
+    );
     // Cria form do parceiro no vcnafacul-form (best-effort, não bloqueia criação do cursinho)
     if (partnerPrepCourse) {
       try {
@@ -205,97 +188,6 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
         partnerPrepCourse,
       ),
     };
-  }
-
-  /** O caminho antigo: a conta vira representante na hora. Sai no 075/04. */
-  private async criarComRepresentante(
-    dto: PartnerPrepCourseDtoInput,
-    user: User,
-  ): Promise<PartnerPrepCourse> {
-    let partnerPrepCourse: PartnerPrepCourse = null;
-    const futureRepresentative = await this.userService.findOneBy({
-      id: dto.representative,
-    });
-    if (!futureRepresentative) {
-      throw new HttpException(
-        'Representante nao encontrado',
-        HttpStatus.BAD_REQUEST,
-      );
-    }
-
-    // Verificar se o usuário já é representante de outro cursinho
-    const existingRepresentative = await this.repository.findOneBy({
-      representative: { id: futureRepresentative.id },
-    });
-    if (existingRepresentative && !dto.force) {
-      throw new HttpException(
-        'Usuário já é representante de outro cursinho',
-        HttpStatus.CONFLICT,
-      );
-    }
-
-    // Verificar se o colaborador já está associado a outro cursinho
-    const existingCollaborador =
-      await this.collaboratorRepository.findAnyByUserId(
-        futureRepresentative.id,
-      );
-    recusarRepresentanteInativo(existingCollaborador);
-    if (
-      existingCollaborador &&
-      existingCollaborador.partnerPrepCourse &&
-      !dto.force
-    ) {
-      throw new HttpException(
-        'Representante já cadastrado como colaborador em outro cursinho',
-        HttpStatus.CONFLICT,
-      );
-    }
-    try {
-      await this.dataSource.transaction(async (manager) => {
-        await tirarFuncoesDoCursinhoAntigo(
-          manager,
-          futureRepresentative.id,
-          existingCollaborador,
-        );
-        // Criar o cursinho primeiro
-        partnerPrepCourse = new PartnerPrepCourse();
-        partnerPrepCourse.geoId = dto.geoId;
-        partnerPrepCourse.representative = futureRepresentative;
-
-        // Salvar o cursinho primeiro
-        await manager.getRepository(PartnerPrepCourse).save(partnerPrepCourse);
-
-        // Depois, lidar com o colaborador
-        if (!existingCollaborador) {
-          const collaborator = new Collaborator();
-          collaborator.user = futureRepresentative;
-          Object.assign(
-            collaborator,
-            dadosPessoaisDoUsuario(futureRepresentative),
-          );
-          collaborator.description = 'Representante Cursinho';
-          collaborator.partnerPrepCourse = {
-            id: partnerPrepCourse.id,
-          } as PartnerPrepCourse;
-          await manager.getRepository(Collaborator).save(collaborator);
-        } else {
-          // Atualizar colaborador existente para associar ao novo cursinho
-          await manager
-            .getRepository(Collaborator)
-            .update(existingCollaborador.id, {
-              partnerPrepCourse: { id: partnerPrepCourse.id },
-              description: 'Representante Cursinho',
-            });
-        }
-        await registrarCriacaoNoMapa(manager, partnerPrepCourse, user);
-      });
-    } catch (error) {
-      throw new HttpException(
-        `Erro ao criar cursinho parceiro: ${error.message}`,
-        HttpStatus.INTERNAL_SERVER_ERROR,
-      );
-    }
-    return partnerPrepCourse;
   }
 
   async updateLogo(id: string, file: Express.Multer.File) {
@@ -796,150 +688,6 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
     const atual = await this.repository.findOneById(id);
     return (await this.representantesDe([atual]))(atual);
   }
-
-  /** O caminho antigo, sem perfil nem aviso. Sai no 075/04. */
-  async updateRepresentative(
-    id: string,
-    userId: string,
-    forceRepresentative: boolean = false,
-  ): Promise<PrepCourseRepresentativeDtoOutput> {
-    const user = await this.userService.findOneBy({ id: userId });
-    if (!user) {
-      throw new HttpException('Usuário não encontrado', HttpStatus.NOT_FOUND);
-    }
-
-    const existingCollaborador =
-      await this.collaboratorRepository.findAnyByUserId(user.id);
-    recusarRepresentanteInativo(existingCollaborador);
-    // tickets/077 02: ativa em outro e inativa neste — o `force` moveria a
-    // ativa para cá, e o cursinho ficaria com dois vínculos da mesma pessoa
-    const nesteCursinho =
-      await this.collaboratorRepository.findOneByUserIdAndPrepCourse(
-        user.id,
-        id,
-      );
-    if (nesteCursinho && !nesteCursinho.actived) {
-      throw new HttpException(
-        'Esta pessoa está inativa neste cursinho e ativa em outro. Ela precisa ser inativada no outro e reativada aqui antes de se tornar representante.',
-        HttpStatus.CONFLICT,
-      );
-    }
-
-    // Verificar se o colaborador já está associado a outro cursinho
-    if (
-      existingCollaborador &&
-      existingCollaborador.partnerPrepCourse?.id !== id &&
-      !forceRepresentative
-    ) {
-      throw new HttpException(
-        'Representante já cadastrado como colaborador em outro cursinho',
-        HttpStatus.CONFLICT,
-      );
-    }
-
-    const partnerPrepCourse = await this.repository.findOneBy({ id });
-    if (!partnerPrepCourse) {
-      throw new HttpException('Cursinho não encontrado', HttpStatus.NOT_FOUND);
-    }
-
-    try {
-      await this.dataSource.transaction(async (manager) => {
-        if (existingCollaborador?.partnerPrepCourse?.id !== id) {
-          await tirarFuncoesDoCursinhoAntigo(
-            manager,
-            user.id,
-            existingCollaborador,
-          );
-        }
-        const colRepository = manager.getRepository(Collaborator);
-        const partnerRepository = manager.getRepository(PartnerPrepCourse);
-
-        // Primeiro, atualizar o representante do cursinho
-        await partnerRepository.update(
-          { id },
-          { representative: { id: user.id } },
-        );
-        // o aceite de um convite em aberto desfaria esta troca (075/02)
-        await cancelOpenInvites(manager, id);
-
-        // Depois, lidar com o colaborador
-        if (existingCollaborador) {
-          // Se já existe e não está associado a este cursinho, atualizar a associação
-          if (existingCollaborador.partnerPrepCourse?.id !== id) {
-            await colRepository.update(existingCollaborador.id, {
-              partnerPrepCourse: { id },
-              description: 'Representante Cursinho',
-            });
-          }
-        } else {
-          // Criar novo colaborador
-          const collaborator = new Collaborator();
-          collaborator.user = user;
-          Object.assign(collaborator, dadosPessoaisDoUsuario(user));
-          collaborator.partnerPrepCourse = { id } as PartnerPrepCourse;
-          collaborator.description = 'Representante Cursinho';
-          await colRepository.save(collaborator);
-        }
-      });
-
-      this.logger.log(
-        JSON.stringify({
-          event: 'updateRepresentative',
-          status: 'success',
-          partnerId: id,
-          newRepresentativeId: userId,
-          timestamp: new Date().toISOString(),
-        }),
-      );
-
-      const logPartner = new LogPartner();
-      logPartner.partnerId = id;
-      const nome = (
-        await this.collaboratorRepository.nomesNoCursinho([user.id], id)
-      ).get(user.id);
-      logPartner.description = `Representante alterado para ${nome} (${user.email})`;
-      await this.logPartnerRepository.create(logPartner);
-
-      const atual = { id, representative: user } as PartnerPrepCourse;
-      return (await this.representantesDe([atual]))(atual);
-    } catch (error) {
-      this.logger.error(
-        JSON.stringify({
-          event: 'updateRepresentative',
-          status: 'error',
-          partnerId: id,
-          userId,
-          error: error.message,
-          stack: error.stack,
-          timestamp: new Date().toISOString(),
-        }),
-      );
-
-      // Re-throw o erro original se for um HttpException
-      if (error instanceof HttpException) {
-        throw error;
-      }
-
-      throw new HttpException(
-        'Erro ao atualizar representante',
-        HttpStatus.INTERNAL_SERVER_ERROR,
-      );
-    }
-  }
-}
-
-/**
- * tickets/077 01: o inativo não tem cursinho — como representante, receberia
- * 404 em tudo, e num cursinho novo ninguém poderia reativá-lo. Nem com
- * `force`. O 075 troca este caminho pelo convite.
- */
-function recusarRepresentanteInativo(vinculo: Collaborator | null): void {
-  if (vinculo && !vinculo.actived) {
-    throw new HttpException(
-      'Esta pessoa está inativa como colaboradora de um cursinho. Reative-a antes de torná-la representante.',
-      HttpStatus.CONFLICT,
-    );
-  }
 }
 
 /**
@@ -958,23 +706,6 @@ async function registrarCriacaoNoMapa(
   logGeo.geo = cursinho.geo;
   logGeo.user = user;
   await manager.getRepository(LogGeo).save(logGeo);
-}
-
-/**
- * tickets/077 02: o `force` move o vínculo para outro cursinho, e as funções do
- * antigo não vão junto — seguiriam valendo no novo, sem aparecer na lista dele.
- *
- * ⚠️ Primeiro passo da transação: trava o usuário antes do cursinho, na mesma
- * ordem de quem inativa (senão, deadlock).
- */
-async function tirarFuncoesDoCursinhoAntigo(
-  m: EntityManager,
-  userId: string,
-  vinculo: Collaborator | null,
-): Promise<void> {
-  const antigo = vinculo?.partnerPrepCourse?.id;
-  if (!antigo) return;
-  await gravarPerfisNoEscopo(m, userId, { cursinhoId: antigo }, []);
 }
 
 /**

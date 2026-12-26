@@ -314,18 +314,11 @@ export class PartnerPrepCourseController {
     @Param('id') id: string,
     @Body() dto: ChangeRepresentativeDtoInput,
   ) {
-    if (dto.roleIds) {
-      return await this.service.promoteRepresentative(
-        id,
-        dto.representative,
-        dto.roleIds,
-        dto.previousRepresentativeRoleIds,
-      );
-    }
-    return await this.service.updateRepresentative(
+    return await this.service.promoteRepresentative(
       id,
       dto.representative,
-      dto.force,
+      dto.roleIds,
+      dto.previousRepresentativeRoleIds,
     );
   }
 
