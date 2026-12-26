@@ -30,6 +30,8 @@ describe('CollaboratorService — photo handling', () => {
     inativar: jest.Mock;
     reativar: jest.Mock;
     naTravaDoUsuario: jest.Mock;
+    representanteDoCursinho: jest.Mock;
+    deixarDeSerRepresentante: jest.Mock;
   };
   let partnerPrepCourseService: { getByUserId: jest.Mock };
   let userRepository: {
@@ -57,6 +59,8 @@ describe('CollaboratorService — photo handling', () => {
       // 066/07c: a transação só repassa um manager falso
       naTravaDoUsuario: jest.fn(async (_u, fn) => fn({})),
       inativar: jest.fn().mockResolvedValue([]),
+      representanteDoCursinho: jest.fn().mockResolvedValue('rep'),
+      deixarDeSerRepresentante: jest.fn().mockResolvedValue(false),
       // devolve os perfis que ficaram — aqui, só os pedidos
       reativar: jest.fn(async (_m, _e, ids: string[]) =>
         ids.length
@@ -731,6 +735,16 @@ describe('CollaboratorService — photo handling', () => {
         .mockResolvedValueOnce(null);
       const e = await erro(service.changeActive('c-1', 'gestor', false));
       expect(e.getStatus()).toBe(409);
+      expect(repository.inativar).not.toHaveBeenCalled();
+    });
+
+    it('⚠️ 077/04: o alvo virou representante entre a leitura e a trava → 403, sem gravar', async () => {
+      repository.findOneParaAtivacao.mockResolvedValue(colaborador());
+      repository.representanteDoCursinho
+        .mockResolvedValueOnce('rep')
+        .mockResolvedValueOnce('u-1');
+      const e = await erro(service.changeActive('c-1', 'gestor', false));
+      expect(e.getStatus()).toBe(403);
       expect(repository.inativar).not.toHaveBeenCalled();
     });
 

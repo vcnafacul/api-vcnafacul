@@ -131,6 +131,20 @@ export class PartnerPrepCourseRepository extends BaseRepository<PartnerPrepCours
       .getCount();
   }
 
+  /** O representante do cursinho usa esta função? (tickets/077 04) */
+  async representanteUsaFuncao(
+    cursinhoId: string,
+    roleId: string,
+  ): Promise<boolean> {
+    const linhas = await this._entityManager.query(
+      `SELECT 1 AS sim FROM partner_prep_course p
+       JOIN users_roles ur ON ur.user_id = p.representative
+       WHERE p.id = ? AND ur.role_id = ? LIMIT 1`,
+      [cursinhoId, roleId],
+    );
+    return linhas.length > 0;
+  }
+
   /** Existe um cursinho com este id? (tickets/044 — o recorte do monitoramento). */
   async existe(id: string): Promise<boolean> {
     return this.repository

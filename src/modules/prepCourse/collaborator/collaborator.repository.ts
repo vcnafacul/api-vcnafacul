@@ -6,6 +6,7 @@ import { BaseRepository } from 'src/shared/modules/base/base.repository';
 import { GetAllWhereInput } from 'src/shared/modules/base/interfaces/get-all.input';
 import { GetAllOutput } from 'src/shared/modules/base/interfaces/get-all.output';
 import { EntityManager } from 'typeorm';
+import { PartnerPrepCourse } from '../partnerPrepCourse/partner-prep-course.entity';
 import { Role } from 'src/modules/role/role.entity';
 import { gravarPerfisNoEscopo } from 'src/modules/user/perfis';
 import { User } from 'src/modules/user/user.entity';
@@ -246,12 +247,55 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
   }
 
   /** O representante do cursinho (user id). */
-  async representanteDoCursinho(cursinhoId: string): Promise<string | null> {
-    const [r] = await this._entityManager.query(
+  async representanteDoCursinho(
+    cursinhoId: string,
+    m: EntityManager = this._entityManager,
+  ): Promise<string | null> {
+    const [r] = await m.query(
       'SELECT representative AS id FROM partner_prep_course WHERE id = ?',
       [cursinhoId],
     );
     return r?.id ?? null;
+  }
+
+  /**
+   * tickets/077 04: quem é inativado deixa de ser representante — senão iria
+   * para outro cursinho e seguiria representando este. `true` = era.
+   */
+  async deixarDeSerRepresentante(
+    m: EntityManager,
+    e: { userId: string; cursinhoId: string },
+  ): Promise<boolean> {
+    const { affected } = await m
+      .getRepository(PartnerPrepCourse)
+      .createQueryBuilder()
+      .update()
+      .set({ representative: null })
+      .where('id = :cursinhoId AND representative = :userId', e)
+      .execute();
+    return !!affected;
+  }
+
+  /** O vínculo **ativo** (id) de cada pessoa no cursinho dado, ou `null`. */
+  async vinculosAtivosNosCursinhos(
+    pares: { userId: string; cursinhoId: string }[],
+  ): Promise<(userId: string, cursinhoId: string) => string | null> {
+    const linhas = pares.length
+      ? await this.repository
+          .createQueryBuilder('c')
+          .select('c.id', 'id')
+          .addSelect('c.user_id', 'userId')
+          .addSelect('c.partner_prep_course_id', 'cursinhoId')
+          .where('c.user_id IN (:...userIds)', {
+            userIds: [...new Set(pares.map((p) => p.userId))],
+          })
+          .andWhere('c.actived = true')
+          .getRawMany<{ id: string; userId: string; cursinhoId: string }>()
+      : [];
+    const ids = new Map(
+      linhas.map((l) => [`${l.userId}:${l.cursinhoId}`, l.id]),
+    );
+    return (userId, cursinhoId) => ids.get(`${userId}:${cursinhoId}`) ?? null;
   }
 
   /** O cursinho do colaborador (id), sem carregar mais nada. */

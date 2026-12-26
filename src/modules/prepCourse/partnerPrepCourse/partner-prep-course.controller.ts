@@ -149,7 +149,7 @@ export class PartnerPrepCourseController {
    * Troca a função de um colaborador do cursinho (card 02 de
    * `convite-de-colaborador`).
    *
-   * ⚠️ O guard só diz que quem pede tem UMA das duas permissões — as regras de
+   * ⚠️ O guard só diz que quem pede tem UMA das permissões — as regras de
    * escopo e de escalada estão no service.
    */
   @Patch('collaborator-role')
@@ -158,6 +158,7 @@ export class PartnerPrepCourseController {
   @SetMetadata(PermissionsGuard.name, [
     Permissions.gerenciarPermissoesCursinho,
     Permissions.gerenciarColaboradores,
+    Permissions.alterarPermissao,
   ])
   @ApiResponse({ status: 200, description: 'troca a função de um colaborador' })
   @ApiResponse({

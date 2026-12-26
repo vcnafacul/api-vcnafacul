@@ -125,7 +125,11 @@ export class CollaboratorController {
 
   @Patch(':id/active')
   @UseGuards(PermissionsGuard)
-  @SetMetadata(PermissionsGuard.name, Permissions.gerenciarColaboradores)
+  // a administração do projeto não precisa ser colaboradora (tickets/077 04)
+  @SetMetadata(PermissionsGuard.name, [
+    Permissions.gerenciarColaboradores,
+    Permissions.alterarPermissao,
+  ])
   async changeActive(
     @Param('id') id: string,
     @Body() body: ChangeActiveDtoInput,

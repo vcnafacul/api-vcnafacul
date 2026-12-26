@@ -379,11 +379,13 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
   ): Promise<
     (c: PartnerPrepCourse) => PrepCourseRepresentativeDtoOutput | null
   > {
-    const contatoDe = await this.collaboratorRepository.contatosNosCursinhos(
-      cursinhos
-        .filter((c) => c.representative)
-        .map((c) => ({ userId: c.representative.id, cursinhoId: c.id })),
-    );
+    const pares = cursinhos
+      .filter((c) => c.representative)
+      .map((c) => ({ userId: c.representative.id, cursinhoId: c.id }));
+    const [contatoDe, vinculoDe] = await Promise.all([
+      this.collaboratorRepository.contatosNosCursinhos(pares),
+      this.collaboratorRepository.vinculosAtivosNosCursinhos(pares),
+    ]);
     return (c) => {
       if (!c.representative) return null;
       const contato = contatoDe(c.representative.id, c.id);
@@ -392,6 +394,7 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
         name: contato?.name,
         email: c.representative.email,
         phone: contato?.phone,
+        collaboratorId: vinculoDe(c.representative.id, c.id),
       };
     };
   }
@@ -507,32 +510,54 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
     alvoUserId: string,
     roleIds: string[],
   ): Promise<{ roles: { id: string; name: string }[] }> {
-    const cursinho = await this.repository.findOneByUserId(quemPedeId);
+    const quemPede = await this.userService.findOneBy({ id: quemPedeId });
+    // tickets/077 04: a administração do projeto age no cursinho do alvo, sem
+    // precisar ser colaboradora dele. Se o alvo também tem vínculo com o
+    // cursinho dela, vale esse: é o que a tela mostra.
+    const quemPedeEhDaPlataforma = tem(
+      quemPede?.roles,
+      Permissions.alterarPermissao,
+    );
+    let cursinho = await this.repository.findOneByUserId(quemPedeId);
+    if (
+      quemPedeEhDaPlataforma &&
+      !(
+        cursinho &&
+        (await this.collaboratorRepository.findOneByUserIdAndPrepCourse(
+          alvoUserId,
+          cursinho.id,
+        ))
+      )
+    ) {
+      const doAlvo =
+        await this.collaboratorRepository.findAnyByUserId(alvoUserId);
+      cursinho = doAlvo?.partnerPrepCourse ?? cursinho;
+    }
     if (!cursinho) {
       throw new HttpException('Cursinho não encontrado', HttpStatus.NOT_FOUND);
     }
     conferirListaDePerfis(roleIds);
-    const [quemPede, colaborador, alvo, funcoes] = await Promise.all([
-      this.userService.findOneBy({ id: quemPedeId }),
+    const [colaborador, alvo, funcoes, representanteId] = await Promise.all([
       this.collaboratorRepository.findOneByUserIdAndPrepCourse(
         alvoUserId,
         cursinho.id,
       ),
       this.userService.findOneBy({ id: alvoUserId }),
       this.userService.perfisPedidos(roleIds),
+      this.collaboratorRepository.representanteDoCursinho(cursinho.id),
     ]);
     if (funcoes.length !== roleIds.length) {
       throw new HttpException('Função não encontrada', HttpStatus.NOT_FOUND);
     }
 
-    const quemPedeEhAdmin = tem(
-      quemPede?.roles,
-      Permissions.gerenciarPermissoesCursinho,
-    );
+    const quemPedeEhAdmin =
+      quemPedeEhDaPlataforma ||
+      tem(quemPede?.roles, Permissions.gerenciarPermissoesCursinho);
     const recusarSe = (alvoAgora: SituacaoDaAtribuicao['alvo']) => {
       const motivos = motivosParaNaoAtribuir({
         quemPedeId,
         quemPedeEhAdmin,
+        quemPedeEhDaPlataforma,
         cursinhoId: cursinho.id,
         alvo: alvoAgora,
         funcoes,
@@ -551,6 +576,7 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
             cursinhoId: colaborador.partnerPrepCourse?.id ?? null,
             ativo: colaborador.actived,
             ehAdmin: tem(alvo.roles, Permissions.gerenciarPermissoesCursinho),
+            ehRepresentante: representanteId === alvoUserId,
           }
         : null,
     );
@@ -574,17 +600,42 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
   }
 
   async updateRole(dto: UpdateRoleDtoInput, userId: string) {
-    const partnerPrepCourse = await this.repository.findOneByUserId(userId);
+    const [quemPede, role] = await Promise.all([
+      this.userService.findOneBy({ id: userId }),
+      this.roleService.findOneByIdWithPartner(dto.id),
+    ]);
+    // tickets/077 04: a administração do projeto edita a função de qualquer
+    // cursinho, sem precisar ser colaboradora dele
+    const quemPedeEhDaPlataforma = tem(
+      quemPede?.roles,
+      Permissions.alterarPermissao,
+    );
+    const partnerPrepCourse =
+      (quemPedeEhDaPlataforma && role?.partnerPrepCourse) ||
+      (await this.repository.findOneByUserId(userId));
     if (!partnerPrepCourse) {
       throw new HttpException('Cursinho não encontrado', HttpStatus.NOT_FOUND);
     }
-    const role = await this.roleService.findOneByIdWithPartner(dto.id);
     if (!role) {
       throw new HttpException('Role não encontrada', HttpStatus.NOT_FOUND);
     }
-    if (role.partnerPrepCourse.id !== partnerPrepCourse.id) {
+    if (role.partnerPrepCourse?.id !== partnerPrepCourse.id) {
       throw new HttpException(
         'Role não pertence ao cursinho parceiro',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    // tickets/077 04: senão ele mudaria o próprio acesso sem trocar de função.
+    // 400 como as outras recusas daqui (o client antigo não mostra o 403).
+    if (
+      !quemPedeEhDaPlataforma &&
+      (await this.repository.representanteUsaFuncao(
+        partnerPrepCourse.id,
+        role.id,
+      ))
+    ) {
+      throw new HttpException(
+        'Esta função é do representante do cursinho; peça a alteração à administração do projeto.',
         HttpStatus.BAD_REQUEST,
       );
     }
@@ -664,7 +715,7 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
     id: string,
     userId: string,
     forceRepresentative: boolean = false,
-  ) {
+  ): Promise<PrepCourseRepresentativeDtoOutput> {
     const user = await this.userService.findOneBy({ id: userId });
     if (!user) {
       throw new HttpException('Usuário não encontrado', HttpStatus.NOT_FOUND);
@@ -739,6 +790,9 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
       ).get(user.id);
       logPartner.description = `Representante alterado para ${nome} (${user.email})`;
       await this.logPartnerRepository.create(logPartner);
+
+      const atual = { id, representative: user } as PartnerPrepCourse;
+      return (await this.representantesDe([atual]))(atual);
     } catch (error) {
       this.logger.error(
         JSON.stringify({
@@ -801,10 +855,15 @@ async function alvoNaTransacao(
      WHERE ur.user_id = ? AND r.gerenciar_permissoes_cursinho = 1 LIMIT 1`,
     [userId],
   );
+  const [representante] = await m.query(
+    'SELECT 1 AS sim FROM partner_prep_course WHERE id = ? AND representative = ?',
+    [cursinhoId, userId],
+  );
   return {
     userId,
     cursinhoId: colaborador.cursinhoId ?? null,
     ativo: !!Number(colaborador.actived),
     ehAdmin: !!admin,
+    ehRepresentante: !!representante,
   };
 }

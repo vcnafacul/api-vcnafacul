@@ -59,6 +59,7 @@ const montar = (opcoes: {
   };
   const collaboratorRepository = {
     // como o banco: só acha o vínculo com o cursinho pedido
+    representanteDoCursinho: jest.fn().mockResolvedValue(null),
     findOneByUserIdAndPrepCourse: jest.fn(
       async (_userId: string, cursinhoId: string) =>
         cursinhoId !== alvoCursinho

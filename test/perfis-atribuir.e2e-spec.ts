@@ -353,6 +353,27 @@ describe('Vários perfis: atribuir (066/07a)', () => {
     expect(await perfis(alvo.userId)).toEqual([c.zAdmin.id]);
   });
 
+  it('⚠️ corrida: o alvo virou representante entre a leitura e a escrita → 403 e a função FICA (077/04)', async () => {
+    const c = await cursinho();
+    const coord = await membro(c.id, c.coordenacao);
+    const alvo = await membro(c.id, c.professor);
+    const espiao = noMeio(() =>
+      dataSource.query(
+        'UPDATE partner_prep_course SET representative = ? WHERE id = ?',
+        [alvo.userId, c.id],
+      ),
+    );
+    try {
+      await atribuir(coord.token, {
+        userId: alvo.userId,
+        roleIds: [c.gestao.id],
+      }).expect(403);
+    } finally {
+      espiao.mockRestore();
+    }
+    expect(await perfis(alvo.userId)).toEqual([c.professor.id]);
+  });
+
   it('⚠️ corrida: o alvo foi inativado entre a leitura e a escrita → 403, sem função gravada', async () => {
     const c = await cursinho();
     const coord = await membro(c.id, c.coordenacao);
