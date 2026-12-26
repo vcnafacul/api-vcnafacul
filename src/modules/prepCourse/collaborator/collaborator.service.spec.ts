@@ -32,6 +32,7 @@ describe('CollaboratorService — photo handling', () => {
     naTravaDoUsuario: jest.Mock;
     representanteDoCursinho: jest.Mock;
     vinculosDoUsuario: jest.Mock;
+    nomeDoOutroCursinhoAtivo: jest.Mock;
     deixarDeSerRepresentante: jest.Mock;
   };
   let partnerPrepCourseService: { getByUserId: jest.Mock };
@@ -63,6 +64,7 @@ describe('CollaboratorService — photo handling', () => {
       representanteDoCursinho: jest.fn().mockResolvedValue('rep'),
       deixarDeSerRepresentante: jest.fn().mockResolvedValue(false),
       vinculosDoUsuario: jest.fn().mockResolvedValue([]),
+      nomeDoOutroCursinhoAtivo: jest.fn().mockResolvedValue('Cursinho B'),
       // devolve os perfis que ficaram — aqui, só os pedidos
       reativar: jest.fn(async (_m, _e, ids: string[]) =>
         ids.length
@@ -754,9 +756,13 @@ describe('CollaboratorService — photo handling', () => {
         ]);
         const e = await erro(service.changeActive('c-1', 'gestor', true));
         expect(e.getStatus()).toBe(409);
-        expect(e.message).toBe(
-          'Esta pessoa já é colaboradora ativa de outro cursinho.',
-        );
+        // 077/03: com o código e o nome, para a tela avisar
+        expect(e.getResponse()).toEqual({
+          code: 'ACTIVE_IN_ANOTHER_PREP_COURSE',
+          prepCourseName: 'Cursinho B',
+          message:
+            'Esta pessoa já é colaboradora ativa do cursinho Cursinho B.',
+        });
         expect(repository.reativar).not.toHaveBeenCalled();
         expect(logPartnerRepository.create).not.toHaveBeenCalled();
       });
@@ -765,6 +771,16 @@ describe('CollaboratorService — photo handling', () => {
         repository.reativar.mockRejectedValue({ code: 'ER_DUP_ENTRY' });
         const e = await erro(service.changeActive('c-1', 'gestor', true));
         expect(e.getStatus()).toBe(409);
+        expect((e.getResponse() as any).prepCourseName).toBe('Cursinho B');
+      });
+
+      it('o outro vínculo sumiu antes de ler o nome: mensagem sem ele', async () => {
+        repository.reativar.mockRejectedValue({ code: 'ER_DUP_ENTRY' });
+        repository.nomeDoOutroCursinhoAtivo.mockResolvedValue(null);
+        const e = await erro(service.changeActive('c-1', 'gestor', true));
+        expect(e.message).toBe(
+          'Esta pessoa já é colaboradora ativa de outro cursinho.',
+        );
       });
 
       it('inativa também no outro: reativa', async () => {
