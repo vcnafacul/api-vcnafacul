@@ -39,6 +39,13 @@ export class PrepCourseRepresentativeDtoOutput {
 
   @ApiProperty()
   phone: string;
+
+  /**
+   * O vínculo ativo dele neste cursinho, para o admin inativar
+   * (tickets/077 04); `null` = não é colaborador ativo daqui.
+   */
+  @ApiProperty({ type: String, nullable: true })
+  collaboratorId: string | null;
 }
 
 export class PrepCourseDtoOutput {

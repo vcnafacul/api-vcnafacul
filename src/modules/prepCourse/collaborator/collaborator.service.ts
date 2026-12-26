@@ -1,3 +1,4 @@
+import { EntityManager } from 'typeorm';
 import {
   HttpException,
   HttpStatus,
@@ -103,11 +104,15 @@ export class CollaboratorService extends BaseService<Collaborator> {
     if (!data) {
       throw new HttpException('Usuário não encontrado', HttpStatus.NOT_FOUND);
     }
+    const representanteId = await this.repository.representanteDoCursinho(
+      partnerPrepCourse.id,
+    );
     const result: CollaboratorDTOOutput[] = data.data.map((c) => ({
       id: c.id,
       photo: c.photo,
       description: c.description,
       actived: c.actived,
+      isRepresentative: c.user.id === representanteId,
       createdAt: c.createdAt,
       updatedAt: c.updatedAt,
       user: {
@@ -254,6 +259,9 @@ export class CollaboratorService extends BaseService<Collaborator> {
    * Inativa ou reativa um colaborador do cursinho de quem pede
    * (tickets-documentacao, card 02).
    *
+   * - tickets/077 04: quem tem `alterarPermissao` age no cursinho do **alvo**,
+   *   sem precisar ser colaborador, e é o único que inativa o representante —
+   *   que então deixa de ser representante (reativar não devolve o cargo).
    * - Inativar guarda as funções do cursinho e tira só elas (o perfil de
    *   plataforma fica — tickets/066 07c); reativar devolve as guardadas que
    *   ainda são do cursinho — `funcaoRestaurada` diz se deu.
@@ -268,13 +276,18 @@ export class CollaboratorService extends BaseService<Collaborator> {
     quemPedeId: string,
     actived?: boolean,
   ): Promise<ResultadoDaAtivacao> {
-    const cursinho =
-      await this.partnerPrepCourseService.getByUserId(quemPedeId);
     const [collaborator, quemPede] = await Promise.all([
       this.repository.findOneParaAtivacao(id),
       this.userRepository.findOneBy({ id: quemPedeId }),
     ]);
-    if (!collaborator) {
+    const quemPedeEhDaPlataforma = tem(
+      quemPede?.roles,
+      Permissions.alterarPermissao,
+    );
+    const cursinho = quemPedeEhDaPlataforma
+      ? collaborator?.partnerPrepCourse
+      : await this.partnerPrepCourseService.getByUserId(quemPedeId);
+    if (!collaborator || !cursinho) {
       throw new HttpException(
         'Colaborador não encontrado',
         HttpStatus.NOT_FOUND,
@@ -284,14 +297,14 @@ export class CollaboratorService extends BaseService<Collaborator> {
     const user = collaborator.user;
     // tickets/066 07c: o alvo é admin se ALGUM perfil em jogo é — os atuais
     // ao inativar, os guardados ao reativar.
-    const quemPedeEhAdmin = tem(
-      quemPede?.roles,
-      Permissions.gerenciarPermissoesCursinho,
-    );
-    const recusarSe = (c: Collaborator) => {
+    const quemPedeEhAdmin =
+      quemPedeEhDaPlataforma ||
+      tem(quemPede?.roles, Permissions.gerenciarPermissoesCursinho);
+    const recusarSe = async (c: Collaborator, m?: EntityManager) => {
       const motivos = motivosParaNaoAtivar({
         quemPedeId,
         quemPedeEhAdmin,
+        quemPedeEhDaPlataforma,
         cursinhoId: cursinho.id,
         alvo: {
           userId: c.user.id,
@@ -301,6 +314,11 @@ export class CollaboratorService extends BaseService<Collaborator> {
           ehAdmin: ativar
             ? paraEscalada(c).some((r) => r.gerenciarPermissoesCursinho)
             : tem(c.user.roles, Permissions.gerenciarPermissoesCursinho),
+          // só ao inativar: reativar um representante não o prejudica
+          ehRepresentante:
+            !ativar &&
+            (await this.repository.representanteDoCursinho(cursinho.id, m)) ===
+              c.user.id,
         },
       });
       if (motivos.length > 0) {
@@ -310,7 +328,7 @@ export class CollaboratorService extends BaseService<Collaborator> {
         );
       }
     };
-    recusarSe(collaborator);
+    await recusarSe(collaborator);
 
     if (ativar === collaborator.actived) {
       return this.resultadoDaAtivacao(collaborator, false);
@@ -327,6 +345,7 @@ export class CollaboratorService extends BaseService<Collaborator> {
     let funcaoRestaurada = false;
     let devolvidas: Role[] = [];
     let jaEstava: Collaborator | null = null;
+    let eraRepresentante = false;
     await this.repository.naTravaDoUsuario(user.id, async (m) => {
       const agora = await this.repository.findOneParaAtivacao(
         collaborator.id,
@@ -343,7 +362,7 @@ export class CollaboratorService extends BaseService<Collaborator> {
         jaEstava = agora;
         return;
       }
-      recusarSe(agora);
+      await recusarSe(agora, m);
       if (!ativar) {
         // D6: guarda e tira SÓ as funções deste cursinho; a de plataforma fica
         user.roles = (await this.repository.inativar(
@@ -351,6 +370,10 @@ export class CollaboratorService extends BaseService<Collaborator> {
           alvo,
           doCursinho(agora.user.roles, cursinho.id).map((r) => r.id),
         )) as Role[];
+        eraRepresentante = await this.repository.deixarDeSerRepresentante(
+          m,
+          alvo,
+        );
       } else {
         // Só função do próprio cursinho volta: uma da plataforma não é dele dar.
         // Guardada que foi apagada no meio tempo já saiu da lista (CASCADE).
@@ -373,7 +396,7 @@ export class CollaboratorService extends BaseService<Collaborator> {
     const log = new LogPartner();
     log.partnerId = cursinho.id;
     log.description = !ativar
-      ? `Colaborador ${nome} inativado`
+      ? `Colaborador ${nome} inativado${eraRepresentante ? '; deixou de ser o representante do cursinho' : ''}`
       : funcaoRestaurada
         ? `Colaborador ${nome} reativado com as funções ${perfisParaSaida(
             devolvidas,
@@ -429,6 +452,8 @@ export class CollaboratorService extends BaseService<Collaborator> {
         quemPede?.roles,
         Permissions.gerenciarPermissoesCursinho,
       ),
+      // o representante não é excluído por ninguém: antes, deixa o cargo
+      quemPedeEhDaPlataforma: false,
       cursinhoId: cursinho.id,
       alvo: {
         userId: user.id,
@@ -440,13 +465,11 @@ export class CollaboratorService extends BaseService<Collaborator> {
           : paraEscalada(collaborator).some(
               (r) => r.gerenciarPermissoesCursinho,
             ),
+        ehRepresentante:
+          (await this.repository.representanteDoCursinho(cursinho.id)) ===
+          user.id,
       },
     }).map((m) => TEXTO_DO_MOTIVO_DE_EXCLUSAO[m]);
-    if (
-      (await this.repository.representanteDoCursinho(cursinho.id)) === user.id
-    ) {
-      motivos.push('O representante do cursinho não pode ser excluído.');
-    }
     if (motivos.length > 0) {
       throw new HttpException(motivos.join(' '), HttpStatus.FORBIDDEN);
     }

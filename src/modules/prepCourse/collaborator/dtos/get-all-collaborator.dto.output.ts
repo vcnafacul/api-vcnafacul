@@ -3,6 +3,8 @@ export interface CollaboratorDTOOutput {
   photo: string;
   description: string;
   actived: boolean;
+  /** O representante do cursinho: só o projeto mexe nele (tickets/077 04). */
+  isRepresentative: boolean;
   createdAt: Date;
   updatedAt: Date;
   user: {

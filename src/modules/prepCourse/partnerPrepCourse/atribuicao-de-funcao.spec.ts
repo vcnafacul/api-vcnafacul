@@ -13,12 +13,14 @@ const valido = (
 ): SituacaoDaAtribuicao => ({
   quemPedeId: 'gestor',
   quemPedeEhAdmin: false,
+  quemPedeEhDaPlataforma: false,
   cursinhoId: 'c1',
   alvo: {
     userId: 'ana',
     cursinhoId: 'c1',
     ativo: true,
     ehAdmin: false,
+    ehRepresentante: false,
   },
   funcoes: [{ cursinhoId: 'c1', ehDeAdmin: false }],
   ...over,
@@ -142,11 +144,47 @@ describe('motivosParaNaoAtribuir (convite 02)', () => {
             cursinhoId: 'c1',
             ativo: true,
             ehAdmin: true,
+            ehRepresentante: false,
           },
           funcoes: [{ cursinhoId: 'c1', ehDeAdmin: true }],
         }),
       ),
     ).toEqual([]);
+  });
+});
+
+describe('o representante e a função dele (tickets/077 04)', () => {
+  const rep = { ...valido().alvo!, ehAdmin: true, ehRepresentante: true };
+
+  it('outro admin do cursinho e quem só gerencia: não trocam', () => {
+    for (const quemPedeEhAdmin of [true, false]) {
+      expect(
+        motivosParaNaoAtribuir(valido({ quemPedeEhAdmin, alvo: rep })),
+      ).toEqual([M.alvoEhRepresentante]);
+    }
+  });
+
+  it('o próprio representante não troca a sua', () => {
+    expect(
+      motivosParaNaoAtribuir(
+        valido({ quemPedeId: 'ana', quemPedeEhAdmin: true, alvo: rep }),
+      ),
+    ).toEqual([M.alvoEhRepresentante]);
+  });
+
+  it('a plataforma troca, inclusive a própria', () => {
+    for (const quemPedeId of ['gestor', 'ana']) {
+      expect(
+        motivosParaNaoAtribuir(
+          valido({
+            quemPedeId,
+            quemPedeEhAdmin: true,
+            quemPedeEhDaPlataforma: true,
+            alvo: rep,
+          }),
+        ),
+      ).toEqual([]);
+    }
   });
 });
 
@@ -157,9 +195,16 @@ describe('motivosParaNaoAtivar (tickets-documentacao, card 02)', () => {
   ): SituacaoDaAtivacao => ({
     quemPedeId: 'gestor',
     quemPedeEhAdmin: false,
+    quemPedeEhDaPlataforma: false,
     cursinhoId: 'A',
     ...over,
-    alvo: { userId: 'alvo', cursinhoId: 'A', ehAdmin: false, ...alvo },
+    alvo: {
+      userId: 'alvo',
+      cursinhoId: 'A',
+      ehAdmin: false,
+      ehRepresentante: false,
+      ...alvo,
+    },
   });
 
   it('colaborador comum do próprio cursinho: pode', () => {
@@ -182,6 +227,21 @@ describe('motivosParaNaoAtivar (tickets-documentacao, card 02)', () => {
       motivosParaNaoAtivar(
         pedido({ quemPedeEhAdmin: true }, { userId: 'gestor', ehAdmin: true }),
       ),
+    ).toEqual([A.proprioCadastro]);
+  });
+
+  it('⚠️ representante: nem outro admin nem ele; só a plataforma (077/04)', () => {
+    const rep = { ehAdmin: true, ehRepresentante: true };
+    expect(motivosParaNaoAtivar(pedido({}, rep))).toEqual([
+      A.alvoEhRepresentante,
+    ]);
+    expect(
+      motivosParaNaoAtivar(pedido({ quemPedeEhAdmin: true }, rep)),
+    ).toEqual([A.alvoEhRepresentante]);
+    const plataforma = { quemPedeEhAdmin: true, quemPedeEhDaPlataforma: true };
+    expect(motivosParaNaoAtivar(pedido(plataforma, rep))).toEqual([]);
+    expect(
+      motivosParaNaoAtivar(pedido(plataforma, { ...rep, userId: 'gestor' })),
     ).toEqual([A.proprioCadastro]);
   });
 
