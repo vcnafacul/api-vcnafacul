@@ -401,10 +401,8 @@ export class CollaboratorService extends BaseService<Collaborator> {
           alvo,
           devolvidas.map((r) => r.id),
         );
-        if (roles) {
-          user.roles = roles as Role[];
-          funcaoRestaurada = true;
-        }
+        if (roles) user.roles = roles as Role[];
+        funcaoRestaurada = devolvidas.length > 0;
       }
     };
     try {

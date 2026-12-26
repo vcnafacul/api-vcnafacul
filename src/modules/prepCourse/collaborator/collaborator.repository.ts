@@ -171,21 +171,32 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
   /**
    * tickets/066 07c: reativa na transação `m` — devolve `funcoesIds` (as
    * guardadas que ainda são do cursinho), limpa a lista e marca ativo.
-   * Devolve os perfis que ficaram, ou `null` se não havia o que devolver.
+   * Devolve os perfis que ficaram, ou `null` se não mexeu neles.
+   *
+   * ⚠️ tickets/075 02: quem passou por outro cursinho perde o perfil base que
+   * administra cursinho, como no aceite do convite — senão quem representou A
+   * voltaria administrando B. Quem só esteve neste cursinho fica com ele.
    */
   async reativar(
     m: EntityManager,
     e: { collaboratorId: string; userId: string; cursinhoId: string },
     funcoesIds: string[],
   ): Promise<{ id: string; name: string }[] | null> {
-    const roles = funcoesIds.length
-      ? await gravarPerfisNoEscopo(
-          m,
-          e.userId,
-          { cursinhoId: e.cursinhoId },
-          funcoesIds,
-        )
-      : null;
+    // os excluídos também contam
+    const [outroCursinho] = await m.query(
+      `SELECT 1 FROM collaborators
+       WHERE user_id = ? AND partner_prep_course_id <> ? LIMIT 1`,
+      [e.userId, e.cursinhoId],
+    );
+    const roles =
+      outroCursinho || funcoesIds.length
+        ? await gravarPerfisNoEscopo(
+            m,
+            e.userId,
+            outroCursinho ? 'cursinho-novo' : { cursinhoId: e.cursinhoId },
+            funcoesIds,
+          )
+        : null;
     await guardarFuncoes(m, e.collaboratorId, []);
     await m
       .getRepository(Collaborator)

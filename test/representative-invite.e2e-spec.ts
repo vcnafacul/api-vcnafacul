@@ -1,3 +1,5 @@
+import { chaveDosColaboradoresDoCursinho } from 'src/modules/prepCourse/collaborator/cache-dos-colaboradores';
+import { CacheService } from 'src/shared/modules/cache/cache.service';
 import { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
@@ -636,6 +638,48 @@ describe('Convite de representante (e2e)', () => {
     );
   }, 30000);
 
+  it('⚠️ reativar: quem representou outro cursinho volta sem o base que administra; quem só esteve aqui, com ele', async () => {
+    const [a, b] = [await novoCursinho(), await novoCursinho()];
+    const pessoa = await novoUsuario();
+    await membro(b.id, pessoa.id, false);
+    await convidar(a, pessoa.email);
+    await aceitar(pessoa.id);
+    await chamar('put', `/partner-prep-course/representative/${a.id}`, admin, {
+      representative: a.gestor,
+      roleIds: [outroBase.id],
+      previousRepresentativeRoleIds: [base.id],
+    });
+    const ativar = async (c: Cursinho, ativo: boolean) => {
+      const [{ id }] = await dataSource.query(
+        `SELECT id FROM collaborators
+         WHERE user_id = ? AND partner_prep_course_id = ?`,
+        [pessoa.id, c.id],
+      );
+      return await chamar('patch', `/collaborator/${id}/active`, admin, {
+        actived: ativo,
+      });
+    };
+    expect((await ativar(a, false)).status).toBe(200);
+    expect(await funcoesDe(pessoa.id)).toEqual([base.id]);
+    const volta = await ativar(b, true);
+    expect(volta.status).toBe(200);
+    expect(volta.body.funcaoRestaurada).toBe(false);
+    expect(await funcoesDe(pessoa.id)).toEqual([]);
+
+    // só esteve em um cursinho
+    const daCasa = await novoUsuario(base);
+    await membro(a.id, daCasa.id, false);
+    const [{ id }] = await dataSource.query(
+      'SELECT id FROM collaborators WHERE user_id = ?',
+      [daCasa.id],
+    );
+    const r = await chamar('patch', `/collaborator/${id}/active`, admin, {
+      actived: true,
+    });
+    expect(r.status).toBe(200);
+    expect(await funcoesDe(daCasa.id)).toEqual([base.id]);
+  }, 30000);
+
   it('⚠️ função de outro cursinho → 400 ao convidar e ao promover, nos dois perfis', async () => {
     const [c, outro] = [await novoCursinho(), await novoCursinho()];
     const pessoa = await novoUsuario();
@@ -671,7 +715,11 @@ describe('Convite de representante (e2e)', () => {
     await descrever(c.gestor, 'Fundadora');
     const pessoa = await novoUsuario();
     await convidar(c, pessoa.email);
+    const limpar = jest.spyOn(CacheService.prototype, 'del');
     await aceitar(pessoa.id);
+    // senão a página pública mostraria o antigo por mais 5 minutos
+    expect(limpar).toHaveBeenCalledWith(chaveDosColaboradoresDoCursinho(c.id));
+    limpar.mockRestore();
     expect(await descricaoDe(c.gestor)).toBe('Fundadora');
     expect(await descricaoDe(pessoa.id)).toBe('Representante Cursinho');
   }, 30000);

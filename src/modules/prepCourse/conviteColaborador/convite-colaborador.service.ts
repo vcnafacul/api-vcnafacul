@@ -1,5 +1,6 @@
 import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
+import { CacheService } from 'src/shared/modules/cache/cache.service';
 import { EmailService } from 'src/shared/services/email/email.service';
 import { DataSource, EntityManager, LessThanOrEqual } from 'typeorm';
 import { Role } from '../../role/role.entity';
@@ -11,6 +12,7 @@ import {
 } from '../../user/perfis';
 import { User } from '../../user/user.entity';
 import { UserService } from '../../user/user.service';
+import { chaveDosColaboradoresDoCursinho } from '../collaborator/cache-dos-colaboradores';
 import { CollaboratorRepository } from '../collaborator/collaborator.repository';
 import { CollaboratorPersonalDataDtoInput } from '../collaborator/dtos/collaborator-personal-data.dto.input';
 import { LogPartner } from '../partnerPrepCourse/log-partner/log-partner.entity';
@@ -78,6 +80,7 @@ export class ConviteColaboradorService {
     private readonly emailService: EmailService,
     private readonly logPartnerRepository: LogPartnerRepository,
     private readonly googleAuthService: GoogleAuthService,
+    private readonly cache: CacheService,
   ) {}
 
   private get repo() {
@@ -396,6 +399,7 @@ export class ConviteColaboradorService {
     } catch (erro) {
       throw this.traduzirCorrida(erro);
     }
+    await this.limparCacheDaPagina(convite.partnerPrepCourseId);
 
     await this.registrar(
       convite.partnerPrepCourseId,
@@ -516,6 +520,7 @@ export class ConviteColaboradorService {
     } catch (erro) {
       throw this.traduzirCorrida(erro);
     }
+    await this.limparCacheDaPagina(convite.partnerPrepCourseId);
 
     const usuario = await this.userService.findOneBy({ id: userId! });
     await this.registrar(
@@ -603,6 +608,15 @@ export class ConviteColaboradorService {
             }
           : null,
       );
+    }
+  }
+
+  /** A página pública mostra quem entrou e quem representa. */
+  private async limparCacheDaPagina(cursinhoId: string): Promise<void> {
+    try {
+      await this.cache.del(chaveDosColaboradoresDoCursinho(cursinhoId));
+    } catch (err) {
+      this.logger.warn(`Cache da página não foi limpo: ${err}`);
     }
   }
 
