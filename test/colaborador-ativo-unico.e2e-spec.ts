@@ -133,7 +133,7 @@ describe('Um colaborador ativo por usuário (e2e)', () => {
       cursinhoId: id,
       ativo: true,
     });
-    return { id, admin, gestor: gestor.id, professor };
+    return { id, nome: geo.name, admin, gestor: gestor.id, professor };
   };
   type Cursinho = Awaited<ReturnType<typeof novoCursinho>>;
 
@@ -203,6 +203,11 @@ describe('Um colaborador ativo por usuário (e2e)', () => {
     expect(await ativosEm(pessoa.id)).toEqual([b.id]);
     expect(await funcoesDe(pessoa.id)).toEqual([b.professor.id]);
 
+    // ⚠️ no convite o nome do outro cursinho não sai (tickets/076)
+    const convite = await convidar(a, pessoa.email);
+    expect(convite.status).toBe(409);
+    expect(JSON.stringify(convite.body)).not.toContain(b.nome);
+
     // A continua vendo a pessoa, sem o nome da função que ela tem em B
     const { body } = await chamar(
       'get',
@@ -224,9 +229,12 @@ describe('Um colaborador ativo por usuário (e2e)', () => {
       const { a, b, pessoa, emA, emB } = await emDois();
       const recusa = await ativar(a, emA, true);
       expect(recusa.status).toBe(409);
-      expect(recusa.body.message).toBe(
-        'Esta pessoa já é colaboradora ativa de outro cursinho.',
-      );
+      // 077/03: diz em qual cursinho
+      expect(recusa.body).toMatchObject({
+        code: 'ACTIVE_IN_ANOTHER_PREP_COURSE',
+        prepCourseName: b.nome,
+        message: `Esta pessoa já é colaboradora ativa em outro cursinho: ${b.nome}.`,
+      });
       expect(await funcoesDe(pessoa.id)).toEqual([b.professor.id]);
 
       const saida =

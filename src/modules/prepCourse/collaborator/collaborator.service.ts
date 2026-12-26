@@ -379,7 +379,7 @@ export class CollaboratorService extends BaseService<Collaborator> {
           (v) => v.ativo && v.id !== collaborator.id,
         )
       ) {
-        throw ativaEmOutroCursinho();
+        throw await this.ativaEmOutroCursinho(user.id, collaborator.id, m);
       }
       if (!ativar) {
         // D6: guarda e tira SÓ as funções deste cursinho; a de plataforma fica
@@ -413,7 +413,7 @@ export class CollaboratorService extends BaseService<Collaborator> {
       // quem grava vínculo sem a trava (trocar o representante): o índice único
       // recusa, e a mensagem é a mesma
       throw (erro as { code?: string })?.code === 'ER_DUP_ENTRY'
-        ? ativaEmOutroCursinho()
+        ? await this.ativaEmOutroCursinho(user.id, collaborator.id)
         : erro;
     }
     if (jaEstava) return this.resultadoDaAtivacao(jaEstava, false);
@@ -577,6 +577,33 @@ export class CollaboratorService extends BaseService<Collaborator> {
       );
     }
     return await this.roleRepository.findOneBy({ id: roleId });
+  }
+
+  /**
+   * A recusa de reativar diz **qual** é o outro cursinho (tickets/077 03). ⚠️ Só
+   * aqui, em que quem pede já tem a pessoa na própria lista: no convite bastaria
+   * digitar um e-mail para descobrir onde alguém atua (tickets/076).
+   */
+  private async ativaEmOutroCursinho(
+    userId: string,
+    collaboratorId: string,
+    m?: EntityManager,
+  ): Promise<HttpException> {
+    const nome = await this.repository.nomeDoOutroCursinhoAtivo(
+      userId,
+      collaboratorId,
+      m,
+    );
+    return new HttpException(
+      {
+        code: 'ACTIVE_IN_ANOTHER_PREP_COURSE',
+        prepCourseName: nome,
+        message: nome
+          ? `Esta pessoa já é colaboradora ativa em outro cursinho: ${nome}.`
+          : 'Esta pessoa já é colaboradora ativa de outro cursinho.',
+      },
+      HttpStatus.CONFLICT,
+    );
   }
 
   private resultadoDaAtivacao(
@@ -835,12 +862,6 @@ function funcoesGuardadas(c: Collaborator): Role[] {
 function paraEscalada(c: Collaborator): Role[] {
   return funcoesGuardadas(c);
 }
-
-const ativaEmOutroCursinho = () =>
-  new HttpException(
-    'Esta pessoa já é colaboradora ativa de outro cursinho.',
-    HttpStatus.CONFLICT,
-  );
 
 /**
  * As funções que o cursinho pode ver: as dele e as de plataforma. As de outro

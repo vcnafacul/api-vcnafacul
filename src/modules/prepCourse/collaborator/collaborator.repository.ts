@@ -338,6 +338,28 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
     return linhas.map((l) => ({ ...l, ativo: !!Number(l.ativo) }));
   }
 
+  /**
+   * O nome do cursinho em que a pessoa está ativa, fora o vínculo `exceto`
+   * (tickets/077 03).
+   */
+  async nomeDoOutroCursinhoAtivo(
+    userId: string,
+    exceto: string,
+    m: EntityManager = this._entityManager,
+  ): Promise<string | null> {
+    const r = await m
+      .getRepository(Collaborator)
+      .createQueryBuilder('entity')
+      .innerJoin('entity.partnerPrepCourse', 'prep')
+      .innerJoin('prep.geo', 'geo')
+      .select('geo.name', 'nome')
+      .where('entity.user_id = :userId', { userId })
+      .andWhere('entity.actived = true')
+      .andWhere('entity.id <> :exceto', { exceto })
+      .getRawOne<{ nome: string }>();
+    return r?.nome ?? null;
+  }
+
   /** O cursinho do colaborador (id), sem carregar mais nada. */
   async cursinhoDoColaborador(collaboratorId: string): Promise<string | null> {
     const r = await this.repository
