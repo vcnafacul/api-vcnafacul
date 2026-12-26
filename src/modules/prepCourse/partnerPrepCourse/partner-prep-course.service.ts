@@ -118,9 +118,10 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
 
     // Verificar se o colaborador já está associado a outro cursinho
     const existingCollaborador =
-      await this.collaboratorRepository.findOneByUserId(
+      await this.collaboratorRepository.findAnyByUserId(
         futureRepresentative.id,
       );
+    recusarRepresentanteInativo(existingCollaborador);
     if (
       existingCollaborador &&
       existingCollaborador.partnerPrepCourse &&
@@ -519,7 +520,10 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
     conferirListaDePerfis(roleIds);
     const [quemPede, colaborador, alvo, funcoes] = await Promise.all([
       this.userService.findOneBy({ id: quemPedeId }),
-      this.collaboratorRepository.findOneByUserId(alvoUserId),
+      this.collaboratorRepository.findOneByUserIdAndPrepCourse(
+        alvoUserId,
+        cursinho.id,
+      ),
       this.userService.findOneBy({ id: alvoUserId }),
       this.userService.perfisPedidos(roleIds),
     ]);
@@ -564,7 +568,7 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
       alvoUserId,
       cursinho.id,
       roleIds,
-      async (m) => recusarSe(await alvoNaTransacao(m, alvoUserId)),
+      async (m) => recusarSe(await alvoNaTransacao(m, alvoUserId, cursinho.id)),
     );
 
     const nomes = funcoes.map((f) => `"${f.name}"`).join(', ');
@@ -673,7 +677,8 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
     }
 
     const existingCollaborador =
-      await this.collaboratorRepository.findOneByUserId(user.id);
+      await this.collaboratorRepository.findAnyByUserId(user.id);
+    recusarRepresentanteInativo(existingCollaborador);
 
     // Verificar se o colaborador já está associado a outro cursinho
     if (
@@ -767,17 +772,34 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
 }
 
 /**
+ * tickets/077 01: o inativo não tem cursinho — como representante, receberia
+ * 404 em tudo, e num cursinho novo ninguém poderia reativá-lo. Nem com
+ * `force`. O 075 troca este caminho pelo convite.
+ */
+function recusarRepresentanteInativo(vinculo: Collaborator | null): void {
+  if (vinculo && !vinculo.actived) {
+    throw new HttpException(
+      'Esta pessoa está inativa como colaboradora de um cursinho. Reative-a antes de torná-la representante.',
+      HttpStatus.CONFLICT,
+    );
+  }
+}
+
+/**
  * tickets/066 07a: o alvo como está agora, lido dentro da transação que já
- * travou a linha dele em `users`.
+ * travou a linha dele em `users`. Só o vínculo com o cursinho de quem pede
+ * (tickets/077 01).
  */
 async function alvoNaTransacao(
   m: EntityManager,
   userId: string,
+  cursinhoId: string,
 ): Promise<SituacaoDaAtribuicao['alvo']> {
   const [colaborador] = await m.query(
     `SELECT actived, partner_prep_course_id AS cursinhoId FROM collaborators
-     WHERE user_id = ? AND deleted_at IS NULL LIMIT 1`,
-    [userId],
+     WHERE user_id = ? AND partner_prep_course_id = ? AND deleted_at IS NULL
+     ORDER BY actived DESC LIMIT 1`,
+    [userId, cursinhoId],
   );
   if (!colaborador) return null;
   const [admin] = await m.query(

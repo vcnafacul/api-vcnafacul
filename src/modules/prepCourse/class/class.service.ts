@@ -44,6 +44,9 @@ export class ClassService extends BaseService<Class> {
   async create(dto: CreateClassDtoInput, userId: string): Promise<Class> {
     const partnerPrepCourse =
       await this.partnerRepository.findOneByUserId(userId);
+    if (!partnerPrepCourse) {
+      throw new HttpException('Cursinho não encontrado', HttpStatus.NOT_FOUND);
+    }
 
     // Validar se o período letivo existe e pertence ao mesmo parceiro
     const coursePeriod = await this.coursePeriodRepository.findOneById(

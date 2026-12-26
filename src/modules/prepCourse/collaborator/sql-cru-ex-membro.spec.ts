@@ -14,10 +14,14 @@ const sqlDe = (query: jest.Mock) =>
 
 const comFiltro = (sqls: string[]) => {
   expect(sqls.length).toBeGreaterThan(0);
-  for (const sql of sqls) expect(sql).toMatch(/deleted_at IS NULL/);
+  for (const sql of sqls) {
+    expect(sql).toMatch(/deleted_at IS NULL/);
+    // tickets/077 01: o inativo também não tem cursinho
+    expect(sql).toMatch(/actived = 1/);
+  }
 };
 
-describe('SQL cru em collaborators ignora ex-membro', () => {
+describe('SQL cru em collaborators ignora ex-membro e inativo', () => {
   it('escopo da frequência', async () => {
     const query = jest.fn().mockResolvedValue([]);
     const escopo = new EscopoDaFrequencia({ query } as any);

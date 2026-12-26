@@ -58,16 +58,18 @@ const montar = (opcoes: {
       .mockResolvedValue([{ id: 'r1', name: 'Professor' }]),
   };
   const collaboratorRepository = {
-    findOneByUserId: jest.fn().mockResolvedValue(
-      alvoCursinho === undefined
-        ? null
-        : {
-            actived: alvoAtivo,
-            // tickets/074 06: o log usa o nome do colaborador
-            firstName: 'Ana',
-            lastName: 'Silva',
-            partnerPrepCourse: alvoCursinho && { id: alvoCursinho },
-          },
+    // como o banco: só acha o vínculo com o cursinho pedido
+    findOneByUserIdAndPrepCourse: jest.fn(
+      async (_userId: string, cursinhoId: string) =>
+        cursinhoId !== alvoCursinho
+          ? null
+          : {
+              actived: alvoAtivo,
+              // tickets/074 06: o log usa o nome do colaborador
+              firstName: 'Ana',
+              lastName: 'Silva',
+              partnerPrepCourse: { id: alvoCursinho },
+            },
     ),
   };
   const roleService = {

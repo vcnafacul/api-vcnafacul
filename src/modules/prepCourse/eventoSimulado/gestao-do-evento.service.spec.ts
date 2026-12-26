@@ -23,7 +23,7 @@ describe('GestaoDoEventoService (026 · 02)', () => {
       inscricoesDoEvento: jest.fn().mockResolvedValue([]),
     };
     const colaboradores = {
-      findOneByUserId: jest
+      findActiveByUserIdWithPrep: jest
         .fn()
         .mockResolvedValue({ actived: true, partnerPrepCourse: { id: 'A' } }),
     };
@@ -88,10 +88,7 @@ describe('GestaoDoEventoService (026 · 02)', () => {
 
   it('sem colaborador ativo → 403', async () => {
     const { service, colaboradores } = montar();
-    colaboradores.findOneByUserId.mockResolvedValue({
-      actived: false,
-      partnerPrepCourse: { id: 'A' },
-    });
+    colaboradores.findActiveByUserIdWithPrep.mockResolvedValue(null);
     await expect(service.listar('u1')).rejects.toThrow(ForbiddenException);
   });
 

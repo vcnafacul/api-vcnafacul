@@ -193,6 +193,9 @@ export class CoursePeriodService extends BaseService<CoursePeriod> {
   ): Promise<GetAllOutput<CoursePeriodDtoOutput>> {
     const partnerPrepCourse =
       await this.partnerRepository.findOneByUserId(userId);
+    if (!partnerPrepCourse) {
+      throw new HttpException('Cursinho não encontrado', HttpStatus.NOT_FOUND);
+    }
 
     const coursePeriods = await this.repository.findAllByPartner(
       page,

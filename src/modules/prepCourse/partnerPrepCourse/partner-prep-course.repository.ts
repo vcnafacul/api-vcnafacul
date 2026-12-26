@@ -54,6 +54,10 @@ export class PartnerPrepCourseRepository extends BaseRepository<PartnerPrepCours
       .getOne();
   }
 
+  /**
+   * O cursinho de quem está logado: o do vínculo **ativo** (tickets/077 01).
+   * Inativo ou ex-membro não tem cursinho.
+   */
   async findOneByUserId(id: string): Promise<PartnerPrepCourse> {
     return await this.repository
       .createQueryBuilder('partner_prep_course')
@@ -68,6 +72,7 @@ export class PartnerPrepCourseRepository extends BaseRepository<PartnerPrepCours
       .leftJoin('members.user', 'user')
       .addSelect(['user.id', 'user.email'])
       .where('user.id = :id', { id })
+      .andWhere('members.actived = true')
       .getOne();
   }
 

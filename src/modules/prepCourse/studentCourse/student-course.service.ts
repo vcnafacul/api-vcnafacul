@@ -2107,7 +2107,7 @@ export class StudentCourseService extends BaseService<StudentCourse> {
     // ou se é um colaborador do mesmo cursinho com permissão de gerenciar estudantes
     if (student.userId !== userId) {
       const collaborator =
-        await this.collaboratorRepository.findOneByUserId(userId);
+        await this.collaboratorRepository.findActiveByUserIdWithPrep(userId);
       const user = await this.userRepository.findOneBy({ id: userId });
 
       const isCollaboratorWithPermission =

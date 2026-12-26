@@ -81,7 +81,7 @@ export class PeriodJustificationService {
     }
 
     const collaborator =
-      await this.collaboratorRepository.findOneByUserId(userId);
+      await this.collaboratorRepository.findActiveByUserId(userId);
     if (!collaborator) {
       throw new HttpException(
         'Colaborador não encontrado',
@@ -214,7 +214,7 @@ export class PeriodJustificationService {
     }
 
     const collaborator =
-      await this.collaboratorRepository.findOneByUserId(userId);
+      await this.collaboratorRepository.findActiveByUserId(userId);
     if (!collaborator) {
       throw new HttpException(
         'Colaborador não encontrado',

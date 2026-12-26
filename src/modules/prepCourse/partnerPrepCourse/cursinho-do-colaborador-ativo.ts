@@ -14,8 +14,8 @@ export async function cursinhoDoColaboradorAtivo(
   mensagem: string,
 ) {
   const colaborador =
-    await collaboratorRepository.findOneByUserIdWithGeo(userId);
-  if (!colaborador?.partnerPrepCourse || colaborador.actived === false) {
+    await collaboratorRepository.findActiveByUserIdWithDetails(userId);
+  if (!colaborador?.partnerPrepCourse) {
     throw new ForbiddenException(mensagem);
   }
   return colaborador.partnerPrepCourse;

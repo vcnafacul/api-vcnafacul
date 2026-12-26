@@ -93,7 +93,7 @@ export class ConviteColaboradorService {
     */
     const usuario = await this.userService.findOneBy({ email });
     if (usuario) {
-      const colaborador = await this.collaboratorRepository.findOneByUserId(
+      const colaborador = await this.collaboratorRepository.findAnyByUserId(
         usuario.id,
       );
       if (colaborador) {
@@ -374,7 +374,7 @@ export class ConviteColaboradorService {
       colaboradora de outro cursinho entre o convite e o aceite.
     */
     const colaborador =
-      await this.collaboratorRepository.findOneByUserId(userId);
+      await this.collaboratorRepository.findAnyByUserId(userId);
     if (colaborador) {
       throw new HttpException(
         colaborador.partnerPrepCourse?.id === convite.partnerPrepCourseId

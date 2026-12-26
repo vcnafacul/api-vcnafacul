@@ -36,7 +36,7 @@ describe('CursinhoPaginaService (025 · 01)', () => {
       }),
     };
     colaboradores = {
-      findOneByUserIdWithGeo: jest.fn(async () => colaboradorDo('A')),
+      findActiveByUserIdWithDetails: jest.fn(async () => colaboradorDo('A')),
     };
     cache = { del: jest.fn() };
     service = new CursinhoPaginaService(repo, colaboradores, cache);
@@ -71,12 +71,7 @@ describe('CursinhoPaginaService (025 · 01)', () => {
   });
 
   it('⚠️ o cursinho vem do colaborador logado; sem colaborador ativo → 403', async () => {
-    colaboradores.findOneByUserIdWithGeo.mockResolvedValue(null);
-    await expect(service.paraEdicao('u1')).rejects.toThrow(ForbiddenException);
-    colaboradores.findOneByUserIdWithGeo.mockResolvedValue({
-      ...colaboradorDo('A'),
-      actived: false,
-    });
+    colaboradores.findActiveByUserIdWithDetails.mockResolvedValue(null);
     await expect(service.paraEdicao('u1')).rejects.toThrow(ForbiddenException);
   });
 

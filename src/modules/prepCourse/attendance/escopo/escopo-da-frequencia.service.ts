@@ -20,12 +20,13 @@ export class EscopoDaFrequencia {
   /**
    * ⚠️ `deleted_at IS NULL`: SQL cru não tem o filtro de soft delete do
    * TypeORM. Sem ele, o ex-membro (tickets/040) seguia com o escopo do cursinho
-   * antigo — e quem voltou por outro cursinho podia cair no antigo.
+   * antigo — e quem voltou por outro cursinho podia cair no antigo. O mesmo
+   * vale para o inativo (`actived`, tickets/077 01).
    */
   private async cursinhoDe(userId: string): Promise<string | null> {
     const [c] = await this.em.query(
       `SELECT partner_prep_course_id AS id FROM collaborators
-        WHERE user_id = ? AND deleted_at IS NULL`,
+        WHERE user_id = ? AND actived = 1 AND deleted_at IS NULL`,
       [userId],
     );
     return c?.id ?? null;

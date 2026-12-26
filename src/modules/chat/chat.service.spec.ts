@@ -27,7 +27,7 @@ describe('ChatService', () => {
     idsDoSuporteDoProjeto: jest.fn(),
   };
   const mockCollaboratorRepository = {
-    findOneByUserId: jest.fn(),
+    findActiveByUserIdWithPrep: jest.fn(),
     idsDoSuporteDoCursinho: jest.fn(),
   };
   const mockInscriptionCourseRepository = { findOneWithPartnerPrep: jest.fn() };
@@ -693,9 +693,8 @@ describe('ChatService', () => {
           roles,
         });
       const colaborador = () => {
-        (service as any).collaboratorRepository.findOneByUserIdWithGeo = jest
-          .fn()
-          .mockResolvedValue({
+        (service as any).collaboratorRepository.findActiveByUserIdWithDetails =
+          jest.fn().mockResolvedValue({
             firstName: 'Ana',
             lastName: 'Lima',
             socialName: 'Nina',
@@ -981,7 +980,7 @@ describe('ChatService', () => {
     });
 
     it('returns support_agent with partnerPrepId for partner support with valid collaborator', async () => {
-      mockCollaboratorRepository.findOneByUserId.mockResolvedValue({
+      mockCollaboratorRepository.findActiveByUserIdWithPrep.mockResolvedValue({
         partnerPrepCourse: { id: 'prep-uuid-123' },
       });
       const claims = await service['resolveTokenClaims']({
@@ -995,7 +994,9 @@ describe('ChatService', () => {
     });
 
     it('returns student when partnerPrepSupportAgent=true but no collaborator row', async () => {
-      mockCollaboratorRepository.findOneByUserId.mockResolvedValue(null);
+      mockCollaboratorRepository.findActiveByUserIdWithPrep.mockResolvedValue(
+        null,
+      );
       const claims = await service['resolveTokenClaims']({
         id: 'user-3',
         role: { supportAgent: false, partnerPrepSupportAgent: true },
@@ -1025,7 +1026,7 @@ describe('ChatService', () => {
       mockUserRepo.findOneBy.mockResolvedValue({
         role: { supportAgent: false, partnerPrepSupportAgent: true },
       });
-      mockCollaboratorRepository.findOneByUserId.mockResolvedValue(
+      mockCollaboratorRepository.findActiveByUserIdWithPrep.mockResolvedValue(
         partnerPrepId ? { partnerPrepCourse: { id: partnerPrepId } } : null,
       );
     };
@@ -1091,7 +1092,9 @@ describe('ChatService', () => {
       });
       conversaDo('B');
       await expect(enviar()).resolves.toEqual({ id: 'm1' });
-      expect(mockCollaboratorRepository.findOneByUserId).not.toHaveBeenCalled();
+      expect(
+        mockCollaboratorRepository.findActiveByUserIdWithPrep,
+      ).not.toHaveBeenCalled();
     });
 
     it('conversa fechada de outro cursinho: 403 antes de dizer que está fechada', async () => {
