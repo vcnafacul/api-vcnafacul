@@ -309,11 +309,11 @@ export class EssayService {
   /** O cursinho em que a pessoa está ativa como colaboradora. */
   private async cursinhoAtivoDe(userId: string): Promise<string | null> {
     const [vinculo] = await this.entityManager.query(
-      `SELECT c.partner_prep_course_id AS cursinhoId FROM collaborators c
+      `SELECT c.partner_prep_course_id FROM collaborators c
        WHERE c.user_id = ? AND c.actived = 1 AND c.deleted_at IS NULL LIMIT 1`,
       [userId],
     );
-    return vinculo?.cursinhoId ?? null;
+    return vinculo?.partner_prep_course_id ?? null;
   }
 
   async findEssaysForCollaborator(
