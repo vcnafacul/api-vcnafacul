@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'crypto';
-import { StatusDoConvite } from './convite-colaborador.entity';
+import { InviteType, StatusDoConvite } from './convite-colaborador.entity';
 
 /** 7 dias — decidido na conversa de 2026-09-24. */
 export const VALIDADE_DO_CONVITE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -63,6 +63,19 @@ export const MENSAGEM_DA_SITUACAO: Record<
   aceito: 'Este convite já foi aceito.',
   cancelado: 'Este convite foi cancelado pela coordenação do cursinho.',
 };
+
+/** O convite de representante é da administração do projeto (tickets/075 02). */
+export function mensagemDaSituacao(
+  situacao: Exclude<SituacaoDoConvite, 'pendente'>,
+  type: InviteType,
+): string {
+  if (type !== InviteType.representative || situacao === 'aceito') {
+    return MENSAGEM_DA_SITUACAO[situacao];
+  }
+  return situacao === 'expirado'
+    ? 'Este convite expirou. Peça à equipe Você na Facul que envie um novo.'
+    : 'Este convite foi cancelado pela equipe Você na Facul.';
+}
 
 /**
  * tickets/066 07b: os nomes das funções em português corrido — `Professor`,

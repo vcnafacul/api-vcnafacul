@@ -20,6 +20,12 @@ export enum StatusDoConvite {
   expirado = 'expirado',
 }
 
+/** Quem aceita vira só colaborador ou também representante (tickets/075 02). */
+export enum InviteType {
+  collaborator = 'collaborator',
+  representative = 'representative',
+}
+
 /**
  * Um convite para ser colaborador de um cursinho, já com a função (card 03 de
  * `convite-de-colaborador`).
@@ -53,6 +59,37 @@ export class ConviteColaborador extends BaseEntity {
     inverseJoinColumn: { name: 'role_id', referencedColumnName: 'id' },
   })
   roles: Role[];
+
+  /**
+   * ⚠️ O de representante é só da administração do projeto: as rotas do
+   * cursinho não o listam nem o alteram.
+   */
+  @Column({
+    type: 'enum',
+    enum: InviteType,
+    default: InviteType.collaborator,
+  })
+  type: InviteType;
+
+  /**
+   * Quem representava o cursinho ao convidar. No aceite, os perfis dele só
+   * mudam se ainda for a mesma pessoa.
+   */
+  @Column({ name: 'previous_representative', nullable: true })
+  previousRepresentativeId: string | null;
+
+  @ManyToOne(() => User, { nullable: true })
+  @JoinColumn({ name: 'previous_representative' })
+  previousRepresentative: User | null;
+
+  /** O que ele recebe no aceite, escolhido pelo admin. */
+  @ManyToMany(() => Role, (role) => role.invitesForPreviousRepresentative)
+  @JoinTable({
+    name: 'collaborator_invite_previous_roles',
+    joinColumn: { name: 'invite_id', referencedColumnName: 'id' },
+    inverseJoinColumn: { name: 'role_id', referencedColumnName: 'id' },
+  })
+  previousRepresentativeRoles: Role[];
 
   @Column({ name: 'convidado_por' })
   convidadoPorId: string;

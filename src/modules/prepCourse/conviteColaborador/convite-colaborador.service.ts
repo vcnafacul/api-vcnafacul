@@ -1,5 +1,6 @@
 import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
+import { CacheService } from 'src/shared/modules/cache/cache.service';
 import { EmailService } from 'src/shared/services/email/email.service';
 import { DataSource, EntityManager, LessThanOrEqual } from 'typeorm';
 import { Role } from '../../role/role.entity';
@@ -11,6 +12,7 @@ import {
 } from '../../user/perfis';
 import { User } from '../../user/user.entity';
 import { UserService } from '../../user/user.service';
+import { chaveDosColaboradoresDoCursinho } from '../collaborator/cache-dos-colaboradores';
 import { CollaboratorRepository } from '../collaborator/collaborator.repository';
 import { CollaboratorPersonalDataDtoInput } from '../collaborator/dtos/collaborator-personal-data.dto.input';
 import { LogPartner } from '../partnerPrepCourse/log-partner/log-partner.entity';
@@ -19,6 +21,7 @@ import { PartnerPrepCourse } from '../partnerPrepCourse/partner-prep-course.enti
 import { PartnerPrepCourseRepository } from '../partnerPrepCourse/partner-prep-course.repository';
 import {
   ConviteColaborador,
+  InviteType,
   StatusDoConvite,
 } from './convite-colaborador.entity';
 import {
@@ -26,7 +29,7 @@ import {
   funcoesEmTexto,
   gerarTokenDeConvite,
   hashDoToken,
-  MENSAGEM_DA_SITUACAO,
+  mensagemDaSituacao,
   normalizarEmail,
   situacaoDoConvite,
   VALIDADE_DO_CONVITE_MS,
@@ -47,6 +50,11 @@ import { CadastroPeloGoogleDtoInput } from '../../user/google/cadastro-pelo-goog
 import { GoogleAuthService } from '../../user/google/google-auth.service';
 import { tem } from 'src/modules/role/permissoes-efetivas';
 import { Permissions } from 'src/modules/role/permissions/permissions';
+import { comRetentativaEmDeadlock } from 'src/utils/retry-on-deadlock';
+import {
+  lockRepresentativeChange,
+  setRepresentative,
+} from '../partnerPrepCourse/representative/representative-change';
 
 /**
  * Convites de colaborador gravados, já com a função (card 03 de
@@ -72,6 +80,7 @@ export class ConviteColaboradorService {
     private readonly emailService: EmailService,
     private readonly logPartnerRepository: LogPartnerRepository,
     private readonly googleAuthService: GoogleAuthService,
+    private readonly cache: CacheService,
   ) {}
 
   private get repo() {
@@ -195,7 +204,11 @@ export class ConviteColaboradorService {
   async listar(quemPedeId: string): Promise<ConviteDtoOutput[]> {
     const cursinho = await this.cursinhoDe(quemPedeId);
     const convites = await this.repo.find({
-      where: { partnerPrepCourseId: cursinho.id },
+      // o de representante é da administração do projeto (tickets/075 02)
+      where: {
+        partnerPrepCourseId: cursinho.id,
+        type: InviteType.collaborator,
+      },
       relations: ['roles'],
       order: { createdAt: 'DESC' },
     });
@@ -327,6 +340,7 @@ export class ConviteColaboradorService {
     const convite = await this.pelaChave(token);
     const usuario = await this.userService.findOneBy({ email: convite.email });
     return {
+      type: convite.type,
       nomeCursinho: convite.partnerPrepCourse?.geo?.name ?? '',
       funcoes: nomes(funcoesDoConvite(convite)),
       email: convite.email,
@@ -357,7 +371,7 @@ export class ConviteColaboradorService {
     const situacao = situacaoDoConvite(convite, new Date());
     if (situacao !== 'pendente') {
       throw new HttpException(
-        MENSAGEM_DA_SITUACAO[situacao],
+        mensagemDaSituacao(situacao, convite.type),
         HttpStatus.BAD_REQUEST,
       );
     }
@@ -377,16 +391,19 @@ export class ConviteColaboradorService {
     await this.recusarSeImpedido(userId, convite.partnerPrepCourseId);
 
     try {
-      await this.dataSource.transaction((manager) =>
-        this.vincular(manager, convite, userId, dados),
+      await comRetentativaEmDeadlock(() =>
+        this.dataSource.transaction((manager) =>
+          this.vincular(manager, convite, userId, dados),
+        ),
       );
     } catch (erro) {
       throw this.traduzirCorrida(erro);
     }
+    await this.limparCacheDaPagina(convite.partnerPrepCourseId);
 
     await this.registrar(
       convite.partnerPrepCourseId,
-      `${nomeDoColaborador(dadosPessoaisDoUsuario(dados))} (${usuario.email}) aceitou o convite como ${funcoesEmTexto(nomes(funcoesDoConvite(convite)), true)}`,
+      `${nomeDoColaborador(dadosPessoaisDoUsuario(dados))} (${usuario.email}) aceitou o convite como ${funcoesEmTexto(nomes(funcoesDoConvite(convite)), true)}${sufixoDoRepresentante(convite)}`,
     );
   }
 
@@ -462,7 +479,7 @@ export class ConviteColaboradorService {
     const situacao = situacaoDoConvite(convite, new Date());
     if (situacao !== 'pendente') {
       throw new HttpException(
-        MENSAGEM_DA_SITUACAO[situacao],
+        mensagemDaSituacao(situacao, convite.type),
         HttpStatus.BAD_REQUEST,
       );
     }
@@ -492,20 +509,23 @@ export class ConviteColaboradorService {
   ): Promise<LoginTokenDTO> {
     let userId: string;
     try {
-      await this.dataSource.transaction(async (manager) => {
-        const usuario = await criarConta(manager);
-        userId = usuario.id;
-        // conta nova: os dados são os que a pessoa acabou de preencher
-        await this.vincular(manager, convite, usuario.id, usuario);
-      });
+      await comRetentativaEmDeadlock(() =>
+        this.dataSource.transaction(async (manager) => {
+          const usuario = await criarConta(manager);
+          userId = usuario.id;
+          // conta nova: os dados são os que a pessoa acabou de preencher
+          await this.vincular(manager, convite, usuario.id, usuario);
+        }),
+      );
     } catch (erro) {
       throw this.traduzirCorrida(erro);
     }
+    await this.limparCacheDaPagina(convite.partnerPrepCourseId);
 
     const usuario = await this.userService.findOneBy({ id: userId! });
     await this.registrar(
       convite.partnerPrepCourseId,
-      `${nomeDoColaborador(dadosPessoaisDoUsuario(usuario))} (${usuario.email}) ${comoEntrou} e entrou como ${funcoesEmTexto(nomes(funcoesDoConvite(convite)), true)}`,
+      `${nomeDoColaborador(dadosPessoaisDoUsuario(usuario))} (${usuario.email}) ${comoEntrou} e entrou como ${funcoesEmTexto(nomes(funcoesDoConvite(convite)), true)}${sufixoDoRepresentante(convite)}`,
     );
     return await this.userService.emitirSessao(usuario);
   }
@@ -526,9 +546,19 @@ export class ConviteColaboradorService {
     userId: string,
     dados: Parameters<typeof dadosPessoaisDoUsuario>[0],
   ): Promise<void> {
-    await manager.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [
-      userId,
-    ]);
+    const ehRepresentante = convite.type === InviteType.representative;
+    let representanteAtual: string | null = null;
+    if (ehRepresentante) {
+      representanteAtual = await lockRepresentativeChange(
+        manager,
+        convite.partnerPrepCourseId,
+        [userId, convite.previousRepresentativeId],
+      );
+    } else {
+      await manager.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [
+        userId,
+      ]);
+    }
     await this.recusarSeImpedido(userId, convite.partnerPrepCourseId, manager);
     const { affected } = await manager
       .getRepository(ConviteColaborador)
@@ -548,20 +578,46 @@ export class ConviteColaboradorService {
         partnerPrepCourse: {
           id: convite.partnerPrepCourseId,
         } as PartnerPrepCourse,
+        // a do representante quem grava é o `setRepresentative`
         description: '',
         ...dadosPessoaisDoUsuario(dados),
       }),
     );
     // tickets/066 07b (D6): as funções do convite entram; quem já tinha
-    // perfil de plataforma fica com ele. Perfil de QUALQUER cursinho sai: quem
+    // perfil de plataforma fica com ele — menos, no de colaborador, o base que
+    // administraria o cursinho (tickets/075 02). Perfil de QUALQUER cursinho sai: quem
     // aceita não é colaborador ativo de nenhum (conferido antes). As funções de
     // um vínculo inativo estão guardadas nele, e não aqui.
     await gravarPerfisNoEscopo(
       manager,
       userId,
-      'cursinhos',
+      ehRepresentante ? 'cursinhos' : 'cursinho-novo',
       funcoesDoConvite(convite).map((r) => r.id),
     );
+    if (ehRepresentante) {
+      // tickets/075 02: o antigo só muda se ainda for o de quando se convidou
+      const anterior = convite.previousRepresentativeId;
+      await setRepresentative(
+        manager,
+        convite.partnerPrepCourseId,
+        userId,
+        anterior && anterior === representanteAtual
+          ? {
+              userId: anterior,
+              roleIds: convite.previousRepresentativeRoles.map((r) => r.id),
+            }
+          : null,
+      );
+    }
+  }
+
+  /** A página pública mostra quem entrou e quem representa. */
+  private async limparCacheDaPagina(cursinhoId: string): Promise<void> {
+    try {
+      await this.cache.del(chaveDosColaboradoresDoCursinho(cursinhoId));
+    } catch (err) {
+      this.logger.warn(`Cache da página não foi limpo: ${err}`);
+    }
   }
 
   private async recusarSeImpedido(
@@ -595,7 +651,12 @@ export class ConviteColaboradorService {
   private async pelaChave(token: string): Promise<ConviteColaborador> {
     const convite = await this.repo.findOne({
       where: { tokenHash: hashDoToken(token) },
-      relations: ['roles', 'partnerPrepCourse', 'partnerPrepCourse.geo'],
+      relations: [
+        'roles',
+        'previousRepresentativeRoles',
+        'partnerPrepCourse',
+        'partnerPrepCourse.geo',
+      ],
     });
     if (!convite) {
       throw new HttpException(
@@ -671,7 +732,12 @@ export class ConviteColaboradorService {
     cursinho: PartnerPrepCourse,
   ): Promise<ConviteColaborador> {
     const convite = await this.repo.findOne({
-      where: { id, partnerPrepCourseId: cursinho.id },
+      where: {
+        id,
+        partnerPrepCourseId: cursinho.id,
+        // ⚠️ senão o gestor trocaria a função ou cancelaria o convite do admin
+        type: InviteType.collaborator,
+      },
       relations: ['roles'],
     });
     if (!convite) {
@@ -760,6 +826,13 @@ function funcoesDoConvite(c: ConviteColaborador): Role[] {
   return c.roles ?? [];
 }
 
+/** Para o histórico do cursinho (tickets/075 02). */
+function sufixoDoRepresentante(c: ConviteColaborador): string {
+  return c.type === InviteType.representative
+    ? ' e passou a representar o cursinho'
+    : '';
+}
+
 /** Para a escalada: as funções do convite. */
 function paraEscalada(c: ConviteColaborador): Role[] {
   return funcoesDoConvite(c);
@@ -768,28 +841,4 @@ function paraEscalada(c: ConviteColaborador): Role[] {
 /** Os nomes na ordem das saídas (o principal primeiro). */
 function nomes(roles: Role[] | undefined): string[] {
   return perfisParaSaida(roles).map((r) => r.name);
-}
-
-/** Código do MySQL/MariaDB para "Deadlock found when trying to get lock". */
-export const ER_LOCK_DEADLOCK = 'ER_LOCK_DEADLOCK';
-
-/**
- * Roda `fn` de novo quando o banco mata a transação por deadlock. Só deadlock:
- * qualquer outro erro sobe na hora. Depois de `tentativas` deadlocks seguidos,
- * o último sobe (vai virar 500 — e aí é caso de olhar o banco).
- */
-export async function comRetentativaEmDeadlock<T>(
-  fn: () => Promise<T>,
-  tentativas = 3,
-): Promise<T> {
-  let ultimo: unknown;
-  for (let i = 0; i < tentativas; i++) {
-    try {
-      return await fn();
-    } catch (erro) {
-      if ((erro as { code?: string })?.code !== ER_LOCK_DEADLOCK) throw erro;
-      ultimo = erro;
-    }
-  }
-  throw ultimo;
 }

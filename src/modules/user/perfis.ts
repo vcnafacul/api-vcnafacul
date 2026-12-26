@@ -102,7 +102,21 @@ export type EscopoDosPerfis =
    * convite. Quem aceita não é colaborador de cursinho nenhum: perfil de outro
    * cursinho que sobrou é lixo e daria as permissões dele no cursinho novo.
    */
-  | 'cursinhos';
+  | 'cursinhos'
+  /**
+   * tickets/075 02: o de cima **e** os perfis base que gerenciam as permissões
+   * do cursinho — o aceite do convite de colaborador. Quem representou um
+   * cursinho pode ter um deles, e com ele administraria o cursinho novo, que não
+   * consegue tirá-lo (é de plataforma). Quem tem `alterarPermissao` já é da
+   * administração do projeto: o perfil fica.
+   */
+  | 'cursinho-novo'
+  /**
+   * tickets/075 02: as funções daquele cursinho **e** os perfis base — o que o
+   * admin escolhe para o representante e para quem deixa o cargo. Perfil de
+   * plataforma que não é base (ex.: admin) fica.
+   */
+  | { cursinhoId: string; comBase: true };
 
 /**
  * Troca só os perfis do `escopo` por `roleIds` e mantém os outros. Trava a
@@ -122,20 +136,32 @@ export async function gravarPerfisNoEscopo(
 ): Promise<{ id: string; name: string }[]> {
   await manager.query('SELECT id FROM users WHERE id = ? FOR UPDATE', [userId]);
   if (conferir) await conferir(manager);
-  const atuais: { id: string; cursinhoId: string | null }[] =
-    await manager.query(
-      `SELECT ur.role_id AS id, r.partnerPrepCourseId AS cursinhoId
+  const atuais: {
+    id: string;
+    cursinhoId: string | null;
+    base: number;
+    gerenciaCursinho: number;
+  }[] = await manager.query(
+    `SELECT ur.role_id AS id, r.partnerPrepCourseId AS cursinhoId, r.base AS base,
+              (r.base AND r.gerenciar_permissoes_cursinho AND NOT r.alterar_permissao) AS gerenciaCursinho
        FROM users_roles ur JOIN roles r ON r.id = ur.role_id
        WHERE ur.user_id = ?`,
-      [userId],
-    );
+    [userId],
+  );
   const ficam = atuais
     .filter((a) =>
       escopo === 'plataforma'
         ? a.cursinhoId !== null
         : escopo === 'cursinhos'
           ? a.cursinhoId === null
-          : a.cursinhoId !== escopo.cursinhoId,
+          : escopo === 'cursinho-novo'
+            ? a.cursinhoId === null && !Number(a.gerenciaCursinho)
+            : a.cursinhoId !== escopo.cursinhoId &&
+              !(
+                'comBase' in escopo &&
+                a.cursinhoId === null &&
+                !!Number(a.base)
+              ),
     )
     .map((a) => a.id);
   const ids = [...new Set([...ficam, ...roleIds])];

@@ -19,6 +19,7 @@ import { sendEmail } from './templates/reset-password';
 import { sendEmailWaitingList } from './templates/waiting-list';
 import { sendEssayReviewNotification } from './templates/essay-review-notification';
 import { sendEmailConviteColaborador } from './templates/convite-colaborador';
+import { sendRepresentativeInviteEmail } from './templates/representative-invite';
 import { sendEmailAlteracaoCadastral } from './templates/alteracao-cadastral';
 import {
   collectRecipients,
@@ -312,6 +313,39 @@ export class EmailService {
           nomeGestor: dados.nomeGestor,
           nomeCursinho,
           funcao: dados.funcao,
+          url,
+          temConta: dados.temConta,
+          validoAte: dados.validoAte,
+        },
+      },
+    });
+  }
+
+  /** Convite para representar o cursinho (tickets/075 02); a página é a mesma. */
+  async sendRepresentativeInvite(dados: {
+    email: string;
+    nome: string | null;
+    nomeCursinho: string;
+    token: string;
+    temConta: boolean;
+    validoAte: string;
+  }) {
+    const nomeCursinho = dados.nomeCursinho.includes('Cursinho')
+      ? dados.nomeCursinho
+      : `Cursinho ${dados.nomeCursinho}`;
+    const url = `${this.envService.get(
+      'FRONT_URL',
+    )}/convite-colaborador?token=${encodeURIComponent(dados.token)}`;
+
+    await sendRepresentativeInviteEmail({
+      transporter: this.transporter,
+      options: {
+        from: this.envService.get('MAIL_USERNAME'),
+        to: dados.email,
+        subject: `Convite para representar o ${nomeCursinho} - Você na Facul`,
+        context: {
+          nome: dados.nome,
+          nomeCursinho,
           url,
           temConta: dados.temConta,
           validoAte: dados.validoAte,

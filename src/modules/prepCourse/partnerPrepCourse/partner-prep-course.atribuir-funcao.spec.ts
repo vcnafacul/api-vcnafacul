@@ -94,6 +94,7 @@ const montar = (opcoes: {
     {} as any,
     {} as any,
     {} as any,
+    {} as any,
   );
   return { service, userService, logPartnerRepository };
 };

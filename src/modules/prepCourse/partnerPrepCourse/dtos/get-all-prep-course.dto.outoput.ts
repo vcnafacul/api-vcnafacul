@@ -1,3 +1,4 @@
+import { RepresentativeInviteDtoOutput } from '../representative/dtos/representative-invite.output.dto';
 import { ApiProperty } from '@nestjs/swagger';
 
 class PrepCourseGeoDtoOutput {
@@ -58,6 +59,10 @@ export class PrepCourseDtoOutput {
   /** `null`: cursinho sem representante (tickets/075 01). */
   @ApiProperty({ type: PrepCourseRepresentativeDtoOutput, nullable: true })
   representative: PrepCourseRepresentativeDtoOutput | null;
+
+  /** O convite de representante em aberto, ou `null` (tickets/075 02). */
+  @ApiProperty({ type: RepresentativeInviteDtoOutput, nullable: true })
+  representativeInvite: RepresentativeInviteDtoOutput | null;
 
   @ApiProperty()
   logo: string;

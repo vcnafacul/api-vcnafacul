@@ -92,6 +92,7 @@ const montar = (
     emailService as any,
     { create: jest.fn() } as any,
     { lerCadastro: jest.fn() } as any,
+    { del: jest.fn() } as any,
   );
   return {
     service,

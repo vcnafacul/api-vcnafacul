@@ -30,6 +30,7 @@ import { PartnerPrepCourseDtoInput } from './dtos/create-partner-prep-course.inp
 import { PrepCourseDtoOutput } from './dtos/get-all-prep-course.dto.outoput';
 import { GetOnePrepCourseByIdDtoOutput } from './dtos/get-one-prep-course-by-id.dto.output';
 import { PartnerPrepCourseService } from './partner-prep-course.service';
+import { ChangeRepresentativeDtoInput } from './representative/dtos/change-representative.input.dto';
 import { AtribuirFuncaoDtoInput } from './dtos/atribuir-funcao.input.dto';
 import { CursinhoPaginaService } from './pagina/cursinho-pagina.service';
 import { SalvarPaginaDtoInput } from './pagina/dtos/salvar-pagina.dto';
@@ -311,8 +312,16 @@ export class PartnerPrepCourseController {
   @SetMetadata(PermissionsGuard.name, Permissions.alterarPermissao)
   async updateRepresentative(
     @Param('id') id: string,
-    @Body() dto: { representative: string; force?: boolean | undefined },
+    @Body() dto: ChangeRepresentativeDtoInput,
   ) {
+    if (dto.roleIds) {
+      return await this.service.promoteRepresentative(
+        id,
+        dto.representative,
+        dto.roleIds,
+        dto.previousRepresentativeRoleIds,
+      );
+    }
     return await this.service.updateRepresentative(
       id,
       dto.representative,

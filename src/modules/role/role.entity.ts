@@ -202,6 +202,13 @@ export class Role extends BaseEntity {
   @ManyToMany(() => ConviteColaborador, (convite) => convite.roles)
   convites: ConviteColaborador[];
 
+  /** tickets/075 02: convites em que é o perfil do representante que sai. */
+  @ManyToMany(
+    () => ConviteColaborador,
+    (convite) => convite.previousRepresentativeRoles,
+  )
+  invitesForPreviousRepresentative: ConviteColaborador[];
+
   @ManyToOne(
     () => PartnerPrepCourse,
     (partnerPrepCourse) => partnerPrepCourse.roles,
