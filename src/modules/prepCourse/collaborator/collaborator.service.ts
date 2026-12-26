@@ -129,7 +129,8 @@ export class CollaboratorService extends BaseService<Collaborator> {
         roles: perfisParaSaida(
           semOutrosCursinhos(c.user.roles, partnerPrepCourse.id),
         ),
-        lastAccess: c.user.lastAccess,
+        // 077/02: o acesso é da conta; o do inativo pode ser em outro cursinho
+        lastAccess: c.actived ? c.user.lastAccess : null,
       },
     }));
     return {

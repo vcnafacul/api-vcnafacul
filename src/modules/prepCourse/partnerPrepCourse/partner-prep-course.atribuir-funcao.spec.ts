@@ -87,7 +87,6 @@ const montar = (opcoes: {
     userService as any,
     {} as any,
     collaboratorRepository as any,
-    {} as any,
     logPartnerRepository as any,
     roleService as any,
     {} as any,

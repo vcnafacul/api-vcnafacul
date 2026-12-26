@@ -30,6 +30,9 @@ import { EmailService } from '../../shared/services/email/email.service';
 import { BlobService } from '../../shared/services/blob/blob-service';
 import { CacheService } from '../../shared/modules/cache/cache.service';
 
+const chaveDaContagem = (userId: string, cursinhoId: string) =>
+  `dashboard:essay-count:${userId}:${cursinhoId}`;
+
 @Injectable()
 export class EssayService {
   private readonly logger = new Logger(EssayService.name);
@@ -303,25 +306,29 @@ export class EssayService {
     return this.essayRepo.findAllEssays(page, limit, filters);
   }
 
+  /** O cursinho em que a pessoa está ativa como colaboradora. */
+  private async cursinhoAtivoDe(userId: string): Promise<string | null> {
+    const [vinculo] = await this.entityManager.query(
+      `SELECT c.partner_prep_course_id AS cursinhoId FROM collaborators c
+       WHERE c.user_id = ? AND c.actived = 1 AND c.deleted_at IS NULL LIMIT 1`,
+      [userId],
+    );
+    return vinculo?.cursinhoId ?? null;
+  }
+
   async findEssaysForCollaborator(
     userId: string,
     page: number,
     limit: number,
     filters: { themeId?: string; status?: string; search?: string },
   ): Promise<{ data: Essay[]; total: number }> {
-    // Find the collaborator's prepCourse
-    const [collaborator] = await this.entityManager.query(
-      `SELECT c.partner_prep_course_id FROM collaborators c
-       WHERE c.user_id = ? AND c.actived = 1 AND c.deleted_at IS NULL LIMIT 1`,
-      [userId],
-    );
-
-    if (!collaborator) {
+    const cursinhoId = await this.cursinhoAtivoDe(userId);
+    if (!cursinhoId) {
       return { data: [], total: 0 };
     }
 
     return this.essayRepo.findEssaysByPrepCourse(
-      collaborator.partner_prep_course_id,
+      cursinhoId,
       page,
       limit,
       filters,
@@ -379,7 +386,10 @@ export class EssayService {
     }
 
     // Invalidate essay-count cache for the reviewer (collaborator)
-    await this.cache.del(`dashboard:essay-count:${reviewerId}`);
+    const cursinhoId = await this.cursinhoAtivoDe(reviewerId);
+    if (cursinhoId) {
+      await this.cache.del(chaveDaContagem(reviewerId, cursinhoId));
+    }
 
     // Send email notification (fire-and-forget)
     const [reviewer] = await this.entityManager.query(
@@ -417,12 +427,19 @@ export class EssayService {
   async countSubmittedForCollaborator(
     userId: string,
   ): Promise<{ count: number }> {
+    // ⚠️ Fora do cache (tickets/077 02): quem troca de cursinho não pode seguir
+    // vendo a contagem do antigo
+    const cursinhoId = await this.cursinhoAtivoDe(userId);
+    if (!cursinhoId) return { count: 0 };
     return this.cache.wrap(
-      `dashboard:essay-count:${userId}`,
+      chaveDaContagem(userId, cursinhoId),
       async () => {
-        const result = await this.findEssaysForCollaborator(userId, 1, 1, {
-          status: 'SUBMITTED',
-        });
+        const result = await this.essayRepo.findEssaysByPrepCourse(
+          cursinhoId,
+          1,
+          1,
+          { status: 'SUBMITTED' },
+        );
         return { count: result.total };
       },
       7 * 24 * 60 * 60 * 1000, // 7d

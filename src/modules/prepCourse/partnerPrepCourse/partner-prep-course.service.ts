@@ -13,7 +13,6 @@ import {
 import { InjectDataSource } from '@nestjs/typeorm';
 import { StatusLogGeo } from 'src/modules/geo/enum/status-log-geo';
 import { LogGeo } from 'src/modules/geo/log-geo/log-geo.entity';
-import { LogGeoRepository } from 'src/modules/geo/log-geo/log-geo.repository';
 import { CreateRoleDtoInput } from 'src/modules/role/dto/create-role.dto';
 import { UpdateRoleDtoInput } from 'src/modules/role/dto/update.role.dto';
 import { Role } from 'src/modules/role/role.entity';
@@ -66,7 +65,6 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
     private readonly userService: UserService,
     private readonly emailService: EmailService,
     private readonly collaboratorRepository: CollaboratorRepository,
-    private readonly logGeoRepository: LogGeoRepository,
     private readonly logPartnerRepository: LogPartnerRepository,
     private readonly roleService: RoleService,
     @Inject('BlobService') private readonly blobService: BlobService,
@@ -179,7 +177,9 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
           logGeo.description = 'Criaçao de cursinho parceiro';
           logGeo.geo = partnerPrepCourse.geo;
           logGeo.user = user;
-          await this.logGeoRepository.create(logGeo);
+          // ⚠️ na transação: por outra conexão, a FK esperaria a linha de quem
+          // pede, travada aqui quando é o próprio representante
+          await manager.getRepository(LogGeo).save(logGeo);
 
           const logPartner = new LogPartner();
           logPartner.partnerId = partnerPrepCourse.id;

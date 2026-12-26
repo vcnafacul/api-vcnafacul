@@ -8,7 +8,8 @@ import { RoleSeedService } from 'src/db/seeds/1-role.seed';
 import { RoleUpdateAdminSeedService } from 'src/db/seeds/2-role-update-admin.seed';
 import { GeoRepository } from 'src/modules/geo/geo.repository';
 import { GeoService } from 'src/modules/geo/geo.service';
-import { LogGeoRepository } from 'src/modules/geo/log-geo/log-geo.repository';
+import { EssayRepository } from 'src/modules/essay/essay.repository';
+import { EssayService } from 'src/modules/essay/essay.service';
 import { PartnerPrepCourseService } from 'src/modules/prepCourse/partnerPrepCourse/partner-prep-course.service';
 import { Role } from 'src/modules/role/role.entity';
 import { RoleService } from 'src/modules/role/role.service';
@@ -70,9 +71,6 @@ describe('Um colaborador ativo por usuário (e2e)', () => {
       .mockImplementation(async (dto) =>
         geoRepository.create(geoService['convertDtoToDomain'](dto)),
       );
-    jest
-      .spyOn(moduleFixture.get(LogGeoRepository), 'create')
-      .mockImplementation(async () => ({}) as any);
     const email = moduleFixture.get(EmailService);
     jest.spyOn(email, 'sendCreateUser').mockImplementation(async () => {});
     jest.spyOn(email, 'sendEmailGeo').mockImplementation(async () => {});
@@ -214,7 +212,10 @@ describe('Um colaborador ativo por usuário (e2e)', () => {
     const linha = body.data.find(
       (c: { user: { id: string } }) => c.user.id === pessoa.id,
     );
-    expect(linha).toMatchObject({ actived: false, user: { roles: [] } });
+    expect(linha).toMatchObject({
+      actived: false,
+      user: { roles: [], lastAccess: null },
+    });
   }, 30000);
 
   it.each(['inativa', 'exclui'])(
@@ -313,6 +314,55 @@ describe('Um colaborador ativo por usuário (e2e)', () => {
     },
     30000,
   );
+
+  it('⚠️ criar cursinho com "forçar" sendo a própria representante: não trava', async () => {
+    const b = await novoCursinho();
+    const pessoa = await novoUsuario();
+    await entrar(b, pessoa);
+    const geo = await geoService.create(CreateGeoDTOInputFaker());
+    // o log é da própria pessoa, cuja linha em `users` a transação travou
+    const { id } = await cursinhos.create(
+      { geoId: geo.id, representative: pessoa.id, force: true } as any,
+      pessoa.id,
+    );
+    expect(await ativosEm(pessoa.id)).toEqual([id]);
+    const logs = await dataSource.query(
+      'SELECT user_id AS quem FROM log_geo WHERE geo_id = ?',
+      [geo.id],
+    );
+    expect(logs).toEqual([{ quem: pessoa.id }]);
+  }, 30000);
+
+  it('⚠️ representante do próprio cursinho: mantém as funções', async () => {
+    const b = await novoCursinho();
+    const pessoa = await novoUsuario();
+    await entrar(b, pessoa);
+    await cursinhos.updateRepresentative(b.id, pessoa.id);
+    expect(await funcoesDe(pessoa.id)).toEqual([b.professor.id]);
+  }, 30000);
+
+  it('⚠️ contagem de redações: muda na hora com o cursinho, apesar do cache', async () => {
+    const { a, b, pessoa, emA, emB } = await emDois();
+    const essays = app.get(EssayRepository, { strict: false });
+    const contar = jest
+      .spyOn(essays, 'findEssaysByPrepCourse')
+      .mockImplementation(async (cursinhoId) => ({
+        data: [],
+        total: cursinhoId === a.id ? 3 : 5,
+      }));
+    try {
+      const service = app.get(EssayService, { strict: false });
+      const total = async () =>
+        (await service.countSubmittedForCollaborator(pessoa.id)).count;
+      expect(await total()).toBe(5);
+      await ativar(b, emB, false);
+      expect(await total()).toBe(0);
+      await ativar(a, emA, true);
+      expect(await total()).toBe(3);
+    } finally {
+      contar.mockRestore();
+    }
+  }, 30000);
 
   it('⚠️ convite para a inativa do próprio cursinho: recusa e manda reativar', async () => {
     const a = await novoCursinho();
