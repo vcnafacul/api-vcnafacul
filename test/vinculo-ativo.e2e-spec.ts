@@ -14,6 +14,8 @@ import { LogGeoRepository } from 'src/modules/geo/log-geo/log-geo.repository';
 import { EscopoDaFrequencia } from 'src/modules/prepCourse/attendance/escopo/escopo-da-frequencia.service';
 import { CollaboratorRepository } from 'src/modules/prepCourse/collaborator/collaborator.repository';
 import { InscriptionCourseRepository } from 'src/modules/prepCourse/InscriptionCourse/inscription-course.repository';
+import { ClassService } from 'src/modules/prepCourse/class/class.service';
+import { StudentCourseService } from 'src/modules/prepCourse/studentCourse/student-course.service';
 import { cursinhoDoColaboradorAtivo } from 'src/modules/prepCourse/partnerPrepCourse/cursinho-do-colaborador-ativo';
 import { PartnerPrepCourseService } from 'src/modules/prepCourse/partnerPrepCourse/partner-prep-course.service';
 import { Permissions } from 'src/modules/role/permissions/permissions';
@@ -178,6 +180,30 @@ describe('O cursinho vem do vínculo ativo (e2e)', () => {
       .send(corpo);
   };
 
+  /** Perfil de plataforma com tudo, inclusive `gerenciarEstudantes`. */
+  const comoAdmin = async (userId: string) =>
+    atualizarComPerfil(
+      userRepository,
+      await userRepository.findOneBy({ id: userId }),
+      await roleService.findOneBy({ name: 'admin' }),
+    );
+
+  const SEM_PERMISSAO = 'Você não tem permissão para acessar esta declaração';
+  const PASSOU_DA_PERMISSAO = 'Apenas estudantes matriculados';
+
+  /** Aluno ainda não matriculado: quem tem acesso para na checagem seguinte. */
+  const pedirDeclaracao = (userId: string, cursinhoId: string) => {
+    const service = app.get(StudentCourseService);
+    // a instância do service: o repositório é declarado em mais de um módulo
+    jest
+      .spyOn(service['repository'], 'findOneForCertificate')
+      .mockResolvedValueOnce({
+        userId: 'outra-pessoa',
+        partnerPrepCourse: { id: cursinhoId },
+      } as any);
+    return service.generateEnrollmentCertificate('aluno', userId);
+  };
+
   describe.each([
     ['inativo mais antigo', '2026-01-01', '2026-02-01'],
     ['inativo mais novo', '2026-02-01', '2026-01-01'],
@@ -255,11 +281,7 @@ describe('O cursinho vem do vínculo ativo (e2e)', () => {
     });
 
     it('⚠️ a permissão que vem de B não traz os e-mails de inscrição de A', async () => {
-      await atualizarComPerfil(
-        userRepository,
-        await userRepository.findOneBy({ id: userId }),
-        await roleService.findOneBy({ name: 'admin' }),
-      );
+      await comoAdmin(userId);
       const avisados = async (cursinhoId: string) =>
         (
           await app
@@ -271,6 +293,16 @@ describe('O cursinho vem do vínculo ativo (e2e)', () => {
         ).map((c) => c.user.id);
       expect(await avisados(b.id)).toContain(userId);
       expect(await avisados(a.id)).toEqual([a.dono.id]);
+    });
+
+    it('⚠️ declaração de matrícula: a do aluno de B sim, a do aluno de A não', async () => {
+      await comoAdmin(userId);
+      await expect(pedirDeclaracao(userId, b.id)).rejects.toThrow(
+        PASSOU_DA_PERMISSAO,
+      );
+      await expect(pedirDeclaracao(userId, a.id)).rejects.toThrow(
+        SEM_PERMISSAO,
+      );
     });
   });
 
@@ -300,7 +332,9 @@ describe('O cursinho vem do vínculo ativo (e2e)', () => {
       partnerPrepId: null,
     });
 
-    const { body } = await chamar('get', '/user/me', id);
+    const { status, body } = await chamar('get', '/user/me', id);
+    expect(status).toBe(200);
+    expect(body.id).toBe(id);
     expect(body.collaborator).toBeFalsy();
     expect(body.dadosDoColaborador).toBeFalsy();
     const frentes = await chamar('put', '/collaborator/me/frentes', id, {
@@ -308,11 +342,54 @@ describe('O cursinho vem do vínculo ativo (e2e)', () => {
     });
     expect(frentes.status).toBe(404);
 
+    // com perfil de plataforma, que sobrevive à inativação
+    await comoAdmin(id);
+    const periodos = await chamar('get', '/course-period', id);
+    expect(periodos.status).toBe(404);
+    await expect(
+      app
+        .get(ClassService)
+        .create({ name: 'T', coursePeriodId: randomUUID() } as any, id),
+    ).rejects.toThrow('Cursinho não encontrado');
+    await expect(pedirDeclaracao(id, a.id)).rejects.toThrow(SEM_PERMISSAO);
+
     // o admin da plataforma continua vendo que a pessoa está inativa
     const r = await app.get(ResumoDoUsuarioService).resumo(id);
     expect(r.colaborador).toMatchObject({
       ativo: false,
       cursinho: { id: a.id },
     });
+  }, 30000);
+
+  it('⚠️ inativo não vira representante, nem com "forçar"', async () => {
+    const [a, b] = [await novoCursinho(), await novoCursinho()];
+    const { id } = await novoUsuario();
+    const vinculoId = await vinculo(id, a.id, false, '2026-01-01');
+    const geo = await geoService.create(CreateGeoDTOInputFaker());
+
+    for (const tentar of [
+      () => cursinhos.updateRepresentative(a.id, id), // o próprio cursinho
+      () => cursinhos.updateRepresentative(b.id, id, true),
+      () =>
+        cursinhos.create(
+          { geoId: geo.id, representative: id, force: true },
+          a.dono.id,
+        ),
+    ]) {
+      await expect(tentar()).rejects.toMatchObject({
+        status: 409, // o client só mostra o texto da api no 409
+        message: expect.stringContaining('Reative-a antes'),
+      });
+    }
+    const [linha] = await dataSource.query(
+      'SELECT partner_prep_course_id AS cursinho, actived FROM collaborators WHERE id = ?',
+      [vinculoId],
+    );
+    expect(linha).toEqual({ cursinho: a.id, actived: 0 });
+    const representantes = await dataSource.query(
+      'SELECT id FROM partner_prep_course WHERE representative = ?',
+      [id],
+    );
+    expect(representantes).toEqual([]);
   }, 30000);
 });

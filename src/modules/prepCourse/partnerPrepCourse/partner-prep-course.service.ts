@@ -121,6 +121,7 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
       await this.collaboratorRepository.findAnyByUserId(
         futureRepresentative.id,
       );
+    recusarRepresentanteInativo(existingCollaborador);
     if (
       existingCollaborador &&
       existingCollaborador.partnerPrepCourse &&
@@ -677,6 +678,7 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
 
     const existingCollaborador =
       await this.collaboratorRepository.findAnyByUserId(user.id);
+    recusarRepresentanteInativo(existingCollaborador);
 
     // Verificar se o colaborador já está associado a outro cursinho
     if (
@@ -766,6 +768,20 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
         HttpStatus.INTERNAL_SERVER_ERROR,
       );
     }
+  }
+}
+
+/**
+ * tickets/077 01: o inativo não tem cursinho — como representante, receberia
+ * 404 em tudo, e num cursinho novo ninguém poderia reativá-lo. Nem com
+ * `force`. O 075 troca este caminho pelo convite.
+ */
+function recusarRepresentanteInativo(vinculo: Collaborator | null): void {
+  if (vinculo && !vinculo.actived) {
+    throw new HttpException(
+      'Esta pessoa está inativa como colaboradora de um cursinho. Reative-a antes de torná-la representante.',
+      HttpStatus.CONFLICT,
+    );
   }
 }
 
