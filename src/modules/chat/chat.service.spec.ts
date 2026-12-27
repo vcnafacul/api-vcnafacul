@@ -31,7 +31,10 @@ describe('ChatService', () => {
     idsDoSuporteDoCursinho: jest.fn(),
   };
   const mockInscriptionCourseRepository = { findOneWithPartnerPrep: jest.fn() };
-  const mockStudentCourseRepository = { findOneWithPartnerPrep: jest.fn() };
+  const mockStudentCourseRepository = {
+    findOneWithPartnerPrep: jest.fn(),
+    findNomeNoCursinho: jest.fn(),
+  };
   const mockPush = { sendToUsers: jest.fn().mockResolvedValue(undefined) };
 
   beforeEach(() => {
@@ -47,12 +50,13 @@ describe('ChatService', () => {
   });
 
   describe('issueTokenForUserId', () => {
-    it('busca user no banco e gera token com claims formatados (com socialName)', async () => {
+    it('busca user no banco e gera token com o apelido no nome (073/07a)', async () => {
       mockUserRepo.findOneBy.mockResolvedValue({
         id: 'u1',
         firstName: 'Ana',
         lastName: 'Souza',
-        socialName: 'Aninha',
+        socialName: 'Social',
+        nickname: 'Aninha',
         roles: [{ name: 'aluno', supportAgent: false }],
       });
       mockAuth.createCustomToken.mockResolvedValue('tk');
@@ -65,11 +69,11 @@ describe('ChatService', () => {
         userId: 'u1',
         role: 'student',
         partnerPrepId: null,
-        name: 'Aninha Souza',
+        name: 'Aninha',
       });
     });
 
-    it('usa firstName + lastName quando socialName ausente', async () => {
+    it('conta sem apelido ainda: nome vazio, nunca "null"', async () => {
       mockUserRepo.findOneBy.mockResolvedValue({
         id: 'u2',
         firstName: 'Bruno',
@@ -85,7 +89,7 @@ describe('ChatService', () => {
         userId: 'u2',
         role: 'support_agent',
         partnerPrepId: null,
-        name: 'Bruno Lima',
+        name: '',
       });
     });
 
@@ -289,6 +293,36 @@ describe('ChatService', () => {
         expect.objectContaining({ partnerPrepId: 'prep-xyz' }),
       );
     });
+
+    it.each([
+      ['Ana da Matrícula', 'Ana da Matrícula'],
+      [null, 'Aninha'], // sem matrícula lá: o apelido
+    ])(
+      'conversa de cursinho: nome da matrícula (%s) → %s (073/07a)',
+      async (daMatricula, esperado) => {
+        conversationsRef.get.mockResolvedValue({ empty: true, docs: [] });
+        mockInscriptionCourseRepository.findOneWithPartnerPrep.mockResolvedValue(
+          { partnerPrepCourse: { id: 'prep-xyz' } },
+        );
+        mockStudentCourseRepository.findNomeNoCursinho.mockResolvedValue(
+          daMatricula,
+        );
+
+        await service.openConversation(
+          'u1',
+          'Aninha',
+          { page: '/y', userAgent: 'UA', device: 'desktop', browser: 'chrome' },
+          { inscriptionCourseId: 'ic-uuid' },
+        );
+
+        expect(
+          mockStudentCourseRepository.findNomeNoCursinho,
+        ).toHaveBeenCalledWith('u1', 'prep-xyz');
+        expect(conversationsRef.add).toHaveBeenCalledWith(
+          expect.objectContaining({ userName: esperado }),
+        );
+      },
+    );
 
     it('⚠️ procura a conversa aberta DO DESTINO da página (tickets/031, card 02)', async () => {
       conversationsRef.get.mockResolvedValueOnce({ empty: true, docs: [] });
@@ -674,13 +708,14 @@ describe('ChatService', () => {
     it('⚠️ mandar mensagem sem perfil: estudante, nome sem sufixo (066/03)', async () => {
       mockUserRepo.findOneBy.mockResolvedValue({
         id: 'u3',
+        nickname: 'Aninha',
         firstName: 'Ana',
         lastName: 'Lima',
         roles: [],
       });
       await expect(service.resolveActorForMessage('u3')).resolves.toEqual({
         actorType: 'student',
-        senderName: 'Ana Lima',
+        senderName: 'Aninha',
       });
     });
 
@@ -688,6 +723,7 @@ describe('ChatService', () => {
       const conta = (roles: object[]) =>
         mockUserRepo.findOneBy.mockResolvedValue({
           id: 'u4',
+          nickname: 'Apelido',
           firstName: 'Conta',
           lastName: 'Global',
           roles,
@@ -712,11 +748,11 @@ describe('ChatService', () => {
         });
       });
 
-      it('suporte do projeto: segue o nome da conta, mesmo sendo colaborador', async () => {
+      it('suporte do projeto: o apelido (073/07a), mesmo sendo colaborador', async () => {
         conta([{ supportAgent: true }, { partnerPrepSupportAgent: true }]);
         colaborador();
         const { senderName } = await service.resolveActorForMessage('u4');
-        expect(senderName).toBe('Conta Global (Suporte Você na Facul)');
+        expect(senderName).toBe('Apelido (Suporte Você na Facul)');
       });
     });
 
@@ -1335,6 +1371,21 @@ describe('ChatService', () => {
           url: '/dashboard/suporte-cursinho?conversa=c1',
         }),
       );
+    });
+
+    it('mensagem do estudante: nome da matrícula no cursinho; apelido no projeto (073/07a)', async () => {
+      txOps.set.mockClear();
+      mockStudentCourseRepository.findNomeNoCursinho.mockResolvedValue(
+        'Ana da Matrícula',
+      );
+      conversa({ partnerPrepId: 'A' });
+      await estudanteEnvia();
+      conversa();
+      await estudanteEnvia();
+      expect(txOps.set.mock.calls.map((c) => c[1].senderName)).toEqual([
+        'Ana da Matrícula',
+        'Ana',
+      ]);
     });
 
     it('ninguém leu e o último aviso foi há 1 min → sem push novo', async () => {

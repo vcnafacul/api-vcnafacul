@@ -60,7 +60,9 @@ export class ResumoDoUsuarioService {
     return {
       conta: {
         id: usuario.id,
-        nome: `${usuario.firstName} ${usuario.lastName}`.trim(),
+        apelido: usuario.nickname ?? '',
+        // tickets/073 07a: ficam para o client antigo; saem no 08
+        nome: [usuario.firstName, usuario.lastName].filter(Boolean).join(' '),
         nomeSocial: usuario.socialName ?? null,
         usaNomeSocial: !!usuario.useSocialName,
         email: usuario.email,

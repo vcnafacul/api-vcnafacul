@@ -13,6 +13,7 @@ describe('EssayService', () => {
   let entityManager: any;
   let emailService: any;
   let blobService: any;
+  let collaboratorRepository: any;
   let mockCacheService: any;
 
   const mockTheme = { id: 'theme-1', title: 'Tema', motivationalText: 'Texto' };
@@ -25,6 +26,7 @@ describe('EssayService', () => {
     text: 'Texto da redacao',
     status: EssayStatus.DRAFT,
     inputType: EssayInputType.TYPED,
+    reviews: [],
   };
 
   beforeEach(() => {
@@ -41,6 +43,7 @@ describe('EssayService', () => {
       findEssaysByPrepCourse: jest.fn(),
       updateEssayStatus: jest.fn(),
       findReviewsByEssayId: jest.fn(),
+      cursinhosDasRedacoes: jest.fn().mockResolvedValue(new Map()),
     };
     themeService = {
       findById: jest.fn().mockResolvedValue(mockTheme),
@@ -76,6 +79,12 @@ describe('EssayService', () => {
       del: jest.fn().mockResolvedValue(undefined),
     };
 
+    collaboratorRepository = {
+      contatosNosCursinhos: jest
+        .fn()
+        .mockResolvedValue(() => ({ name: 'Rev One', phone: null })),
+    };
+
     service = new EssayService(
       essayRepo,
       themeService,
@@ -86,6 +95,7 @@ describe('EssayService', () => {
       emailService,
       blobService,
       mockCacheService,
+      collaboratorRepository,
     );
   });
 
@@ -504,7 +514,7 @@ describe('EssayService', () => {
       essayRepo.createReview.mockReturnValue({ id: 'r1' });
       essayRepo.saveReview.mockResolvedValue({ id: 'r1' });
       entityManager.query.mockResolvedValue([
-        { id: 'u1', firstName: 'Rev', lastName: 'One', email: 'r@t.com' },
+        { firstName: 'Ana', lastName: 'Lima', email: 'a@t.com' },
       ]);
 
       const result = await service.createHumanReview(
@@ -516,6 +526,10 @@ describe('EssayService', () => {
       expect(essayRepo.updateEssayStatus).toHaveBeenCalledWith(
         'essay-1',
         EssayStatus.REVIEWED,
+      );
+      expect(emailService.sendEssayReviewEmail).toHaveBeenCalledWith(
+        'a@t.com',
+        expect.objectContaining({ reviewerName: 'Rev One' }),
       );
     });
 

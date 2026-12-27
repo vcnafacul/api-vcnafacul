@@ -150,13 +150,13 @@ describe('ConviteColaboradorService.criar', () => {
 
   it('quem já tem conta recebe o texto de aceitar', async () => {
     const { service, emailService } = montar({
-      usuario: { id: 'u-ana', firstName: 'Ana' },
+      usuario: { id: 'u-ana', nickname: 'Aninha', firstName: 'Ana' },
     });
 
     await service.criar('gestor', 'ana@x.com', ['r1']);
 
     expect(emailService.sendConviteColaborador).toHaveBeenCalledWith(
-      expect.objectContaining({ temConta: true, nome: 'Ana' }),
+      expect.objectContaining({ temConta: true, nome: 'Aninha' }),
     );
   });
 

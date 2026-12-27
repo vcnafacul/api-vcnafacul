@@ -499,7 +499,7 @@ export class RepresentativeService {
     try {
       await this.emailService.sendRepresentativeInvite({
         email: invite.email,
-        nome: user?.firstName ?? null,
+        nome: user?.nickname ?? null,
         nomeCursinho: prepCourse.geo?.name ?? '',
         token,
         temConta: !!user,

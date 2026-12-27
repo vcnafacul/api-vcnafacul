@@ -775,7 +775,7 @@ export class ConviteColaboradorService {
   ) {
     await this.emailService.sendConviteColaborador({
       email: convite.email,
-      nome: usuario?.firstName ?? null,
+      nome: usuario?.nickname ?? null,
       nomeGestor: quemPede ?? 'A coordenação',
       nomeCursinho: cursinho.geo?.name ?? '',
       funcao: funcoesEmTexto(nomes(roles)),

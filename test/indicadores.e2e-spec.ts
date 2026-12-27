@@ -759,6 +759,27 @@ describe('Indicadores do cursinho (e2e)', () => {
       expect(body[0]).toHaveProperty('telefone');
     });
 
+    it('o telefone é só o WhatsApp da matrícula, nunca o da conta (073/07a)', async () => {
+      const { c, p } = await cenario({
+        gerenciarEstudantes: true,
+        gerenciarTurmas: true,
+      });
+      const telefones = async (whatsapp: string | null) => {
+        await db.query(
+          'UPDATE student_course SET whatsapp = ? WHERE partner_prep_course_id = ?',
+          [whatsapp, c.cursinho.id],
+        );
+        const { body } = await http()
+          .get(`/indicadores/sumindo?periodoId=${p.id}`)
+          .set('Authorization', c.bearer)
+          .expect(200);
+        expect(body.length).toBeGreaterThan(0);
+        return [...new Set(body.map((a: any) => a.telefone))];
+      };
+      expect(await telefones(null)).toEqual([null]);
+      expect(await telefones('11999998888')).toEqual(['11999998888']);
+    });
+
     it('turma com menos de 3 chamadas: ninguém aparece', async () => {
       const c = await novoCursinho();
       const p = await novoPeriodo(c, dia(-30), dia(30));

@@ -75,7 +75,6 @@ export function deveAvisarEstudante(
 type UserLike = {
   id: string;
   name: string;
-  socialName?: string | null;
   role: { supportAgent: boolean; partnerPrepSupportAgent?: boolean };
 };
 
@@ -210,7 +209,7 @@ export class ChatService {
 
   /**
    * Gera um Firebase Custom Token para o usuário, com claims
-   * `userId`, `role`, `partnerPrepId` e `name` (usa nome social quando disponível).
+   * `userId`, `role`, `partnerPrepId` e `name` (o apelido).
    */
   private async generateCustomToken(user: UserLike): Promise<string> {
     const { role, partnerPrepId } = await this.resolveTokenClaims(user);
@@ -218,16 +217,14 @@ export class ChatService {
       userId: user.id,
       role,
       partnerPrepId,
-      name: user.socialName ?? user.name,
+      name: user.name,
     };
     return await this.firebase.auth().createCustomToken(user.id, claims);
   }
 
   /**
    * Carrega o usuário pelo id (incluindo role) e gera o custom token.
-   * Usa `firstName + lastName` como nome completo e
-   * `socialName + lastName` como nome social, espelhando o padrão de
-   * exibição já usado no app (vide UserService.searchUsersByName).
+   * O nome é o apelido (tickets/073 07a).
    */
   async issueTokenForUserId(userId?: string): Promise<string> {
     if (!userId) {
@@ -235,22 +232,16 @@ export class ChatService {
     }
 
     // O payload do JWT (req.user via JwtStrategy) não traz role.name nem
-    // o nome social formatado — busca direto no banco para garantir claims
+    // o apelido atual — busca direto no banco para garantir claims
     // corretos no custom token Firebase.
     const user = await this.userRepository.findOneBy({ id: userId });
     if (!user) {
       throw new NotFoundException('Usuário não encontrado');
     }
 
-    const fullName = `${user.firstName} ${user.lastName}`;
-    const socialName = user.socialName
-      ? `${user.socialName} ${user.lastName}`
-      : null;
-
     return this.generateCustomToken({
       id: user.id,
-      name: fullName,
-      socialName,
+      name: user.nickname ?? '',
       role: {
         supportAgent: tem(user.roles, Permissions.supportAgent),
         partnerPrepSupportAgent: tem(
@@ -301,7 +292,7 @@ export class ChatService {
 
     // 2. Cooldown: 15min após última conversa fechada no mesmo escopo (userId +
     // partnerPrepId). Cursinhos distintos não bloqueiam entre si.
-    let cooldownQuery = convs
+    const cooldownQuery = convs
       .where('userId', '==', userId)
       .where('status', '==', 'closed')
       .where('partnerPrepId', '==', partnerPrepId)
@@ -327,11 +318,11 @@ export class ChatService {
 
     // 3. Cria nova conversa.
     const now = admin.firestore.Timestamp.now();
-    // TODO: userName denormalizado fica stale se user muda nome social.
+    // TODO: userName denormalizado fica stale se a pessoa muda o apelido.
     // Aceitável MVP — Fase 2 pode considerar refresh ou query a cada listener tick.
     const created = await convs.add({
       userId,
-      userName,
+      userName: await this.nomeDoEstudante(userId, partnerPrepId, userName),
       status: 'open',
       createdAt: now,
       lastMessageAt: now,
@@ -396,10 +387,8 @@ export class ChatService {
       );
     }
 
-    const displayName =
-      target.useSocialName && target.socialName
-        ? `${target.socialName} ${target.lastName}`
-        : `${target.firstName} ${target.lastName}`;
+    // conversa do projeto: apelido (tickets/073 07a)
+    const displayName = target.nickname ?? '';
 
     const db = this.firebase.firestore();
     const convs = db.collection('conversations');
@@ -527,6 +516,15 @@ export class ChatService {
       throw new BadRequestException('Conversa fechada');
     }
 
+    const senderName =
+      input.senderType === 'student'
+        ? await this.nomeDoEstudante(
+            input.senderId,
+            conv.partnerPrepId,
+            input.senderName,
+          )
+        : input.senderName;
+
     const messageRef = db.collection('messages').doc();
     const now = admin.firestore.Timestamp.now();
     const expiresAt = admin.firestore.Timestamp.fromMillis(
@@ -550,7 +548,7 @@ export class ChatService {
         // (ver spec seção 4.5).
         conversationUserId: conv.userId,
         senderId: input.senderId,
-        senderName: input.senderName,
+        senderName,
         senderType: input.senderType,
         content,
         createdAt: now,
@@ -746,17 +744,18 @@ export class ChatService {
       tem(user.roles, Permissions.partnerPrepSupportAgent)
         ? 'support'
         : 'student';
-    const baseName =
-      user.useSocialName && user.socialName
-        ? `${user.socialName} ${user.lastName}`
-        : `${user.firstName} ${user.lastName}`;
-    const senderName = await this.buildSenderName(userId, baseName, actorType, {
-      supportAgent: tem(user.roles, Permissions.supportAgent),
-      partnerPrepSupportAgent: tem(
-        user.roles,
-        Permissions.partnerPrepSupportAgent,
-      ),
-    });
+    const senderName = await this.buildSenderName(
+      userId,
+      user.nickname ?? '',
+      actorType,
+      {
+        supportAgent: tem(user.roles, Permissions.supportAgent),
+        partnerPrepSupportAgent: tem(
+          user.roles,
+          Permissions.partnerPrepSupportAgent,
+        ),
+      },
+    );
     return { actorType, senderName };
   }
 
@@ -778,17 +777,32 @@ export class ChatService {
       tem(user.roles, Permissions.partnerPrepSupportAgent)
         ? 'support'
         : 'student';
-    const displayName =
-      user.useSocialName && user.socialName
-        ? `${user.socialName} ${user.lastName}`
-        : `${user.firstName} ${user.lastName}`;
-    return { actorType, displayName };
+    return { actorType, displayName: user.nickname ?? '' };
+  }
+
+  /**
+   * Como o estudante aparece na conversa (tickets/073 07a): na de um cursinho,
+   * com o nome da matrícula nele; na do projeto, ou sem matrícula lá, com o
+   * apelido.
+   */
+  private async nomeDoEstudante(
+    userId: string,
+    partnerPrepId: string | null | undefined,
+    apelido: string,
+  ): Promise<string> {
+    if (!partnerPrepId) return apelido;
+    return (
+      (await this.studentCourseRepository.findNomeNoCursinho(
+        userId,
+        partnerPrepId,
+      )) ?? apelido
+    );
   }
 
   /**
    * Retorna o nome do remetente com contexto entre parênteses para mensagens
    * de suporte: "Nome (Suporte Você na Facul)" ou "Nome (Nome do Cursinho)".
-   * Estudantes recebem apenas o nome sem contexto.
+   * Estudantes recebem só o apelido (ver `nomeDoEstudante`).
    */
   private async buildSenderName(
     userId: string,

@@ -78,6 +78,7 @@ export class GeoRepository extends BaseRepository<Geolocation> {
       .leftJoinAndSelect('entity.logs', 'logs')
       .leftJoin('logs.user', 'user')
       .addSelect([
+        'user.nickname',
         'user.firstName',
         'user.lastName',
         'user.email',

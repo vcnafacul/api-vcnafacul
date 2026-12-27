@@ -29,9 +29,7 @@ export function resumoDoEnvio(envio: PushNotification) {
     leram: envio.lidasCount,
     createdAt: envio.createdAt,
     finishedAt: envio.finishedAt,
-    sentBy: autor
-      ? { id: autor.id, name: `${autor.firstName} ${autor.lastName}`.trim() }
-      : null,
+    sentBy: autor ? { id: autor.id, name: autor.nickname ?? '' } : null,
   };
 }
 

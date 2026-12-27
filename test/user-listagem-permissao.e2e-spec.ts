@@ -164,7 +164,6 @@ describe('GET /user e GET /user/:id — permissão (e2e)', () => {
         }));
 
     let maria: { email: string };
-    let carla: { email: string };
     let joao: { email: string };
 
     beforeAll(async () => {
@@ -174,7 +173,7 @@ describe('GET /user e GET /user/:id — permissão (e2e)', () => {
         lastName: `da Silva ${marca}`,
         email: `maria.${marca.toLowerCase()}@x.com`,
       });
-      carla = await cadastrar({
+      await cadastrar({
         firstName: 'Carlos',
         socialName: 'Carla',
         lastName: `Souza ${marca}`,
@@ -187,39 +186,46 @@ describe('GET /user e GET /user/:id — permissão (e2e)', () => {
       });
     }, 60000);
 
-    it('⚠️ nome + sobrenome dá match — antes não achava ninguém', async () => {
-      expect((await buscar(`Maria ${marca}`)).emails).toEqual([maria.email]);
+    it('⚠️ só por e-mail (073/07a): nome e nome social não dão match', async () => {
+      expect((await buscar(`Maria Silva ${marca}`)).emails).toEqual([]);
+      expect((await buscar(`Carla ${marca}`)).emails).toEqual([]);
     });
 
-    it('⚠️ pula o do meio: "Maria Silva" acha "Maria da Silva"', async () => {
-      expect((await buscar(`Maria Silva ${marca}`)).emails).toEqual([
-        maria.email,
-      ]);
-    });
-
-    it('espaços extras não atrapalham', async () => {
-      expect((await buscar(`  Maria   ${marca} `)).emails).toEqual([
-        maria.email,
-      ]);
-    });
-
-    it('email dá match', async () => {
+    it('e-mail inteiro ou trecho; cada palavra tem de casar', async () => {
       expect((await buscar(maria.email)).emails).toEqual([maria.email]);
-    });
-
-    it('⚠️ nome social dá match', async () => {
-      expect((await buscar(`Carla ${marca}`)).emails).toEqual([carla.email]);
+      expect((await buscar(`  jp.   ${marca} `)).emails).toEqual([joao.email]);
+      expect((await buscar(`jp. maria ${marca}`)).emails).toEqual([]);
     });
 
     it('maiúscula não importa', async () => {
-      expect((await buscar(`MARIA ${marca.toUpperCase()}`)).emails).toEqual([
+      expect((await buscar(maria.email.toUpperCase())).emails).toEqual([
         maria.email,
       ]);
     });
 
-    it('acento não importa: "joao" acha "João"', async () => {
-      // Depende da collation do servidor — medido no MySQL 8 e no MariaDB.
-      expect((await buscar(`joao ${marca}`)).emails).toEqual([joao.email]);
+    it('a linha traz o apelido e, até o 08, o nome antigo', async () => {
+      const { body } = await request(app.getHttpServer())
+        .get(`/user?page=1&limit=10&name=${encodeURIComponent(maria.email)}`)
+        .set({ Authorization: `Bearer ${tokenAdmin}` })
+        .expect(200);
+      expect(body.data[0].user).toMatchObject({
+        nickname: 'Maria',
+        firstName: 'Maria',
+      });
+    });
+
+    it('search-users-by-name: só por e-mail, com o apelido', async () => {
+      const achar = async (termo: string) =>
+        (
+          await request(app.getHttpServer())
+            .get(`/user/search-users-by-name?name=${encodeURIComponent(termo)}`)
+            .set({ Authorization: `Bearer ${tokenAdmin}` })
+            .expect(200)
+        ).body;
+      expect(await achar(`Pereira ${marca}`)).toEqual([]);
+      expect(await achar(joao.email)).toEqual([
+        expect.objectContaining({ name: 'João', email: joao.email }),
+      ]);
     });
 
     it('⚠️ "%" é literal, não curinga — não devolve a base inteira', async () => {
@@ -255,6 +261,7 @@ describe('GET /user e GET /user/:id — permissão (e2e)', () => {
       const { body } = await resumo(token, outro.id).expect(200);
 
       expect(body).toHaveProperty('conta');
+      expect(body.conta.apelido).toBe(outro.nickname);
       expect(body).toHaveProperty('estudante');
     }, 30000);
 
@@ -420,8 +427,8 @@ describe('GET /user e GET /user/:id — permissão (e2e)', () => {
       expect(ativoDe(pessoas.bia.email)).toBe(false);
     }, 30000);
 
-    it('com nome: E, não OU — a Ana de fora não entra', async () => {
-      const body = await listar(`partnerId=${cursinhoId}&name=Ana ${marca}`);
+    it('com e-mail: E, não OU — a Ana de fora não entra', async () => {
+      const body = await listar(`partnerId=${cursinhoId}&name=ana.${marca}`);
 
       expect(emails(body)).toEqual([pessoas.ana.email]);
       expect(body.totalItems).toBe(1);

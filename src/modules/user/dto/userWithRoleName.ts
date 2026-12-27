@@ -1,6 +1,8 @@
 export class UserWithRoleName {
   user: {
     id: string;
+    /** tickets/073 07a: o nome de exibição; os outros saem no 08. */
+    nickname: string;
     firstName: string;
     lastName: string;
     email: string;

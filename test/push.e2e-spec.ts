@@ -669,11 +669,12 @@ describe('PushService (e2e)', () => {
           .expect(403);
       });
 
-      it('acha por nome e por e-mail, com os aparelhos ATIVOS de cada um', async () => {
+      it('acha só por e-mail (073/07a), com os aparelhos ATIVOS de cada um', async () => {
         const marca = randomUUID().slice(0, 8);
         const u = await novoUsuario(`busca-${marca}@teste.com`);
         u.firstName = `Zuleica${marca}`;
         u.lastName = 'Pereira';
+        u.nickname = 'Zu';
         await atualizarComPerfil(userRepository, u);
         await novoAparelho(u.id);
         await novoAparelho(u.id);
@@ -685,20 +686,20 @@ describe('PushService (e2e)', () => {
           )
           .set('Authorization', admin)
           .expect(200);
-        expect(porNome.body).toEqual([
-          {
-            id: u.id,
-            name: `Zuleica${marca} Pereira`,
-            email: `busca-${marca}@teste.com`,
-            devices: 2,
-          },
-        ]);
+        expect(porNome.body).toEqual([]);
 
         const porEmail = await http()
           .get(`/push/recipients?q=busca-${marca}`)
           .set('Authorization', admin)
           .expect(200);
-        expect(porEmail.body.map((d) => d.id)).toEqual([u.id]);
+        expect(porEmail.body).toEqual([
+          {
+            id: u.id,
+            name: 'Zu',
+            email: `busca-${marca}@teste.com`,
+            devices: 2,
+          },
+        ]);
       });
 
       it('sem aparelho aparece com 0; busca vazia não lista a base', async () => {

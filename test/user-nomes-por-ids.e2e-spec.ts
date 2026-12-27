@@ -12,7 +12,7 @@ import { createNestAppTest } from './utils/createNestAppTest';
 jest.mock('src/shared/services/webhooks/discord.ts');
 jest.mock('src/shared/services/email/email.service');
 
-/** tickets/048, card 06: nomes de exibição em lote, com nome social. */
+/** tickets/048, card 06: nomes de exibição em lote; o apelido desde o 073/07a. */
 describe('UserService#findNomesPorIds (e2e)', () => {
   let app: INestApplication;
   let userService: UserService;
@@ -47,11 +47,13 @@ describe('UserService#findNomesPorIds (e2e)', () => {
     return userRepository.findOneBy({ email: dto.email });
   };
 
-  it('devolve o nome de cada id, com nome social quando usa, e ignora id desconhecido', async () => {
+  it('devolve o apelido de cada id e ignora id desconhecido', async () => {
     const ana = await criar({ firstName: 'Ana', lastName: 'Souza' });
     const bia = await criar({ firstName: 'Beatriz', lastName: 'Lima' });
-    bia.socialName = 'Bia';
+    bia.nickname = 'Bibi';
+    // sem nome preenchido, antes aparecia "null Lima"
     bia.useSocialName = true;
+    bia.socialName = null;
     await userRepository.update(bia);
 
     const nomes = await userService.findNomesPorIds([
@@ -62,8 +64,8 @@ describe('UserService#findNomesPorIds (e2e)', () => {
       '',
     ]);
 
-    expect(nomes.get(ana.id)).toBe('Ana Souza');
-    expect(nomes.get(bia.id)).toBe('Bia Lima');
+    expect(nomes.get(ana.id)).toBe('Ana');
+    expect(nomes.get(bia.id)).toBe('Bibi');
     expect(nomes.has('nao-existe')).toBe(false);
     expect(nomes.size).toBe(2);
   });

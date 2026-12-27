@@ -8,6 +8,8 @@ import { TypeGeo } from 'src/modules/geo/enum/typeGeo';
 import { Geolocation } from 'src/modules/geo/geo.entity';
 import { Role } from 'src/modules/role/role.entity';
 import { Status } from 'src/modules/simulado/enum/status.enum';
+import { StatusLogGeo } from 'src/modules/geo/enum/status-log-geo';
+import { LogGeo } from 'src/modules/geo/log-geo/log-geo.entity';
 import { UserRepository } from 'src/modules/user/user.repository';
 import { UserService } from 'src/modules/user/user.service';
 import { DiscordWebhook } from 'src/shared/services/webhooks/discord';
@@ -25,6 +27,7 @@ describe('GET /geo — filtros do dash (e2e)', () => {
   let app: INestApplication;
   let dataSource: DataSource;
   let auth: string;
+  let userId: string;
 
   // Marca única desta execução: as buscas só olham para os próprios registros.
   const marca = randomUUID().slice(0, 8);
@@ -55,6 +58,7 @@ describe('GET /geo — filtros do dash (e2e)', () => {
       .getRepository(Role)
       .save({ name: `geo-${marca}`, validarCursinho: true });
     await atualizarComPerfil(userRepository, u, perfilU);
+    userId = u.id;
     auth = `Bearer ${await moduleFixture
       .get(JwtService)
       .signAsync({ user: { id: u.id } })}`;
@@ -123,6 +127,30 @@ describe('GET /geo — filtros do dash (e2e)', () => {
       .map((g: Geolocation) => g.name.replace(`${marca} `, ''))
       .sort();
   };
+
+  it('quem alterou: apelido e e-mail (tickets/073 07a)', async () => {
+    await dataSource.query('UPDATE users SET nickname = ? WHERE id = ?', [
+      'Apelido',
+      userId,
+    ]);
+    const { id } = await dataSource.getRepository(LogGeo).save({
+      geoId: criados[0],
+      userId,
+      status: StatusLogGeo.Changed,
+    });
+    const { body } = await request(app.getHttpServer())
+      .get('/geo')
+      .query({ page: 1, limit: 100, text: marca, status: -1 })
+      .set('Authorization', auth)
+      .expect(200);
+    await dataSource.getRepository(LogGeo).delete(id);
+    const logs = body.data.flatMap((g: Geolocation) => g.logs);
+    expect(logs).toHaveLength(1);
+    expect(logs[0].user).toMatchObject({
+      nickname: 'Apelido',
+      email: expect.stringContaining('geo-filtro-'),
+    });
+  });
 
   it('sem status continua trazendo só os pendentes', async () => {
     expect(await nomes({})).toEqual(['Alfa', 'Beta']);

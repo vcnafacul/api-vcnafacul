@@ -52,11 +52,11 @@ export class PushNotificationRepository extends BaseRepository<PushNotification>
     return this.consultaComAutor().where('envio.id = :id', { id }).getOne();
   }
 
-  /** ⚠️ Do autor, só id e nome — nunca a linha inteira de `users`. */
+  /** ⚠️ Do autor, só id e apelido — nunca a linha inteira de `users`. */
   private consultaComAutor() {
     return this.repository
       .createQueryBuilder('envio')
       .leftJoin('envio.sentBy', 'autor')
-      .addSelect(['autor.id', 'autor.firstName', 'autor.lastName']);
+      .addSelect(['autor.id', 'autor.nickname']);
   }
 }

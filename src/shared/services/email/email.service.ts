@@ -226,7 +226,7 @@ export class EmailService {
       to: user.email,
       subject: 'Confirmação de Email - Você na Facul',
       context: {
-        name: user.firstName,
+        name: user.nickname,
         confirmEmailUrl,
       },
     };

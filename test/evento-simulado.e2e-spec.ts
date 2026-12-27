@@ -7,6 +7,7 @@ import { AppModule } from 'src/app.module';
 import { AvisoDeAberturaTask } from 'src/modules/prepCourse/eventoSimulado/aviso-de-abertura.task';
 import { ProvasDoMsService } from 'src/modules/prepCourse/eventoSimulado/provas-do-ms.service';
 import { PushService } from 'src/modules/push/push.service';
+import { StudentCourseRepository } from 'src/modules/prepCourse/studentCourse/student-course.repository';
 import { ProvaNosEventosRepository } from 'src/modules/simulado/prova/cursinho/prova-nos-eventos.repository';
 import { DiscordWebhook } from 'src/shared/services/webhooks/discord';
 import * as request from 'supertest';
@@ -858,7 +859,7 @@ describe('Eventos de simulado (e2e)', () => {
       ]);
     });
 
-    it('nome vem da matrícula mais recente NESTE cursinho; sem matrícula, do perfil (068/03b)', async () => {
+    it('nome vem da matrícula mais recente NESTE cursinho; sem matrícula, o apelido (068/03b, 073/07a)', async () => {
       const A = await cursinho();
       const B = await cursinho();
       const gestor = await colaborador(A, ['cadastrar_provas_cursinho']);
@@ -887,8 +888,11 @@ describe('Eventos de simulado (e2e)', () => {
         );
         ids.alunos.push(id);
       };
-      // perfil de todos: "Ana Teste"
       const soNoOutro = await usuario();
+      await db.query('UPDATE users SET nickname = ? WHERE id = ?', [
+        'Apelido',
+        soNoOutro,
+      ]);
       await matricula(soNoOutro, B, 'DoOutroCursinho', '2026-01-01');
       const duas = await usuario();
       await matricula(duas, A, 'Antiga', '2025-01-01', 'Matrícula Encerrada');
@@ -906,10 +910,17 @@ describe('Eventos de simulado (e2e)', () => {
         .map((f) => f.nome)
         .sort();
       expect(nomes).toEqual([
-        'Ana Teste',
+        'Apelido',
         'Corrigida Matricula',
         'Nova Matricula',
       ]);
+
+      // o chat de cursinho usa a mesma regra (073/07a)
+      const matriculas = app.get(StudentCourseRepository, { strict: false });
+      expect(await matriculas.findNomeNoCursinho(duas, A)).toBe(
+        'Nova Matricula',
+      );
+      expect(await matriculas.findNomeNoCursinho(soNoOutro, A)).toBeNull();
     });
   });
 });
