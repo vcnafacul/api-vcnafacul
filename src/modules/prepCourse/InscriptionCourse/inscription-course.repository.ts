@@ -35,7 +35,7 @@ export class InscriptionCourseRepository extends LinkedListRepository<
       .innerJoinAndSelect('partnerPrepCourse.geo', 'geo')
       .leftJoinAndSelect('inscription_course.students', 'student_course')
       .leftJoin('student_course.user', 'user')
-      .addSelect(['user.id', 'user.email', 'user.gender'])
+      .addSelect(['user.id', 'user.email'])
       .getOne();
   }
 

@@ -325,12 +325,7 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
       .innerJoin('entity.user', 'users')
       // Campos listados um a um de proposito: `leftJoinAndSelect` traria a
       // coluna de senha junto.
-      .addSelect([
-        'users.id',
-        'users.email',
-        'users.gender',
-        'users.lastAccess',
-      ])
+      .addSelect(['users.id', 'users.email', 'users.lastAccess'])
       .where({ ...where })
       .andWhere('entity.deletedAt IS NULL');
 
