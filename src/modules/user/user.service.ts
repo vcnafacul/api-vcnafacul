@@ -28,6 +28,7 @@ import { ResetPasswordDtoInput } from './dto/reset-password.dto.input';
 import { SearchUsersDtoInput } from './dto/search-users.dto.input';
 import { SearchUsersDtoOutput } from './dto/search-users.dto.output';
 import { UpdateUserDTOInput } from './dto/update.dto.input';
+import { apelidoPadrao, apelidoVemDoNome } from './nickname';
 import { UserDtoOutput } from './dto/user.dto.output';
 import { UserWithRoleName } from './dto/userWithRoleName';
 import { CreateFlow } from './enum/create-flow';
@@ -250,8 +251,16 @@ export class UserService extends BaseService<User> {
   async update(updateUser: UpdateUserDTOInput, id: string) {
     // tickets/068 07: com matrícula ativa, quem corrige o cadastro é o cursinho
     // (a matrícula é a fonte do que ele mostra). Senha e notificações têm rotas
-    // próprias e seguem livres.
-    if (await this.studentCourseRepository.findEnrolledByUserId(id)) {
+    // próprias e seguem livres. O apelido é da conta: também passa (073 05a).
+    const nonNullUpdates = Object.fromEntries(
+      Object.entries(updateUser).filter(([, value]) => value != null),
+    );
+    const campos = Object.keys(nonNullUpdates);
+    const soApelido = campos.length === 1 && campos[0] === 'nickname';
+    if (
+      !soApelido &&
+      (await this.studentCourseRepository.findEnrolledByUserId(id))
+    ) {
       throw new HttpException(
         'Seus dados cadastrais ficam com o cursinho enquanto a matrícula estiver ativa.',
         HttpStatus.FORBIDDEN,
@@ -261,11 +270,13 @@ export class UserService extends BaseService<User> {
 
     const originalUser = JSON.parse(JSON.stringify(user));
 
-    const nonNullUpdates = Object.fromEntries(
-      Object.entries(updateUser).filter(([, value]) => value != null),
-    );
+    // o apelido que ainda é o do nome acompanha a troca do nome
+    const recalcularApelido = apelidoVemDoNome(user);
 
     Object.assign(user, nonNullUpdates);
+    if (!nonNullUpdates.nickname && recalcularApelido) {
+      user.nickname = apelidoPadrao(user);
+    }
 
     const isChanged = JSON.stringify(originalUser) !== JSON.stringify(user);
 

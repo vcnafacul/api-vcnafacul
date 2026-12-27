@@ -5216,6 +5216,36 @@ describe('StudentCourse (e2e)', () => {
         .expect(200);
     }, 100000);
 
+    it.each([
+      ['que veio do nome acompanha o nome social', undefined, 'João'],
+      ['escolhido não muda', 'Mari', 'Mari'],
+    ])(
+      'inscrição troca o nome da conta: o apelido %s',
+      async (_, nickname, esperado) => {
+        const { inscription } = await createPartnerPrepCourse();
+        const { id } = await userService.createUser({
+          ...CreateUserDtoInputFaker(),
+          firstName: 'Maria',
+          socialName: undefined,
+          nickname,
+        });
+        await request(app.getHttpServer())
+          .post('/student-course')
+          .send({
+            ...createStudentCourseDTOInputFaker(id, inscription.id),
+            firstName: 'Maria',
+            socialName: 'João',
+          })
+          .set({ Authorization: `Bearer ${await tokenDe(id)}` })
+          .expect(201);
+        expect(await userRepository.findOneBy({ id })).toMatchObject({
+          useSocialName: true,
+          nickname: esperado,
+        });
+      },
+      100000,
+    );
+
     it('inscrição nova com matrícula ativa: a matrícula nova tem os dados do formulário e o User não muda', async () => {
       const { representative, inscription } = await createPartnerPrepCourse();
       const [studentId] = await matricularEstudantes(
