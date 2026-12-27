@@ -25,8 +25,6 @@ import { Status } from 'src/modules/simulado/enum/status.enum';
 import { CreateUserDtoInput } from 'src/modules/user/dto/create.dto.input';
 import { CreateFlow } from 'src/modules/user/enum/create-flow';
 import { Gender } from 'src/modules/user/enum/gender';
-import { apelidoPadrao, apelidoVemDoNome } from 'src/modules/user/nickname';
-import { User } from 'src/modules/user/user.entity';
 import { UserRepository } from 'src/modules/user/user.repository';
 import { UserService } from 'src/modules/user/user.service';
 import { CreateSubmissionDtoInput } from 'src/modules/vcnafacul-form/submission/dto/create-submission.dto.input';
@@ -92,6 +90,7 @@ import { LogStudentRepository } from './log-student/log-student.repository';
 import { StudentCourse } from './student-course.entity';
 import { StudentCourseRepository } from './student-course.repository';
 import { EnrollmentCertificate } from './types/enrollment-certificate';
+import { RegistrationPrefillDtoOutput } from './dtos/registration-prefill.dto.output';
 import { SocioeconomicAnswer } from './types/student-course-full';
 import { createEnrollmentCertificate } from './utils/create-enrollment-certificate';
 import { CorrecaoCadastralDtoInput } from './dtos/correcao-cadastral.dto.input';
@@ -171,20 +170,15 @@ export class StudentCourseService extends BaseService<StudentCourse> {
       );
     }
 
-    // tickets/068 07: com matrícula ativa (inscrição no processo do ano
-    // seguinte), o cadastro fica com o cursinho: a matrícula nova grava o que
-    // veio na inscrição, mas o User não muda.
-    const matriculaAtiva = await this.repository.findEnrolledByUserId(
-      dto.userId,
-    );
-    const { user, recalcularApelido } = await this.updateUserInformation(dto);
+    // tickets/073 04: a inscrição só grava na matrícula. Da conta vêm o id e o
+    // e-mail; nome, nascimento e endereço são os do formulário.
+    const user = await this.userService.findOneBy({ id: dto.userId });
     // tickets/069: o e-mail da inscrição (e o destino da confirmação) é o da
     // conta, como o userId — o do corpo deixava inscrever com o e-mail alheio.
     dto.email = user.email;
 
     const studentCourse = await this.createStudentCourse(
       dto,
-      user,
       inscriptionCourse.partnerPrepCourse,
       inscriptionCourse,
     );
@@ -198,16 +192,10 @@ export class StudentCourseService extends BaseService<StudentCourse> {
 
     await this.submissionService.createSubmission(submissionDto);
 
-    if (isMinor(user.birthday)) {
+    if (isMinor(dto.birthday)) {
       await this.createLegalGuardian(dto.legalGuardian, studentCourse);
     }
 
-    if (dto.socialName) user.useSocialName = true;
-    else user.useSocialName = false;
-    // tickets/073 05a: o apelido que ainda é o do nome acompanha a troca
-    if (recalcularApelido) user.nickname = apelidoPadrao(user);
-
-    if (!matriculaAtiva) await this.userService.updateEntity(user);
     const representatives =
       await this.collaboratorRepository.findCollaboratorsByPermission(
         Permissions.gerenciarProcessoSeletivo,
@@ -485,7 +473,10 @@ export class StudentCourseService extends BaseService<StudentCourse> {
     return cachedFile;
   }
 
-  async getUserInfoToInscription(inscriptionId: string, userId: string) {
+  async getUserInfoToInscription(
+    inscriptionId: string,
+    userId: string,
+  ): Promise<RegistrationPrefillDtoOutput> {
     const inscription =
       await this.inscriptionCourseService.getById(inscriptionId);
 
@@ -503,7 +494,11 @@ export class StudentCourseService extends BaseService<StudentCourse> {
       );
     }
 
-    return this.userService.me(userId);
+    const conta = await this.userService.findUserById(userId);
+    return RegistrationPrefillDtoOutput.de(
+      conta,
+      await this.repository.findLatestByUserId(userId),
+    );
   }
 
   async updateIsFreeInfo(id: string, isFree: boolean) {
@@ -1626,8 +1621,6 @@ export class StudentCourseService extends BaseService<StudentCourse> {
         return claro ? (student.email ?? '') : maskEmail(student.email);
       case 'whatsapp':
         return claro ? (student.whatsapp ?? '') : maskPhone(student.whatsapp);
-      case 'phone':
-        return claro ? (user.phone ?? '') : maskPhone(user.phone);
       case 'urgencyPhone':
         return claro
           ? (student.urgencyPhone ?? '')
@@ -1640,19 +1633,19 @@ export class StudentCourseService extends BaseService<StudentCourse> {
         return student.uf ?? '';
 
       case 'street':
-        return user.street ?? '';
+        return student.street ?? '';
       case 'number':
-        return user.number ?? '';
+        return student.number ?? '';
       case 'complement':
-        return user.complement ?? '';
+        return student.complement ?? '';
       case 'neighborhood':
-        return user.neighborhood ?? '';
+        return student.neighborhood ?? '';
       case 'postalCode':
-        return user.postalCode ?? '';
+        return student.postalCode ?? '';
       case 'city':
-        return user.city ?? '';
+        return student.city ?? '';
       case 'state':
-        return user.state ?? '';
+        return student.state ?? '';
 
       case 'schoolYear':
         return student.class?.coursePeriod?.year ?? '';
@@ -1885,42 +1878,17 @@ export class StudentCourseService extends BaseService<StudentCourse> {
     }
   }
 
-  private async updateUserInformation(dto: CreateStudentCourseInput) {
-    const user = await this.userService.findOneBy({ id: dto.userId });
-    const recalcularApelido = apelidoVemDoNome(user);
-
-    // Update only fields that are present in the DTO
-    Object.assign(user, {
-      firstName: dto.firstName || user.firstName,
-      lastName: dto.lastName || user.lastName,
-      socialName: dto.socialName || user.socialName,
-      birthday: dto.birthday || user.birthday,
-      street: dto.street || user.street,
-      number: dto.number || user.number,
-      postalCode: dto.postalCode || user.postalCode,
-      complement: dto.complement || user.complement,
-      city: dto.city || user.city,
-      state: dto.state || user.state,
-      neighborhood: dto.neighborhood || user.neighborhood,
-    });
-
-    return { user, recalcularApelido };
-  }
-
   private async createStudentCourse(
     dto: CreateStudentCourseInput,
-    user: User,
     partnerPrepCourse: PartnerPrepCourse,
     inscriptionCourse: InscriptionCourse,
   ): Promise<StudentCourse> {
     const studentCourse: StudentCourse = Object.assign(new StudentCourse(), {
       userId: dto.userId,
-      // Valores finais da inscrição: os mesmos que `updateUserInformation`
-      // põe no usuário, e a mesma regra do `useSocialName` do `create()`.
-      firstName: user.firstName,
-      lastName: user.lastName,
-      birthday: user.birthday,
-      socialName: user.socialName,
+      firstName: dto.firstName,
+      lastName: dto.lastName,
+      birthday: dto.birthday,
+      socialName: dto.socialName || null,
       useSocialName: !!dto.socialName,
       rg: dto.rg,
       uf: dto.uf || '',
@@ -1928,6 +1896,13 @@ export class StudentCourseService extends BaseService<StudentCourse> {
       email: dto.email,
       whatsapp: dto.whatsapp,
       urgencyPhone: dto.urgencyPhone,
+      street: dto.street,
+      number: dto.number,
+      complement: dto.complement,
+      neighborhood: dto.neighborhood,
+      postalCode: dto.postalCode,
+      city: dto.city,
+      state: dto.state,
       partnerPrepCourse: partnerPrepCourse,
       socioeconomic: JSON.stringify(dto.socioeconomic),
     });
@@ -2531,14 +2506,13 @@ export class StudentCourseService extends BaseService<StudentCourse> {
           : student.user.gender === Gender.Female
             ? 'Feminino'
             : 'Outro',
-      telefone: manager ? student.user.phone : maskPhone(student.user.phone),
-      bairro: student.user.neighborhood,
-      rua: student.user.street,
-      numero: student.user.number,
-      complemento: student.user.complement,
-      CEP: student.user.postalCode,
-      cidade: student.user.city,
-      estado: student.user.state,
+      bairro: student.neighborhood,
+      rua: student.street,
+      numero: student.number,
+      complemento: student.complement,
+      CEP: student.postalCode,
+      cidade: student.city,
+      estado: student.state,
       nome_guardiao_legal: student.legalGuardian?.fullName || '',
       telefone_guardiao_legal: student.legalGuardian?.phone || '',
       rg_guardiao_legal: maskRg(student.legalGuardian?.rg) || '',
@@ -2590,14 +2564,13 @@ export class StudentCourseService extends BaseService<StudentCourse> {
           : student.user.gender === Gender.Female
             ? 'Feminino'
             : 'Outro',
-      telefone: student.user.phone,
-      bairro: student.user.neighborhood,
-      rua: student.user.street,
-      numero: student.user.number,
-      complemento: student.user.complement,
-      CEP: student.user.postalCode,
-      cidade: student.user.city,
-      estado: student.user.state,
+      bairro: student.neighborhood,
+      rua: student.street,
+      numero: student.number,
+      complemento: student.complement,
+      CEP: student.postalCode,
+      cidade: student.city,
+      estado: student.state,
       nome_guardiao_legal: student.legalGuardian?.fullName || '',
       telefone_guardiao_legal: student.legalGuardian?.phone || '',
       rg_guardiao_legal: maskRg(student.legalGuardian?.rg) || '',

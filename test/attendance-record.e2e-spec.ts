@@ -1097,8 +1097,8 @@ describe('AttendanceRecord (e2e)', () => {
         });
       const auth = { Authorization: `Bearer ${token}` };
       const db = app.get(DataSource);
-      const [u] = await db.query(
-        `SELECT u.lastName FROM users u JOIN student_course sc ON sc.user_id = u.id WHERE sc.id = ?`,
+      const [matricula] = await db.query(
+        `SELECT last_name AS lastName FROM student_course WHERE id = ?`,
         [student.id],
       );
 
@@ -1108,7 +1108,7 @@ describe('AttendanceRecord (e2e)', () => {
         )
         .set(auth)
         .expect(200);
-      expect(body.report[0].lastName).toBe(u.lastName);
+      expect(body.report[0].lastName).toBe(matricula.lastName);
 
       await db.query(
         `UPDATE course_periods cp JOIN classes c ON c.course_period_id = cp.id

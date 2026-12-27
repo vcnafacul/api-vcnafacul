@@ -72,9 +72,9 @@ export const EXPORT_COLUMNS: ExportColumn[] = [
   { key: 'gender', label: 'Gênero', group: ExportColumnGroup.Identificacao },
 
   // --- Contato
-  // `email` e o da conta e `emailInscricao` o informado no formulario: o
-  // updateUserInformation nao propaga email nem telefone da inscricao para o
-  // usuario, entao os dois podem divergir e cada um serve a um proposito.
+  // `email` e o da conta e `emailInscricao` o gravado na inscricao: a
+  // pessoa pode trocar o da conta depois, entao os dois podem divergir e cada
+  // um serve a um proposito.
   {
     key: 'email',
     label: 'Email (conta)',
@@ -90,12 +90,6 @@ export const EXPORT_COLUMNS: ExportColumn[] = [
   {
     key: 'whatsapp',
     label: 'WhatsApp',
-    group: ExportColumnGroup.Contato,
-    clearRequires: Permissions.gerenciarEstudantes,
-  },
-  {
-    key: 'phone',
-    label: 'Telefone (cadastro)',
     group: ExportColumnGroup.Contato,
     clearRequires: Permissions.gerenciarEstudantes,
   },

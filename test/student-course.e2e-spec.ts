@@ -1,4 +1,5 @@
 import { faker } from '@faker-js/faker';
+import { StudentCourseAddress1798404169567 } from 'src/db/migrations/1798404169567-student_course_address';
 import { DocumentStudent } from 'src/modules/prepCourse/studentCourse/documents/document-students.entity';
 import { DocumentStudentRepository } from 'src/modules/prepCourse/studentCourse/documents/document-students.repository';
 import { INestApplication } from '@nestjs/common';
@@ -34,7 +35,7 @@ import { EmailService } from 'src/shared/services/email/email.service';
 import { DiscordWebhook } from 'src/shared/services/webhooks/discord';
 import { CreateRoleDtoInput } from 'src/modules/role/dto/create-role.dto';
 import * as ExcelJS from 'exceljs';
-import { DataSource } from 'typeorm';
+import { DataSource, QueryRunner } from 'typeorm';
 import * as request from 'supertest';
 import CreateClassDtoInputFaker from './faker/create-class.dto.input.faker';
 import { CreateCoursePeriodDtoInputFaker } from './faker/create-course-period.dto.input.faker';
@@ -437,19 +438,15 @@ describe('StudentCourse (e2e)', () => {
     expect(Number(m.use_social_name)).toBe(1);
   }, 30000);
 
-  it('inscrição sem nome social e com nome vazio: matrícula fica com o do usuário (068/03a)', async () => {
-    const { studentId, user } = await inscreverEstudante({
-      socialName: undefined,
-      firstName: '',
-    });
+  it('inscrição sem nome social: a matrícula não usa nome social (068/03a)', async () => {
+    const { studentId } = await inscreverEstudante({ socialName: undefined });
 
     const m = await dadosDaMatricula(studentId);
-    // `updateUserInformation` mantém o nome do cadastro quando o da inscrição vem vazio
-    expect(m.first_name).toBe(user.firstName);
+    expect(m.social_name).toBeNull();
     expect(Number(m.use_social_name)).toBe(0);
   }, 30000);
 
-  it('colaborador que se inscreve com outro nome: muda a conta, não o colaborador (074/06)', async () => {
+  it('colaborador que se inscreve com outro nome: não muda o colaborador nem a conta (074/06, 073/04)', async () => {
     const { representative } = await createPartnerPrepCourse();
     const { inscription } = await createPartnerPrepCourse();
     const dto = createStudentCourseDTOInputFaker(
@@ -476,7 +473,7 @@ describe('StudentCourse (e2e)', () => {
       last_name: representative.lastName,
       social_name: representative.socialName ?? null,
       use_social_name: representative.useSocialName ? 1 : 0,
-      nome_da_conta: 'Novo',
+      nome_da_conta: representative.firstName,
     });
   }, 30000);
 
@@ -4257,7 +4254,7 @@ describe('StudentCourse (e2e)', () => {
 
     expect(mascarado.body.email).toContain('*');
     expect(mascarado.body.cpf).toContain('*');
-    expect(mascarado.body.telefone).toContain('*');
+    expect(mascarado.body.whatsapp).toContain('*');
   }, 100000);
   it('export sem columns deve manter as 11 colunas fixas de antes', async () => {
     const { representative, inscription } = await createPartnerPrepCourse();
@@ -5216,35 +5213,181 @@ describe('StudentCourse (e2e)', () => {
         .expect(200);
     }, 100000);
 
-    it.each([
-      ['que veio do nome acompanha o nome social', undefined, 'João'],
-      ['escolhido não muda', 'Mari', 'Mari'],
-    ])(
-      'inscrição troca o nome da conta: o apelido %s',
-      async (_, nickname, esperado) => {
+    const inscrever = async (
+      userId: string,
+      inscriptionId: string,
+      extra: object = {},
+    ) => {
+      const dto = {
+        ...createStudentCourseDTOInputFaker(userId, inscriptionId),
+        ...extra,
+      };
+      const r = await request(app.getHttpServer())
+        .post('/student-course')
+        .send(dto)
+        .set({ Authorization: `Bearer ${await tokenDe(userId)}` });
+      return { dto, status: r.status, id: r.body.id as string };
+    };
+    const contaNova = async () =>
+      (await userService.createUser(CreateUserDtoInputFaker())).id;
+    const endereco = {
+      street: 'Rua das Flores',
+      number: 42,
+      complement: 'Fundos',
+      neighborhood: 'Centro',
+      postalCode: '14400-000',
+      city: 'Franca',
+      state: 'SP',
+    };
+
+    it('⚠️ a inscrição grava só na matrícula: a conta não muda (073/04)', async () => {
+      const { inscription } = await createPartnerPrepCourse();
+      const userId = await contaNova();
+      const antes = await userRepository.findOneBy({ id: userId });
+
+      const { id, dto, status } = await inscrever(userId, inscription.id, {
+        ...endereco,
+        firstName: '  Bia  ',
+        socialName: '',
+      });
+      expect(status).toBe(201);
+
+      expect(await userRepository.findOneBy({ id: userId })).toEqual(antes);
+      expect(await studentCourseRepository.findOneBy({ id })).toMatchObject({
+        ...endereco,
+        firstName: 'Bia',
+        lastName: dto.lastName,
+        socialName: null,
+        useSocialName: false,
+      });
+    }, 100000);
+
+    it.each(['firstName', 'lastName'])(
+      'inscrição com %s em branco → 400',
+      async (campo) => {
         const { inscription } = await createPartnerPrepCourse();
-        const { id } = await userService.createUser({
-          ...CreateUserDtoInputFaker(),
-          firstName: 'Maria',
-          socialName: undefined,
-          nickname,
+        const r = await inscrever(await contaNova(), inscription.id, {
+          [campo]: '  ',
         });
-        await request(app.getHttpServer())
-          .post('/student-course')
-          .send({
-            ...createStudentCourseDTOInputFaker(id, inscription.id),
-            firstName: 'Maria',
-            socialName: 'João',
-          })
-          .set({ Authorization: `Bearer ${await tokenDe(id)}` })
-          .expect(201);
-        expect(await userRepository.findOneBy({ id })).toMatchObject({
-          useSocialName: true,
-          nickname: esperado,
-        });
+        expect(r.status).toBe(400);
       },
       100000,
     );
+
+    it('o formulário abre com a última inscrição; na primeira, só com o e-mail', async () => {
+      const userId = await contaNova();
+      const conta = await userRepository.findOneBy({ id: userId });
+      const abrir = async (inscriptionId: string) =>
+        (
+          await request(app.getHttpServer())
+            .get(`/student-course/get-user-info/${inscriptionId}`)
+            .set({ Authorization: `Bearer ${await tokenDe(userId)}` })
+            .expect(200)
+        ).body;
+
+      const primeiro = await createPartnerPrepCourse();
+      // nada do que está na conta (nome, telefone, nascimento) vai junto
+      expect(await abrir(primeiro.inscription.id)).toEqual({
+        id: userId,
+        email: conta.email,
+      });
+
+      const antiga = await inscrever(userId, primeiro.inscription.id);
+      await dataSource.query(
+        'UPDATE student_course SET created_at = DATE_SUB(created_at, INTERVAL 1 DAY) WHERE id = ?',
+        [antiga.id],
+      );
+      const segundo = await createPartnerPrepCourse();
+      const { dto } = await inscrever(userId, segundo.inscription.id, {
+        ...endereco,
+        socialName: 'João',
+      });
+
+      const terceiro = await createPartnerPrepCourse();
+      const corpo = await abrir(terceiro.inscription.id);
+      expect(corpo).toMatchObject({
+        ...endereco,
+        id: userId,
+        email: conta.email,
+        firstName: dto.firstName,
+        lastName: dto.lastName,
+        socialName: 'João',
+        whatsapp: dto.whatsapp,
+      });
+      expect(new Date(corpo.birthday).toDateString()).toBe(
+        new Date(dto.birthday).toDateString(),
+      );
+      expect(corpo.cpf).toBeUndefined();
+    }, 100000);
+
+    it('lista, detalhes e exportação leem o endereço da matrícula, sem o telefone da conta', async () => {
+      const { representative, inscription } = await createPartnerPrepCourse();
+      const [studentId] = await matricularEstudantes(
+        representative.id,
+        inscription.id,
+        1,
+      );
+      await dataSource
+        .getRepository('StudentCourse')
+        .update(studentId, endereco);
+      const token = await tokenDe(representative.id);
+      const emPortugues = {
+        rua: endereco.street,
+        numero: endereco.number,
+        complemento: endereco.complement,
+        bairro: endereco.neighborhood,
+        CEP: endereco.postalCode,
+        cidade: endereco.city,
+        estado: endereco.state,
+      };
+
+      const [inscrito] = await inscriptionCourseService.getSubscribers(
+        inscription.id,
+      );
+      const detalhes = await studentCourseService.getStudentDetails(
+        studentId,
+        representative.id,
+      );
+      const propria = await studentCourseService.getOwnRegistrationDetails(
+        studentId,
+        await userDaMatricula(studentId),
+      );
+      for (const visto of [inscrito, detalhes, propria]) {
+        expect(visto).toMatchObject(emPortugues);
+        expect(visto).not.toHaveProperty('telefone');
+      }
+
+      const { rows } = await baixarExportacao(
+        token,
+        '?columns=street,number,complement,neighborhood,postalCode,city,state',
+      );
+      expect(rows[0].slice(1).map(String)).toEqual(
+        Object.values(endereco).map(String),
+      );
+      await request(app.getHttpServer())
+        .get('/student-course/enrolled/export?columns=phone')
+        .set({ Authorization: `Bearer ${token}` })
+        .expect(400);
+    }, 100000);
+
+    it('migration: a matrícula antiga recebe o endereço da conta', async () => {
+      const { inscription } = await createPartnerPrepCourse();
+      const { id: studentId } = await createStudent(inscription.id);
+      const userId = await userDaMatricula(studentId);
+      await dataSource.getRepository('User').update(userId, endereco);
+
+      const sqls: string[] = [];
+      await new StudentCourseAddress1798404169567().up({
+        query: async (sql: string) => sqls.push(sql),
+      } as unknown as QueryRunner);
+      await dataSource.query(
+        `${sqls.find((q) => q.startsWith('UPDATE'))} WHERE sc.id = ?`,
+        [studentId],
+      );
+      expect(
+        await studentCourseRepository.findOneBy({ id: studentId }),
+      ).toMatchObject(endereco);
+    }, 100000);
 
     it('inscrição nova com matrícula ativa: a matrícula nova tem os dados do formulário e o User não muda', async () => {
       const { representative, inscription } = await createPartnerPrepCourse();

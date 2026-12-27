@@ -61,6 +61,29 @@ export class StudentCourse extends NodeEntity {
   @Column({ nullable: true })
   whatsapp?: string;
 
+  // tickets/073 04 — o endereço informado nesta inscrição. Nulo nas antigas de
+  // quem não tinha endereço na conta.
+  @Column({ nullable: true })
+  street?: string;
+
+  @Column({ nullable: true })
+  number?: number;
+
+  @Column({ nullable: true })
+  complement?: string;
+
+  @Column({ nullable: true })
+  neighborhood?: string;
+
+  @Column({ name: 'postal_code', nullable: true })
+  postalCode?: string;
+
+  @Column({ nullable: true })
+  city?: string;
+
+  @Column({ nullable: true })
+  state?: string;
+
   @Column({ nullable: true, type: 'text' })
   socioeconomic?: string;
 
