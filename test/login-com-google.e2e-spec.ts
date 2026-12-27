@@ -327,6 +327,8 @@ describe('Login com Google (e2e)', () => {
       ['sem aceite da LGPD', { lgpd: false }],
       ['menor de 14 anos', { birthday: new Date().toISOString() }],
       ['sem telefone', { phone: '' }],
+      ['telefone sem DDD', { phone: '98888-0000' }],
+      ['nome só com espaços', { firstName: '   ' }],
     ])('%s: recusa', async (_, campo) => {
       const { perfil, cookie } = await semConta();
       await request(app.getHttpServer())
