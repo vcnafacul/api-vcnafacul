@@ -28,7 +28,7 @@ import { ResetPasswordDtoInput } from './dto/reset-password.dto.input';
 import { SearchUsersDtoInput } from './dto/search-users.dto.input';
 import { SearchUsersDtoOutput } from './dto/search-users.dto.output';
 import { UpdateUserDTOInput } from './dto/update.dto.input';
-import { apelidoPadrao } from './nickname';
+import { apelidoPadrao, apelidoVemDoNome } from './nickname';
 import { UserDtoOutput } from './dto/user.dto.output';
 import { UserWithRoleName } from './dto/userWithRoleName';
 import { CreateFlow } from './enum/create-flow';
@@ -271,11 +271,10 @@ export class UserService extends BaseService<User> {
     const originalUser = JSON.parse(JSON.stringify(user));
 
     // o apelido que ainda é o do nome acompanha a troca do nome
-    const apelidoVemDoNome =
-      !user.nickname || user.nickname === apelidoPadrao(user);
+    const recalcularApelido = apelidoVemDoNome(user);
 
     Object.assign(user, nonNullUpdates);
-    if (!nonNullUpdates.nickname && apelidoVemDoNome) {
+    if (!nonNullUpdates.nickname && recalcularApelido) {
       user.nickname = apelidoPadrao(user);
     }
 

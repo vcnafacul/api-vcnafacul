@@ -12,7 +12,7 @@ import {
   MinLength,
 } from 'class-validator';
 import { Gender } from '../enum/gender';
-import { NICKNAME_MAX } from '../nickname';
+import { NICKNAME_MAX, NICKNAME_MIN } from '../nickname';
 import { EmailUnique } from '../validator/email-unique.validator';
 
 export class CreateUserDtoInput {
@@ -33,9 +33,13 @@ export class CreateUserDtoInput {
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsOptional()
   @IsString()
-  @IsNotEmpty()
+  @MinLength(NICKNAME_MIN)
   @MaxLength(NICKNAME_MAX)
-  @ApiProperty({ required: false, maxLength: NICKNAME_MAX })
+  @ApiProperty({
+    required: false,
+    minLength: NICKNAME_MIN,
+    maxLength: NICKNAME_MAX,
+  })
   nickname?: string;
 
   @IsNotEmpty()

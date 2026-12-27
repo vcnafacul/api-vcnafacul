@@ -25,6 +25,7 @@ import { Status } from 'src/modules/simulado/enum/status.enum';
 import { CreateUserDtoInput } from 'src/modules/user/dto/create.dto.input';
 import { CreateFlow } from 'src/modules/user/enum/create-flow';
 import { Gender } from 'src/modules/user/enum/gender';
+import { apelidoPadrao, apelidoVemDoNome } from 'src/modules/user/nickname';
 import { User } from 'src/modules/user/user.entity';
 import { UserRepository } from 'src/modules/user/user.repository';
 import { UserService } from 'src/modules/user/user.service';
@@ -176,7 +177,7 @@ export class StudentCourseService extends BaseService<StudentCourse> {
     const matriculaAtiva = await this.repository.findEnrolledByUserId(
       dto.userId,
     );
-    const user = await this.updateUserInformation(dto);
+    const { user, recalcularApelido } = await this.updateUserInformation(dto);
     // tickets/069: o e-mail da inscrição (e o destino da confirmação) é o da
     // conta, como o userId — o do corpo deixava inscrever com o e-mail alheio.
     dto.email = user.email;
@@ -203,6 +204,8 @@ export class StudentCourseService extends BaseService<StudentCourse> {
 
     if (dto.socialName) user.useSocialName = true;
     else user.useSocialName = false;
+    // tickets/073 05a: o apelido que ainda é o do nome acompanha a troca
+    if (recalcularApelido) user.nickname = apelidoPadrao(user);
 
     if (!matriculaAtiva) await this.userService.updateEntity(user);
     const representatives =
@@ -1884,6 +1887,7 @@ export class StudentCourseService extends BaseService<StudentCourse> {
 
   private async updateUserInformation(dto: CreateStudentCourseInput) {
     const user = await this.userService.findOneBy({ id: dto.userId });
+    const recalcularApelido = apelidoVemDoNome(user);
 
     // Update only fields that are present in the DTO
     Object.assign(user, {
@@ -1900,7 +1904,7 @@ export class StudentCourseService extends BaseService<StudentCourse> {
       neighborhood: dto.neighborhood || user.neighborhood,
     });
 
-    return user;
+    return { user, recalcularApelido };
   }
 
   private async createStudentCourse(

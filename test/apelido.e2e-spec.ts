@@ -88,6 +88,7 @@ describe('Apelido (tickets/073 05a)', () => {
 
     it.each([
       ['só espaços', '   '],
+      ['1 letra', ' a '],
       ['mais de 30', 'a'.repeat(31)],
     ])('%s → 400', async (_, nickname) => {
       await cadastrar(dados({ nickname })).expect(400);

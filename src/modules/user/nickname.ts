@@ -1,5 +1,7 @@
 import { User } from './user.entity';
 
+/** Mínimo do apelido escolhido; o que vem do nome pode ter 1 letra. */
+export const NICKNAME_MIN = 2;
 /** Tamanho da coluna `users.nickname`. */
 export const NICKNAME_MAX = 30;
 
@@ -15,4 +17,14 @@ export function apelidoPadrao(
   const nome = social || user.firstName?.trim() || '';
   // por caractere, como o LEFT do MySQL: `slice` cortaria um emoji ao meio
   return [...nome].slice(0, NICKNAME_MAX).join('').trim() || null;
+}
+
+/**
+ * O apelido ainda é o do nome (ninguém escolheu outro): quem troca o nome da
+ * conta recalcula o apelido junto. Perguntar **antes** de trocar o nome.
+ */
+export function apelidoVemDoNome(
+  user: Pick<User, 'nickname' | 'firstName' | 'socialName' | 'useSocialName'>,
+): boolean {
+  return !user.nickname || user.nickname === apelidoPadrao(user);
 }
