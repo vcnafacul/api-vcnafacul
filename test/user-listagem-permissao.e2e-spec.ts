@@ -96,26 +96,21 @@ describe('GET /user e GET /user/:id — permissão (e2e)', () => {
       .expect(403);
   }, 30000);
 
-  it('⚠️ aluno NÃO lê o cadastro de outro pelo id — 403', async () => {
-    const { token } = await usuario(false);
-    const { u: outro } = await usuario(false);
-
-    await request(app.getHttpServer())
-      .get(`/user/${outro.id}`)
-      .set({ Authorization: `Bearer ${token}` })
-      .expect(403);
-  }, 30000);
-
-  it('o admin (alterarPermissao) lista e lê', async () => {
+  it('não há rota que devolva o cadastro de alguém pelo id', async () => {
     const { token } = await usuario(true);
     const { u: outro } = await usuario(false);
 
     await request(app.getHttpServer())
-      .get('/user?page=1&limit=10')
-      .set({ Authorization: `Bearer ${token}` })
-      .expect(200);
-    await request(app.getHttpServer())
       .get(`/user/${outro.id}`)
+      .set({ Authorization: `Bearer ${token}` })
+      .expect(404);
+  }, 30000);
+
+  it('o admin (alterarPermissao) lista', async () => {
+    const { token } = await usuario(true);
+
+    await request(app.getHttpServer())
+      .get('/user?page=1&limit=10')
       .set({ Authorization: `Bearer ${token}` })
       .expect(200);
   }, 30000);

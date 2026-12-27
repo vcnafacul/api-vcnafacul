@@ -264,20 +264,6 @@ export class UserController {
   }
 
   /**
-   * ⚠️ **`alterarPermissao`** — card 01 de `tela-de-usuarios`: com só login,
-   * qualquer um lia o cadastro de qualquer um pelo id. Nenhuma tela chama hoje;
-   * fica com a permissão para o resumo do usuário (card 04) não precisar de
-   * outra leitura por id.
-   */
-  @Get(':id')
-  @ApiBearerAuth()
-  @UseGuards(PermissionsGuard)
-  @SetMetadata(PermissionsGuard.name, Permissions.alterarPermissao)
-  async findById(@Param('id') id: string) {
-    return await this.userService.findUserById(id);
-  }
-
-  /**
    * ⚠️ **Só o admin da plataforma** (`alterarPermissao`) — card 02 de
    * `convite-de-colaborador`. Antes exigia `gerenciarPermissoesCursinho`, e o
    * gestor de um cursinho dava qualquer função a qualquer usuário. No cursinho,
