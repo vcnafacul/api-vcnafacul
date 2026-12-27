@@ -9,7 +9,6 @@ import { GeoService } from 'src/modules/geo/geo.service';
 import { InscriptionCourseRepository } from 'src/modules/prepCourse/InscriptionCourse/inscription-course.repository';
 import { InscriptionCourseService } from 'src/modules/prepCourse/InscriptionCourse/inscription-course.service';
 import { LogPartnerRepository } from 'src/modules/prepCourse/partnerPrepCourse/log-partner/log-partner.repository';
-import { PartnerPrepCourseService } from 'src/modules/prepCourse/partnerPrepCourse/partner-prep-course.service';
 import { RoleService } from 'src/modules/role/role.service';
 import { Status } from 'src/modules/simulado/enum/status.enum';
 import { User } from 'src/modules/user/user.entity';
@@ -25,6 +24,7 @@ import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import createFakeDocxBase64 from './utils/createFakeDocxBase64';
 import { createNestAppTest } from './utils/createNestAppTest';
 import { atualizarComPerfil } from './utils/gravacao-dupla';
+import { criarCursinhoComRepresentante } from './utils/cursinho';
 
 // Mock the EmailService globally
 jest.mock('src/shared/services/email/email.service');
@@ -39,7 +39,6 @@ describe('InscriptionCourse', () => {
   let emailService: EmailService;
   let roleSeedService: RoleSeedService;
   let roleUpdateAdminSeedService: RoleUpdateAdminSeedService;
-  let partnerPrepCourseService: PartnerPrepCourseService;
   let geoService: GeoService;
   let roleService: RoleService;
   let userRepresentative: User;
@@ -81,9 +80,6 @@ describe('InscriptionCourse', () => {
       RoleUpdateAdminSeedService,
     );
 
-    partnerPrepCourseService = moduleFixture.get<PartnerPrepCourseService>(
-      PartnerPrepCourseService,
-    );
     geoService = moduleFixture.get<GeoService>(GeoService);
     roleService = moduleFixture.get<RoleService>(RoleService);
     inscriptionService = moduleFixture.get<InscriptionCourseService>(
@@ -145,11 +141,9 @@ describe('InscriptionCourse', () => {
     const geo = await geoService.create(CreateGeoDTOInputFaker());
     const representative = await createUserRepresentative();
 
-    const partnerPrepCourse = await partnerPrepCourseService.create(
-      {
-        geoId: geo.id,
-        representative: representative.id,
-      },
+    const partnerPrepCourse = await criarCursinhoComRepresentante(
+      app,
+      geo.id,
       representative.id,
     );
     partnerPrepCourse.geo = {

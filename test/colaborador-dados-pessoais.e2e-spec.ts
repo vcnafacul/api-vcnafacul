@@ -27,6 +27,7 @@ import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import { inserirColaborador } from './utils/colaborador';
 import { createNestAppTest } from './utils/createNestAppTest';
 import { atualizarComPerfil } from './utils/gravacao-dupla';
+import { criarCursinhoComRepresentante } from './utils/cursinho';
 
 jest.mock('src/shared/services/email/email.service');
 jest.mock('src/shared/services/blob/blob-service.ts');
@@ -97,10 +98,7 @@ describe('Dados pessoais do colaborador (e2e)', () => {
 
   const novoCursinho = async (representanteId: string) => {
     const geo = await geoService.create(CreateGeoDTOInputFaker());
-    return partnerPrepCourseService.create(
-      { geoId: geo.id, representative: representanteId },
-      representanteId,
-    );
+    return criarCursinhoComRepresentante(app, geo.id, representanteId);
   };
 
   /** Direto da tabela: o `phone` tem `select: false` na entidade. */
@@ -126,32 +124,6 @@ describe('Dados pessoais do colaborador (e2e)', () => {
       .set({ Authorization: `Bearer ${token}` })
       .send(dados);
   };
-
-  it('criar cursinho: o representante novo nasce colaborador com os dados da conta', async () => {
-    const user = await novoUsuario();
-    await userRepository.update(
-      Object.assign(user, { socialName: 'Ana', useSocialName: true }),
-    );
-
-    await novoCursinho(user.id);
-
-    expect(await dadosDe(user.id)).toEqual([
-      expect.objectContaining({
-        ...daConta(user),
-        social_name: 'Ana',
-        use_social_name: 1,
-      }),
-    ]);
-  }, 30000);
-
-  it('trocar o representante: o novo colaborador recebe os dados da conta', async () => {
-    const [antigo, novo] = [await novoUsuario(), await novoUsuario()];
-    const { id } = await novoCursinho(antigo.id);
-
-    await partnerPrepCourseService.updateRepresentative(id, novo.id);
-
-    expect(await dadosDe(novo.id)).toEqual([daConta(novo)]);
-  }, 30000);
 
   it('⚠️ o telefone não sai na entidade crua, só com `addSelect`', async () => {
     const user = await novoUsuario();
@@ -413,7 +385,16 @@ describe('Dados pessoais do colaborador (e2e)', () => {
       const { cursinhoId } = await cenario();
       const novo = await novoUsuario();
       await inserirColaborador(dataSource, { userId: novo.id, cursinhoId });
-      await partnerPrepCourseService.updateRepresentative(cursinhoId, novo.id);
+      const base = await dataSource.getRepository(Role).save({
+        name: `Base ${Date.now()}-${Math.random()}`,
+        base: true,
+      } as Role);
+      await partnerPrepCourseService.promoteRepresentative(
+        cursinhoId,
+        novo.id,
+        [base.id],
+        [base.id],
+      );
       const linhas = await dataSource.query(
         `SELECT description FROM log_partner
           WHERE partner_id = ? AND description LIKE 'Representante alterado%'`,

@@ -11,7 +11,6 @@ import { GeoService } from 'src/modules/geo/geo.service';
 import { LogGeoRepository } from 'src/modules/geo/log-geo/log-geo.repository';
 import { LogPartnerRepository } from 'src/modules/prepCourse/partnerPrepCourse/log-partner/log-partner.repository';
 import { PartnerPrepCourseRepository } from 'src/modules/prepCourse/partnerPrepCourse/partner-prep-course.repository';
-import { PartnerPrepCourseService } from 'src/modules/prepCourse/partnerPrepCourse/partner-prep-course.service';
 import { PERMISSION_FIELD_MAP } from 'src/modules/role/permissions/permission-field-map';
 import { Role } from 'src/modules/role/role.entity';
 import { RoleService } from 'src/modules/role/role.service';
@@ -26,6 +25,7 @@ import { CreateGeoDTOInputFaker } from './faker/create-geo.dto.input.faker';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import { createNestAppTest } from './utils/createNestAppTest';
 import { atualizarComPerfil } from './utils/gravacao-dupla';
+import { criarCursinhoComRepresentante } from './utils/cursinho';
 
 jest.mock('src/shared/services/email/email.service');
 jest.mock('src/shared/services/blob/blob-service.ts');
@@ -44,7 +44,6 @@ describe('Papel de cursinho só recebe permissões de cursinho (e2e)', () => {
   let userRepository: UserRepository;
   let roleService: RoleService;
   let geoService: GeoService;
-  let partnerPrepCourseService: PartnerPrepCourseService;
 
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -66,7 +65,6 @@ describe('Papel de cursinho só recebe permissões de cursinho (e2e)', () => {
     userRepository = moduleFixture.get(UserRepository);
     roleService = moduleFixture.get(RoleService);
     geoService = moduleFixture.get(GeoService);
-    partnerPrepCourseService = moduleFixture.get(PartnerPrepCourseService);
     const geoRepository = moduleFixture.get(GeoRepository);
     jest
       .spyOn(geoService, 'create')
@@ -112,10 +110,7 @@ describe('Papel de cursinho só recebe permissões de cursinho (e2e)', () => {
       await roleService.findOneBy({ name: 'admin' }),
     );
     const geo = await geoService.create(CreateGeoDTOInputFaker());
-    await partnerPrepCourseService.create(
-      { geoId: geo.id, representative: gestor.id },
-      gestor.id,
-    );
+    await criarCursinhoComRepresentante(app, geo.id, gestor.id);
     const token = await jwtService.signAsync({ user: { id: gestor.id } });
     return { gestor, auth: `Bearer ${token}` };
   }

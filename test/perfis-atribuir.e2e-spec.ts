@@ -26,6 +26,7 @@ import { DataSource } from 'typeorm';
 import { CreateGeoDTOInputFaker } from './faker/create-geo.dto.input.faker';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import { createNestAppTest } from './utils/createNestAppTest';
+import { criarCursinhoComRepresentante } from './utils/cursinho';
 
 jest.mock('src/shared/services/email/email.service');
 jest.mock('src/shared/services/blob/blob-service.ts');
@@ -104,8 +105,9 @@ describe('Vários perfis: atribuir (066/07a)', () => {
       await roleService.findOneBy({ name: 'admin' }),
     );
     const geo = await geoService.create(CreateGeoDTOInputFaker());
-    const { id } = await partnerPrepCourseService.create(
-      { geoId: geo.id, representative: representante.id },
+    const { id } = await criarCursinhoComRepresentante(
+      app,
+      geo.id,
       representante.id,
     );
     const funcao = (nome: string, permissoes: object) =>

@@ -5,11 +5,8 @@ import { ThrottlerGuard } from '@nestjs/throttler';
 import { AppModule } from 'src/app.module';
 import { GeoService } from 'src/modules/geo/geo.service';
 import { LogGeoRepository } from 'src/modules/geo/log-geo/log-geo.repository';
-import { ClassRepository } from 'src/modules/prepCourse/class/class.repository';
 import { CoursePeriodService } from 'src/modules/prepCourse/coursePeriod/course-period.service';
-import { PartnerPrepCourseDtoInput } from 'src/modules/prepCourse/partnerPrepCourse/dtos/create-partner-prep-course.input.dto';
 import { LogPartnerRepository } from 'src/modules/prepCourse/partnerPrepCourse/log-partner/log-partner.repository';
-import { PartnerPrepCourseService } from 'src/modules/prepCourse/partnerPrepCourse/partner-prep-course.service';
 import { CreateRoleDtoInput } from 'src/modules/role/dto/create-role.dto';
 import { Role } from 'src/modules/role/role.entity';
 import { RoleService } from 'src/modules/role/role.service';
@@ -22,11 +19,11 @@ import { HttpServiceAxiosFactory } from 'src/shared/services/axios/http-service-
 import { SimuladoHttpService } from 'src/shared/services/simulado-http.service';
 import { DiscordWebhook } from 'src/shared/services/webhooks/discord';
 import * as request from 'supertest';
-import { CreateCoursePeriodDtoInputFaker } from './faker/create-course-period.dto.input.faker';
 import { CreateGeoDTOInputFaker } from './faker/create-geo.dto.input.faker';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import { createNestAppTest } from './utils/createNestAppTest';
 import { atualizarComPerfil } from './utils/gravacao-dupla';
+import { criarCursinhoComRepresentante } from './utils/cursinho';
 
 jest.mock('src/shared/services/email/email.service');
 jest.mock('src/shared/services/blob/blob-service.ts');
@@ -39,9 +36,7 @@ describe('ClassAnalytics (e2e)', () => {
   let geoService: GeoService;
   let jwtService: JwtService;
   let roleService: RoleService;
-  let partnerService: PartnerPrepCourseService;
   let emailService: EmailService;
-  let classRepository: ClassRepository;
   let coursePeriodService: CoursePeriodService;
   let blobService: BlobService;
   let logPartnerRepository: LogPartnerRepository;
@@ -91,10 +86,6 @@ describe('ClassAnalytics (e2e)', () => {
     jwtService = moduleFixture.get<JwtService>(JwtService);
     roleService = moduleFixture.get<RoleService>(RoleService);
     emailService = moduleFixture.get<EmailService>(EmailService);
-    partnerService = moduleFixture.get<PartnerPrepCourseService>(
-      PartnerPrepCourseService,
-    );
-    classRepository = moduleFixture.get<ClassRepository>(ClassRepository);
     coursePeriodService =
       moduleFixture.get<CoursePeriodService>(CoursePeriodService);
     blobService = moduleFixture.get<BlobService>('BlobService');
@@ -159,11 +150,7 @@ describe('ClassAnalytics (e2e)', () => {
 
     await atualizarComPerfil(userRepository, user, analyticsRole);
 
-    const dto: PartnerPrepCourseDtoInput = {
-      geoId: geo.id,
-      representative: user.id,
-    };
-    const partner = await partnerService.create(dto, user.id);
+    const partner = await criarCursinhoComRepresentante(app, geo.id, user.id);
     return { user, partner };
   };
 

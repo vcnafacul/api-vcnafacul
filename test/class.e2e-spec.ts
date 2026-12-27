@@ -9,9 +9,7 @@ import { ClassRepository } from 'src/modules/prepCourse/class/class.repository';
 import { ClassDtoOutput } from 'src/modules/prepCourse/class/dtos/class.dto.output';
 import { CoursePeriodService } from 'src/modules/prepCourse/coursePeriod/course-period.service';
 import { InscriptionCourseService } from 'src/modules/prepCourse/InscriptionCourse/inscription-course.service';
-import { PartnerPrepCourseDtoInput } from 'src/modules/prepCourse/partnerPrepCourse/dtos/create-partner-prep-course.input.dto';
 import { LogPartnerRepository } from 'src/modules/prepCourse/partnerPrepCourse/log-partner/log-partner.repository';
-import { PartnerPrepCourseService } from 'src/modules/prepCourse/partnerPrepCourse/partner-prep-course.service';
 import { StatusApplication } from 'src/modules/prepCourse/studentCourse/enums/stastusApplication';
 import { StudentCourseRepository } from 'src/modules/prepCourse/studentCourse/student-course.repository';
 import { StudentCourseService } from 'src/modules/prepCourse/studentCourse/student-course.service';
@@ -35,6 +33,7 @@ import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import createFakeDocxBase64 from './utils/createFakeDocxBase64';
 import { createNestAppTest } from './utils/createNestAppTest';
 import { atualizarComPerfil } from './utils/gravacao-dupla';
+import { criarCursinhoComRepresentante } from './utils/cursinho';
 
 // Mock the EmailService globally
 jest.mock('src/shared/services/email/email.service');
@@ -48,7 +47,6 @@ describe('Class (e2e)', () => {
   let geoService: GeoService;
   let jwtService: JwtService;
   let roleService: RoleService;
-  let partnerService: PartnerPrepCourseService;
   let emailService: EmailService;
   let classRepository: ClassRepository;
   let inscriptionCourseService: InscriptionCourseService;
@@ -93,9 +91,6 @@ describe('Class (e2e)', () => {
     jwtService = moduleFixture.get<JwtService>(JwtService);
     roleService = moduleFixture.get<RoleService>(RoleService);
     emailService = moduleFixture.get<EmailService>(EmailService);
-    partnerService = moduleFixture.get<PartnerPrepCourseService>(
-      PartnerPrepCourseService,
-    );
     classRepository = moduleFixture.get<ClassRepository>(ClassRepository);
     inscriptionCourseService = moduleFixture.get<InscriptionCourseService>(
       InscriptionCourseService,
@@ -172,11 +167,7 @@ describe('Class (e2e)', () => {
 
     await atualizarComPerfil(userRepository, user, role);
 
-    const dto: PartnerPrepCourseDtoInput = {
-      geoId: geo.id,
-      representative: user.id,
-    };
-    const partner = await partnerService.create(dto, user.id);
+    const partner = await criarCursinhoComRepresentante(app, geo.id, user.id);
     return { user, partner };
   };
 

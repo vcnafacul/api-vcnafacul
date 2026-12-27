@@ -40,6 +40,7 @@ import { DADOS_DO_COLABORADOR } from './utils/colaborador';
 import { createNestAppTest } from './utils/createNestAppTest';
 import { inserirColaborador } from './utils/colaborador';
 import { atualizarComPerfil } from './utils/gravacao-dupla';
+import { criarCursinhoComRepresentante } from './utils/cursinho';
 
 // Mock the EmailService globally
 jest.mock('src/shared/services/email/email.service');
@@ -189,11 +190,9 @@ describe('AttendanceRecord (e2e)', () => {
     const geo = await geoService.create(CreateGeoDTOInputFaker());
     const representative = await createUserRepresentative();
 
-    const partnerPrepCourse = await partnerPrepCourseService.create(
-      {
-        geoId: geo.id,
-        representative: representative.id,
-      },
+    const partnerPrepCourse = await criarCursinhoComRepresentante(
+      app,
+      geo.id,
       representative.id,
     );
     partnerPrepCourse.geo = {

@@ -15,7 +15,6 @@ import { Collaborator } from 'src/modules/prepCourse/collaborator/collaborator.e
 import { CollaboratorRepository } from 'src/modules/prepCourse/collaborator/collaborator.repository';
 import { IndicadoresRepository } from 'src/modules/prepCourse/indicadores/indicadores.repository';
 import { PartnerPrepCourse } from 'src/modules/prepCourse/partnerPrepCourse/partner-prep-course.entity';
-import { PartnerPrepCourseService } from 'src/modules/prepCourse/partnerPrepCourse/partner-prep-course.service';
 import { StudentCourseService } from 'src/modules/prepCourse/studentCourse/student-course.service';
 import { CentralRepository } from 'src/modules/push/central/central.repository';
 import { Permissions } from 'src/modules/role/permissions/permissions';
@@ -35,6 +34,7 @@ import { CreateGeoDTOInputFaker } from './faker/create-geo.dto.input.faker';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import { DADOS_DO_COLABORADOR } from './utils/colaborador';
 import { createNestAppTest } from './utils/createNestAppTest';
+import { criarCursinhoComRepresentante } from './utils/cursinho';
 
 jest.mock('src/shared/services/email/email.service');
 jest.mock('src/shared/services/webhooks/discord.ts');
@@ -122,12 +122,11 @@ describe('Leituras de perfil com dois perfis (066/02b + 02c)', () => {
     const representante = await soComum();
     representanteId = representante.id;
     const geo = await app.get(GeoService).create(CreateGeoDTOInputFaker());
-    const { id } = await app
-      .get(PartnerPrepCourseService)
-      .create(
-        { geoId: geo.id, representative: representante.id },
-        representante.id,
-      );
+    const { id } = await criarCursinhoComRepresentante(
+      app,
+      geo.id,
+      representante.id,
+    );
     await dataSource.getRepository(Collaborator).save(
       Object.assign(new Collaborator(), {
         ...DADOS_DO_COLABORADOR,

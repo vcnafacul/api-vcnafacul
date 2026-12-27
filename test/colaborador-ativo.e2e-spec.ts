@@ -31,6 +31,7 @@ import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import { DADOS_DO_COLABORADOR } from './utils/colaborador';
 import { createNestAppTest } from './utils/createNestAppTest';
 import { perfilPrincipal } from 'src/modules/user/perfis';
+import { criarCursinhoComRepresentante } from './utils/cursinho';
 
 jest.mock('src/shared/services/email/email.service');
 jest.mock('src/shared/services/blob/blob-service.ts');
@@ -113,8 +114,9 @@ describe('Ativar e inativar colaborador (e2e)', () => {
       await roleService.findOneBy({ name: 'admin' }),
     );
     const geo = await geoService.create(CreateGeoDTOInputFaker());
-    const { id } = await partnerPrepCourseService.create(
-      { geoId: geo.id, representative: representante.id },
+    const { id } = await criarCursinhoComRepresentante(
+      app,
+      geo.id,
       representante.id,
     );
     const funcao = (nome: string, permissoes: object) =>

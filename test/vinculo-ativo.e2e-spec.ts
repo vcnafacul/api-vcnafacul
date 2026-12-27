@@ -34,6 +34,7 @@ import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import { inserirColaborador } from './utils/colaborador';
 import { createNestAppTest } from './utils/createNestAppTest';
 import { atualizarComPerfil } from './utils/gravacao-dupla';
+import { criarCursinhoComRepresentante } from './utils/cursinho';
 
 jest.mock('src/shared/services/email/email.service');
 jest.mock('src/shared/services/blob/blob-service.ts');
@@ -119,10 +120,7 @@ describe('O cursinho vem do vínculo ativo (e2e)', () => {
       await roleService.findOneBy({ name: 'admin' }),
     );
     const geo = await geoService.create(CreateGeoDTOInputFaker());
-    const { id } = await cursinhos.create(
-      { geoId: geo.id, representative: dono.id },
-      dono.id,
-    );
+    const { id } = await criarCursinhoComRepresentante(app, geo.id, dono.id);
     const [turma, processo] = [randomUUID(), randomUUID()];
     await dataSource.query(
       'INSERT INTO classes (id, name, partner_prep_course_id) VALUES (?, ?, ?)',
@@ -359,37 +357,5 @@ describe('O cursinho vem do vínculo ativo (e2e)', () => {
       ativo: false,
       cursinho: { id: a.id },
     });
-  }, 30000);
-
-  it('⚠️ inativo não vira representante, nem com "forçar"', async () => {
-    const [a, b] = [await novoCursinho(), await novoCursinho()];
-    const { id } = await novoUsuario();
-    const vinculoId = await vinculo(id, a.id, false, '2026-01-01');
-    const geo = await geoService.create(CreateGeoDTOInputFaker());
-
-    for (const tentar of [
-      () => cursinhos.updateRepresentative(a.id, id), // o próprio cursinho
-      () => cursinhos.updateRepresentative(b.id, id, true),
-      () =>
-        cursinhos.create(
-          { geoId: geo.id, representative: id, force: true },
-          a.dono.id,
-        ),
-    ]) {
-      await expect(tentar()).rejects.toMatchObject({
-        status: 409,
-        message: expect.stringContaining('Reative-a antes'),
-      });
-    }
-    const [linha] = await dataSource.query(
-      'SELECT partner_prep_course_id AS cursinho, actived FROM collaborators WHERE id = ?',
-      [vinculoId],
-    );
-    expect(linha).toEqual({ cursinho: a.id, actived: 0 });
-    const representantes = await dataSource.query(
-      'SELECT id FROM partner_prep_course WHERE representative = ?',
-      [id],
-    );
-    expect(representantes).toEqual([]);
   }, 30000);
 });

@@ -24,6 +24,7 @@ import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import { inserirColaborador } from './utils/colaborador';
 import { createNestAppTest } from './utils/createNestAppTest';
 import { atualizarComPerfil } from './utils/gravacao-dupla';
+import { criarCursinhoComRepresentante } from './utils/cursinho';
 
 jest.mock('src/shared/services/email/email.service');
 jest.mock('src/shared/services/blob/blob-service.ts');
@@ -125,10 +126,7 @@ describe('O representante é protegido (e2e)', () => {
       await roleService.findOneBy({ name: 'admin' }),
     );
     const geo = await geoService.create(CreateGeoDTOInputFaker());
-    const { id } = await cursinhos.create(
-      { geoId: geo.id, representative: rep.id },
-      rep.id,
-    );
+    const { id } = await criarCursinhoComRepresentante(app, geo.id, rep.id);
     const funcao = (nome: string, permissoes: object) =>
       cursinhos.createRole(
         {
@@ -327,11 +325,19 @@ describe('O representante é protegido (e2e)', () => {
     const detalhe = await chamar('get', rota, c.plataforma.id);
     expect(detalhe.body.representative.collaboratorId).toBe(c.rep.colabId);
 
+    const base = await roleService.create({
+      name: `Base ${Date.now()}-${Math.random()}`,
+      base: true,
+    } as any);
     const novo = await chamar(
       'put',
       `/partner-prep-course/representative/${c.id}`,
       c.plataforma.id,
-      { representative: c.prof.id },
+      {
+        representative: c.prof.id,
+        roleIds: [base.id],
+        previousRepresentativeRoleIds: [base.id],
+      },
     );
     expect(novo.body).toMatchObject({
       id: c.prof.id,
