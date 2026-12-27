@@ -638,21 +638,28 @@ describe('Convite de colaborador (e2e)', () => {
     ]);
   }, 30000);
 
-  it('⚠️ nome só com espaços no cadastro: 400 sem criar conta; com espaço sobrando, apara', async () => {
+  it('⚠️ nome só com espaços ou telefone sem DDD no cadastro: 400 sem criar conta; o resto, limpa', async () => {
     const { dados, tokenDoConvite } = await convidarQuemNaoTemConta();
     const email = dados.email.toLowerCase();
 
-    for (const invalido of [{ firstName: '   ' }, { lastName: '   ' }]) {
+    for (const invalido of [
+      { firstName: '   ' },
+      { lastName: '   ' },
+      { phone: '98888-0000' },
+      { phone: '+55 11 98888-0000' },
+    ]) {
       await cadastrar(tokenDoConvite, { ...dados, ...invalido }).expect(400);
     }
     expect(await userRepository.findOneBy({ email })).toBeNull();
     expect(await pendentes(email)).toBe(1);
 
-    await cadastrar(tokenDoConvite, { ...dados, firstName: ' Ana ' }).expect(
-      201,
-    );
+    await cadastrar(tokenDoConvite, {
+      ...dados,
+      firstName: ' Ana ',
+      phone: '(11) 98888-0000',
+    }).expect(201);
     const usuario = await userRepository.findOneBy({ email });
-    expect(usuario.firstName).toBe('Ana');
+    expect(usuario).toMatchObject({ firstName: 'Ana', phone: '11988880000' });
     await esperarDadosDaConta(usuario.id);
   }, 30000);
 
@@ -758,11 +765,31 @@ describe('Convite de colaborador (e2e)', () => {
       .split(';')[0];
   }
 
-  const cadastrarPeloGoogle = (cookie: string) =>
+  const cadastrarPeloGoogle = (cookie: string, dados = {}) =>
     request(app.getHttpServer())
       .post('/convites-colaborador/cadastrar-pelo-google')
       .set('Cookie', cookie)
-      .send(segundoPasso);
+      .send({ ...segundoPasso, ...dados });
+
+  it('⚠️ Google: nome só com espaços ou telefone sem DDD, 400 e o convite continua (079)', async () => {
+    const { dados, tokenDoConvite } = await convidarQuemNaoTemConta();
+    const email = dados.email.toLowerCase();
+    const cookie = await peloGoogle(tokenDoConvite, dados.email);
+
+    for (const invalido of [
+      { firstName: '   ' },
+      { lastName: '   ' },
+      { phone: '98888-0000' },
+    ]) {
+      await cadastrarPeloGoogle(cookie, invalido).expect(400);
+    }
+    expect(await userRepository.findOneBy({ email })).toBeNull();
+    expect(await pendentes(email)).toBe(1);
+
+    await cadastrarPeloGoogle(cookie).expect(201);
+    const usuario = await userRepository.findOneBy({ email });
+    expect(usuario.phone).toBe('11988880000');
+  }, 30000);
 
   it('⚠️ Google + convite: conta sem senha, vinculada, colaboradora com a função, logada', async () => {
     const { dados, tokenDoConvite, funcao } = await convidarQuemNaoTemConta();

@@ -10,7 +10,7 @@ export function CreateUserDtoInputFaker(): CreateUserDtoInput {
     password_confirmation: password,
     firstName: faker.person.firstName(),
     lastName: faker.person.lastName(),
-    phone: faker.phone.number(),
+    phone: '11955554444',
     birthday: faker.date.birthdate(),
     state: faker.location.state(),
     city: faker.location.city(),
