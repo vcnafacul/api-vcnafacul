@@ -756,6 +756,19 @@ describe('ChatService', () => {
       });
     });
 
+    it('resolveActor: o nome é o apelido (073/07a)', async () => {
+      mockUserRepo.findOneBy.mockResolvedValue({
+        id: 'u3',
+        nickname: 'Aninha',
+        firstName: 'Ana',
+        roles: [],
+      });
+      await expect(service.resolveActor('u3')).resolves.toEqual({
+        actorType: 'student',
+        displayName: 'Aninha',
+      });
+    });
+
     it('mandar mensagem: usuário que não existe → Unauthorized', async () => {
       mockUserRepo.findOneBy.mockResolvedValue(null);
       await expect(service.resolveActorForMessage('u3')).rejects.toThrow(
@@ -811,6 +824,7 @@ describe('ChatService', () => {
     it('⚠️ só reaproveita a conversa do PROJETO e grava partnerPrepId: null', async () => {
       mockUserRepo.findOneBy.mockResolvedValue({
         id: 'student1',
+        nickname: 'Aninha',
         firstName: 'Ana',
         lastName: 'Souza',
         socialName: null,
@@ -829,7 +843,9 @@ describe('ChatService', () => {
       const conv = mockTx.set.mock.calls.find(
         ([ref]) => ref === mockConvDoc,
       )?.[1];
-      expect(conv).toEqual(expect.objectContaining({ partnerPrepId: null }));
+      expect(conv).toEqual(
+        expect.objectContaining({ partnerPrepId: null, userName: 'Aninha' }),
+      );
       expect(Object.prototype.hasOwnProperty.call(conv, 'partnerPrepId')).toBe(
         true,
       );
@@ -838,6 +854,7 @@ describe('ChatService', () => {
     it('cria conversation + primeira mensagem quando não existe conv aberta', async () => {
       mockUserRepo.findOneBy.mockResolvedValue({
         id: 'student1',
+        nickname: 'Aninha',
         firstName: 'Ana',
         lastName: 'Souza',
         socialName: null,
@@ -861,6 +878,7 @@ describe('ChatService', () => {
     it('append msg na conv existente quando já há conv aberta (idempotente)', async () => {
       mockUserRepo.findOneBy.mockResolvedValue({
         id: 'student1',
+        nickname: 'Aninha',
         firstName: 'Ana',
         lastName: 'Souza',
         socialName: null,
@@ -909,6 +927,7 @@ describe('ChatService', () => {
     ])('066/05a: contata quem está %s', async (_, roles) => {
       mockUserRepo.findOneBy.mockResolvedValue({
         id: 'student1',
+        nickname: 'Aninha',
         firstName: 'Ana',
         lastName: 'Souza',
         socialName: null,

@@ -349,11 +349,16 @@ export class UserRepository extends BaseRepository<User> {
 
   /** Só por e-mail (tickets/073, decisão B). */
   async searchUsersByEmail(email: string): Promise<User[]> {
-    return await this.repository
+    const palavras = palavrasDaBusca(email);
+    if (!palavras.length) return [];
+    const query = this.repository
       .createQueryBuilder('user')
       .select(['user.id', 'user.email', 'user.phone', 'user.nickname'])
-      .where('user.email LIKE :email', { email: `%${email}%` })
-      .limit(20)
-      .getMany();
+      .orderBy('user.email', 'ASC')
+      .limit(20);
+    palavras.forEach((palavra, i) => {
+      query.andWhere(`user.email LIKE :p${i}`, { [`p${i}`]: `%${palavra}%` });
+    });
+    return await query.getMany();
   }
 }

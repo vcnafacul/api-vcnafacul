@@ -450,7 +450,12 @@ describe('Convite de representante (e2e)', () => {
     it('convidar outra pessoa cancela o convite anterior', async () => {
       const c = await novoCursinho();
       const [a, b] = [await novoUsuario(), await novoUsuario()];
+      await dataSource.query('UPDATE users SET nickname = ? WHERE id = ?', [
+        'Apelido',
+        a.id,
+      ]);
       await convidar(c, a.email);
+      expect(enviado().mock.calls.at(-1)[0].nome).toBe('Apelido'); // 073/07a
       const daPrimeira = ultimoToken();
       await convidar(c, b.email);
       const r = await aceitar(a.id, daPrimeira);

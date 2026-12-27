@@ -921,6 +921,14 @@ describe('Eventos de simulado (e2e)', () => {
         'Nova Matricula',
       );
       expect(await matriculas.findNomeNoCursinho(soNoOutro, A)).toBeNull();
+      await db.query(
+        `UPDATE student_course SET social_name = 'Social', use_social_name = 1
+         WHERE user_id = ?`,
+        [corrigida],
+      );
+      expect(await matriculas.findNomeNoCursinho(corrigida, A)).toBe(
+        'Social Matricula',
+      );
     });
   });
 });

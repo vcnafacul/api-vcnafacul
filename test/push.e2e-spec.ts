@@ -960,6 +960,10 @@ describe('PushService (e2e)', () => {
         .delete()
         .execute();
       await repo.createQueryBuilder().delete().execute();
+      await userRepository.update({
+        ...(await userRepository.findOneBy({ id: adminId })),
+        nickname: 'Apelido',
+      } as any);
       const base = Date.now();
       for (let i = 0; i < 3; i++) {
         await repo.save(
@@ -980,7 +984,7 @@ describe('PushService (e2e)', () => {
 
       expect(body).toMatchObject({ page: 1, limit: 2, totalItems: 3 });
       expect(body.data.map((e) => e.title)).toEqual(['Envio 2', 'Envio 1']);
-      expect(Object.keys(body.data[0].sentBy).sort()).toEqual(['id', 'name']);
+      expect(body.data[0].sentBy).toEqual({ id: adminId, name: 'Apelido' });
     });
 
     it('detalhe: id inexistente → 404; id inválido → 400', async () => {

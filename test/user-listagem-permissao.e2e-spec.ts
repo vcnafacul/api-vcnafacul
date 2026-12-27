@@ -226,6 +226,11 @@ describe('GET /user e GET /user/:id — permissão (e2e)', () => {
       expect(await achar(joao.email)).toEqual([
         expect.objectContaining({ name: 'João', email: joao.email }),
       ]);
+      // espaço colado junto não atrapalha; `%` e `_` são literais
+      expect(await achar(` ${joao.email} `)).toHaveLength(1);
+      expect(await achar(joao.email.replace('.', '_'))).toEqual([]);
+      expect(await achar('%%')).toEqual([]);
+      expect(await achar('  ')).toEqual([]);
     });
 
     it('⚠️ "%" é literal, não curinga — não devolve a base inteira', async () => {
