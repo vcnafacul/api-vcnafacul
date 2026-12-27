@@ -18,7 +18,8 @@ describe('EssayService', () => {
   const mockTheme = { id: 'theme-1', title: 'Tema', motivationalText: 'Texto' };
   const mockEssay = {
     id: 'essay-1',
-    userId: 'user-1',
+    studentCourseId: 'sc-1',
+    studentCourse: { id: 'sc-1', userId: 'user-1' },
     themeId: 'theme-1',
     title: 'Titulo',
     text: 'Texto da redacao',
@@ -28,7 +29,7 @@ describe('EssayService', () => {
 
   beforeEach(() => {
     essayRepo = {
-      findByUserAndTheme: jest.fn(),
+      findByStudentAndTheme: jest.fn(),
       create: jest.fn(),
       findEssayById: jest.fn(),
       update: jest.fn(),
@@ -90,7 +91,7 @@ describe('EssayService', () => {
 
   describe('create', () => {
     it('should create an essay', async () => {
-      essayRepo.findByUserAndTheme.mockResolvedValue(null);
+      essayRepo.findByStudentAndTheme.mockResolvedValue(null);
       essayRepo.create.mockResolvedValue(mockEssay);
 
       const result = await service.create(
@@ -99,15 +100,15 @@ describe('EssayService', () => {
       );
 
       expect(themeService.findById).toHaveBeenCalledWith('theme-1');
-      expect(essayRepo.findByUserAndTheme).toHaveBeenCalledWith(
-        'user-1',
+      expect(essayRepo.findByStudentAndTheme).toHaveBeenCalledWith(
+        'sc-1',
         'theme-1',
       );
       expect(result).toEqual(mockEssay);
     });
 
     it('should throw ConflictException if essay already exists for theme', async () => {
-      essayRepo.findByUserAndTheme.mockResolvedValue(mockEssay);
+      essayRepo.findByStudentAndTheme.mockResolvedValue(mockEssay);
 
       await expect(
         service.create({ themeId: 'theme-1', title: 'T', text: 'X' }, 'user-1'),
@@ -136,7 +137,7 @@ describe('EssayService', () => {
     it('should throw NotFoundException if user does not own the essay', async () => {
       essayRepo.findEssayById.mockResolvedValue({
         ...mockEssay,
-        userId: 'other',
+        studentCourse: { id: 'sc-2', userId: 'other' },
       });
 
       await expect(
@@ -181,6 +182,16 @@ describe('EssayService', () => {
       ).rejects.toThrow(NotFoundException);
     });
 
+    it('⚠️ rascunho de outra matrícula não é enviado — 409', async () => {
+      essayRepo.findEssayById.mockResolvedValue({ ...mockEssay });
+      entityManager.query.mockResolvedValue([{ id: 'sc-nova' }]);
+
+      await expect(
+        service.submit('essay-1', { title: 'T', text: 'X' }, 'user-1'),
+      ).rejects.toThrow(ConflictException);
+      expect(essayRepo.update).not.toHaveBeenCalled();
+    });
+
     it('should throw ConflictException if already submitted', async () => {
       essayRepo.findEssayById.mockResolvedValue({
         ...mockEssay,
@@ -212,7 +223,7 @@ describe('EssayService', () => {
     it('should throw NotFoundException if userId does not match', async () => {
       essayRepo.findEssayById.mockResolvedValue({
         ...mockEssay,
-        userId: 'other',
+        studentCourse: { id: 'sc-2', userId: 'other' },
       });
 
       await expect(service.findById('essay-1', 'user-1')).rejects.toThrow(

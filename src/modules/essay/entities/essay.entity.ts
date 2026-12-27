@@ -7,17 +7,21 @@ import {
   Unique,
 } from 'typeorm';
 import { BaseEntity } from '../../../shared/modules/base/entity.base';
-import { User } from '../../user/user.entity';
+import { StudentCourse } from '../../prepCourse/studentCourse/student-course.entity';
 import { EssayTheme } from './essay-theme.entity';
 import { EssayReview } from './essay-review.entity';
 import { EssayStatus } from '../enums/essay-status.enum';
 import { EssayInputType } from '../enums/essay-input-type.enum';
 
 @Entity('essays')
-@Unique(['userId', 'themeId'])
+@Unique(['studentCourseId', 'themeId'])
 export class Essay extends BaseEntity {
-  @Column({ name: 'user_id' })
-  userId: string;
+  /**
+   * tickets/073 11: a redação é do estudante (matrícula ativa ao escrever). O
+   * dono da conta e o cursinho saem dela.
+   */
+  @Column({ name: 'student_course_id' })
+  studentCourseId: string;
 
   @Column({ name: 'theme_id' })
   themeId: string;
@@ -58,9 +62,9 @@ export class Essay extends BaseEntity {
   @Column({ name: 'mime_type', type: 'varchar', length: 50, nullable: true })
   mimeType: string;
 
-  @ManyToOne(() => User)
-  @JoinColumn({ name: 'user_id' })
-  user: User;
+  @ManyToOne(() => StudentCourse)
+  @JoinColumn({ name: 'student_course_id' })
+  studentCourse: StudentCourse;
 
   @ManyToOne(() => EssayTheme)
   @JoinColumn({ name: 'theme_id' })

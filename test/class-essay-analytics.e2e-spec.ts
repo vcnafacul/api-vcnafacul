@@ -313,7 +313,7 @@ describe('ClassEssayAnalytics (e2e)', () => {
   /**
    * Creates a student bound to the given inscription.
    * Returns both the StudentCourse id and the underlying user.id so seeded
-   * essays can reference the right user FK without re-querying.
+   * essays can reference the right enrollment without re-querying.
    */
   const createStudent = async (
     inscriptionId: string,
@@ -381,9 +381,12 @@ describe('ClassEssayAnalytics (e2e)', () => {
   /**
    * Creates a REVIEWED essay submitted "now" for the given (user, theme).
    */
-  const createReviewedEssay = async (userId: string, themeId: string) => {
+  const createReviewedEssay = async (
+    studentCourseId: string,
+    themeId: string,
+  ) => {
     const essay = essayRepo.create({
-      userId,
+      studentCourseId,
       themeId,
       title: 'Título da redação',
       text: 'Texto da redação suficientemente longo para um teste...',
@@ -561,13 +564,7 @@ describe('ClassEssayAnalytics (e2e)', () => {
     await enrollStudentInClass(s3.id, classId);
     await addPendingStudentToClass(sPending.id, classId);
 
-    // Re-fetch userIds (some test envs create user inline; we trust dto.userId)
-    const userId1 = s1.userId;
-    const userId2 = s2.userId;
-    const userId3 = s3.userId;
-    const userIdPending = sPending.userId;
-
-    // Create distinct themes (Essay has UNIQUE(userId, themeId) — different users
+    // Create distinct themes (Essay has UNIQUE(studentCourseId, themeId) — different users
     // could share a theme, but to be safe we use a fresh theme per essay).
     const themeA = await createTheme(user.id, 'A');
     const themeB = await createTheme(user.id, 'B');
@@ -575,20 +572,20 @@ describe('ClassEssayAnalytics (e2e)', () => {
     const themeD = await createTheme(user.id, 'D');
 
     // Enrolled student 1: HUMAN review, score 800
-    const e1 = await createReviewedEssay(userId1, themeA.id);
+    const e1 = await createReviewedEssay(s1.id, themeA.id);
     await createReview(e1.id, ReviewType.HUMAN, 800);
 
     // Enrolled student 2: HUMAN review, score 600
-    const e2 = await createReviewedEssay(userId2, themeB.id);
+    const e2 = await createReviewedEssay(s2.id, themeB.id);
     await createReview(e2.id, ReviewType.HUMAN, 600);
 
     // Enrolled student 3: AI review only (no HUMAN). Essay still counts in
     // essaysSubmittedTotal because status is REVIEWED.
-    const e3 = await createReviewedEssay(userId3, themeC.id);
+    const e3 = await createReviewedEssay(s3.id, themeC.id);
     await createReview(e3.id, ReviewType.AI, 700);
 
     // Pending student (UnderReview): essay + HUMAN review — must be excluded.
-    const ePending = await createReviewedEssay(userIdPending, themeD.id);
+    const ePending = await createReviewedEssay(sPending.id, themeD.id);
     await createReview(ePending.id, ReviewType.HUMAN, 1000);
 
     // Trigger refresh (Phase B: enqueues; worker processes async)
@@ -649,7 +646,7 @@ describe('ClassEssayAnalytics (e2e)', () => {
     await enrollStudentInClass(s1.id, classId);
 
     const theme = await createTheme(user.id, 'idem');
-    const e1 = await createReviewedEssay(s1.userId, theme.id);
+    const e1 = await createReviewedEssay(s1.id, theme.id);
     await createReview(e1.id, ReviewType.HUMAN, 500);
 
     const month = currentMonth();

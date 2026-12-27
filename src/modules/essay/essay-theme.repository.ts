@@ -34,8 +34,11 @@ export class EssayThemeRepository extends BaseRepository<EssayTheme> {
       .andWhere(
         `NOT EXISTS (
           SELECT 1 FROM essays e
+          JOIN student_course sc ON sc.id = e.student_course_id
           WHERE e.theme_id = theme.id
-            AND e.user_id = :userId
+            AND sc.user_id = :userId
+            AND sc.applicationStatus = 'Matriculado'
+            AND sc.deleted_at IS NULL
             AND e.status != 'DRAFT'
             AND e.deleted_at IS NULL
         )`,

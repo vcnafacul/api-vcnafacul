@@ -1,11 +1,28 @@
 import { Injectable } from '@nestjs/common';
 import { InjectEntityManager } from '@nestjs/typeorm';
-import { EntityManager, Repository } from 'typeorm';
+import { EntityManager, Repository, SelectQueryBuilder } from 'typeorm';
 import { BaseRepository } from '../../shared/modules/base/base.repository';
 import { Essay } from './entities/essay.entity';
 import { EssayReview } from './entities/essay-review.entity';
 
-/** tickets/073 00: do autor e do revisor, só o que a tela mostra. */
+type FiltroDeRedacoes = { themeId?: string; status?: string; search?: string };
+
+/** O autor na lista de redações: nome da matrícula, e-mail da conta. */
+export type EssayComAutor = Omit<Essay, 'studentCourse'> & {
+  user: { id: string; firstName: string; lastName: string; email: string };
+};
+
+const comAutor = ({ studentCourse: s, ...essay }: Essay): EssayComAutor => ({
+  ...(essay as Essay),
+  user: {
+    id: s.userId,
+    firstName: s.useSocialName && s.socialName ? s.socialName : s.firstName,
+    lastName: s.lastName,
+    email: s.user.email,
+  },
+});
+
+/** tickets/073 00: do revisor, só o que a tela mostra. */
 const camposDaPessoa = (alias: string) =>
   ['id', 'firstName', 'lastName', 'email'].map((c) => `${alias}.${c}`);
 
@@ -24,6 +41,8 @@ export class EssayRepository extends BaseRepository<Essay> {
   findEssayById(id: string): Promise<Essay | null> {
     return this.repository
       .createQueryBuilder('essay')
+      .innerJoin('essay.studentCourse', 'sc')
+      .addSelect(['sc.id', 'sc.userId'])
       .leftJoinAndSelect('essay.theme', 'theme')
       .leftJoinAndSelect('essay.reviews', 'reviews')
       .leftJoin('reviews.reviewer', 'reviewer')
@@ -32,8 +51,11 @@ export class EssayRepository extends BaseRepository<Essay> {
       .getOne();
   }
 
-  findByUserAndTheme(userId: string, themeId: string): Promise<Essay | null> {
-    return this.repository.findOne({ where: { userId, themeId } });
+  findByStudentAndTheme(
+    studentCourseId: string,
+    themeId: string,
+  ): Promise<Essay | null> {
+    return this.repository.findOne({ where: { studentCourseId, themeId } });
   }
 
   async findByUser(
@@ -48,7 +70,8 @@ export class EssayRepository extends BaseRepository<Essay> {
         .leftJoinAndSelect('essay.reviews', 'reviews')
         .leftJoin('reviews.reviewer', 'reviewer')
         .addSelect(camposDaPessoa('reviewer'))
-        .where('essay.user_id = :userId', { userId })
+        .innerJoin('essay.studentCourse', 'sc')
+        .where('sc.userId = :userId', { userId })
         .andWhere('essay.deletedAt IS NULL')
         .orderBy('essay.createdAt', 'DESC')
         .skip((page - 1) * limit)
@@ -56,7 +79,8 @@ export class EssayRepository extends BaseRepository<Essay> {
         .getMany(),
       this.repository
         .createQueryBuilder('essay')
-        .where('essay.user_id = :userId', { userId })
+        .innerJoin('essay.studentCourse', 'sc')
+        .where('sc.userId = :userId', { userId })
         .andWhere('essay.deletedAt IS NULL')
         .getCount(),
     ]);
@@ -72,8 +96,8 @@ export class EssayRepository extends BaseRepository<Essay> {
   }
 
   private applyEssayFilters(
-    qb: any,
-    filters: { themeId?: string; status?: string; search?: string },
+    qb: SelectQueryBuilder<Essay>,
+    filters: FiltroDeRedacoes,
   ): void {
     if (filters.themeId) {
       qb.andWhere('essay.theme_id = :themeId', { themeId: filters.themeId });
@@ -83,85 +107,67 @@ export class EssayRepository extends BaseRepository<Essay> {
     }
     if (filters.search) {
       qb.andWhere(
-        '(user.firstName LIKE :search OR user.lastName LIKE :search OR user.email LIKE :search)',
+        `(CONCAT(sc.firstName, ' ', sc.lastName) LIKE :search
+          OR CONCAT(COALESCE(sc.socialName, ''), ' ', sc.lastName) LIKE :search
+          OR user.email LIKE :search)`,
         { search: `%${filters.search}%` },
       );
     }
   }
 
-  async findAllEssays(
+  findAllEssays(
     page: number,
     limit: number,
-    filters: { themeId?: string; status?: string; search?: string },
-  ): Promise<{ data: Essay[]; total: number }> {
-    const dataQb = this.repository
-      .createQueryBuilder('essay')
-      .leftJoinAndSelect('essay.theme', 'theme')
-      .leftJoinAndSelect('essay.reviews', 'reviews')
-      .leftJoin('essay.user', 'user')
-      .addSelect(camposDaPessoa('user'))
-      .where('essay.deletedAt IS NULL');
-    this.applyEssayFilters(dataQb, filters);
-
-    const countQb = this.repository
-      .createQueryBuilder('essay')
-      .leftJoin('essay.user', 'user')
-      .where('essay.deletedAt IS NULL');
-    this.applyEssayFilters(countQb, filters);
-
-    const [data, total] = await Promise.all([
-      dataQb
-        .orderBy('essay.submittedAt', 'DESC')
-        .skip((page - 1) * limit)
-        .take(limit)
-        .getMany(),
-      countQb.getCount(),
-    ]);
-    return { data, total };
+    filters: FiltroDeRedacoes,
+  ): Promise<{ data: EssayComAutor[]; total: number }> {
+    return this.listar(page, limit, filters);
   }
 
-  async findEssaysByPrepCourse(
+  /** As redações escritas em matrículas do cursinho. */
+  findEssaysByPrepCourse(
     prepCourseId: string,
     page: number,
     limit: number,
-    filters: { themeId?: string; status?: string; search?: string },
-  ): Promise<{ data: Essay[]; total: number }> {
-    const dataQb = this.repository
+    filters: FiltroDeRedacoes,
+  ): Promise<{ data: EssayComAutor[]; total: number }> {
+    return this.listar(page, limit, filters, prepCourseId);
+  }
+
+  private async listar(
+    page: number,
+    limit: number,
+    filters: FiltroDeRedacoes,
+    prepCourseId?: string,
+  ): Promise<{ data: EssayComAutor[]; total: number }> {
+    const qb = this.repository
       .createQueryBuilder('essay')
       .leftJoinAndSelect('essay.theme', 'theme')
       .leftJoinAndSelect('essay.reviews', 'reviews')
-      .leftJoin('essay.user', 'user')
-      .addSelect(camposDaPessoa('user'))
-      .innerJoin(
-        'student_course',
-        'sc',
-        'sc.user_id = essay.user_id AND sc.partner_prep_course_id = :prepCourseId',
-        { prepCourseId },
+      .innerJoin('essay.studentCourse', 'sc')
+      .addSelect(
+        [
+          'id',
+          'userId',
+          'firstName',
+          'lastName',
+          'socialName',
+          'useSocialName',
+        ].map((c) => `sc.${c}`),
       )
+      .innerJoin('sc.user', 'user')
+      .addSelect(['user.id', 'user.email'])
       .where('essay.deletedAt IS NULL');
-    this.applyEssayFilters(dataQb, filters);
+    if (prepCourseId) {
+      qb.andWhere('sc.partnerPrepCourse = :prepCourseId', { prepCourseId });
+    }
+    this.applyEssayFilters(qb, filters);
 
-    const countQb = this.repository
-      .createQueryBuilder('essay')
-      .leftJoin('essay.user', 'user')
-      .innerJoin(
-        'student_course',
-        'sc',
-        'sc.user_id = essay.user_id AND sc.partner_prep_course_id = :prepCourseId',
-        { prepCourseId },
-      )
-      .where('essay.deletedAt IS NULL');
-    this.applyEssayFilters(countQb, filters);
-
-    const [data, total] = await Promise.all([
-      dataQb
-        .orderBy('essay.submittedAt', 'DESC')
-        .skip((page - 1) * limit)
-        .take(limit)
-        .getMany(),
-      countQb.getCount(),
-    ]);
-    return { data, total };
+    const [data, total] = await qb
+      .orderBy('essay.submittedAt', 'DESC')
+      .skip((page - 1) * limit)
+      .take(limit)
+      .getManyAndCount();
+    return { data: data.map(comAutor), total };
   }
 
   async updateEssayStatus(essayId: string, status: string): Promise<void> {
@@ -194,7 +200,8 @@ export class EssayRepository extends BaseRepository<Essay> {
         'reviews.comp5Score',
         'reviews.createdAt',
       ])
-      .where('essay.user_id = :userId', { userId })
+      .innerJoin('essay.studentCourse', 'sc')
+      .where('sc.userId = :userId', { userId })
       .andWhere('essay.deletedAt IS NULL')
       .andWhere('essay.status != :draft', { draft: 'DRAFT' })
       .orderBy('essay.submittedAt', 'ASC')
