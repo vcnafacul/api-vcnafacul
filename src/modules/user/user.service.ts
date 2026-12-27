@@ -287,10 +287,6 @@ export class UserService extends BaseService<User> {
     return false;
   }
 
-  async updateEntity(user: User) {
-    await this.userRepository.update(user);
-  }
-
   async deleteUser(id: string) {
     const user = await this.findUserById(id);
     await this.userRepository.deleteUser(user);

@@ -27,7 +27,7 @@ import { THROTTLE_CONFIG } from 'src/shared/config/email.config';
 import { Request, Response } from 'express';
 import { Permissions } from 'src/modules/role/permissions/permissions';
 import { CreateUserDtoInput } from 'src/modules/user/dto/create.dto.input';
-import { UserDtoOutput } from 'src/modules/user/dto/user.dto.output';
+import { RegistrationPrefillDtoOutput } from './dtos/registration-prefill.dto.output';
 import { User } from 'src/modules/user/user.entity';
 import { JwtAuthGuard } from 'src/shared/guards/jwt-auth.guard';
 import { PermissionsGuard } from 'src/shared/guards/permission.guard';
@@ -221,7 +221,7 @@ export class StudentCourseController {
   async getUserInfo(
     @Param('inscriptionId') inscriptionId: string,
     @Req() req: Request,
-  ): Promise<UserDtoOutput> {
+  ): Promise<RegistrationPrefillDtoOutput> {
     return await this.service.getUserInfoToInscription(
       inscriptionId,
       (req.user as User).id,

@@ -10,6 +10,7 @@ import { NodeRepository } from 'src/shared/modules/node/node.repository';
 import {
   EntityManager,
   EntityTarget,
+  IsNull,
   ObjectLiteral,
   SelectQueryBuilder,
 } from 'typeorm';
@@ -327,15 +328,7 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
       .addSelect([
         'users.id',
         'users.email',
-        'users.phone',
         'users.gender',
-        'users.street',
-        'users.number',
-        'users.complement',
-        'users.neighborhood',
-        'users.postalCode',
-        'users.city',
-        'users.state',
         'users.lastAccess',
       ])
       .where({ ...where })
@@ -846,6 +839,15 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
       .where('entity.userId = :userId', { userId })
       .andWhere('ic.id IN (:...inscriptionIds)', { inscriptionIds })
       .getRawMany();
+  }
+
+  /** A última inscrição da pessoa, em qualquer cursinho e situação. */
+  async findLatestByUserId(userId: string): Promise<StudentCourse | null> {
+    return this.repository.findOne({
+      where: { userId, deletedAt: IsNull() },
+      order: { createdAt: 'DESC' },
+      loadEagerRelations: false,
+    });
   }
 
   async findEnrolledByUserId(userId: string): Promise<StudentCourse | null> {
