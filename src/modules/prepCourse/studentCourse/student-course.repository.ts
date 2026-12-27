@@ -845,6 +845,37 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
     });
   }
 
+  /**
+   * O nome da pessoa num cursinho: o da matrícula mais recente nele, ou `null`
+   * se nunca se inscreveu lá (tickets/073 07a).
+   */
+  async findNomeNoCursinho(
+    userId: string,
+    partnerPrepCourseId: string,
+  ): Promise<string | null> {
+    const m = await this.repository.findOne({
+      where: {
+        userId,
+        partnerPrepCourse: { id: partnerPrepCourseId },
+        deletedAt: IsNull(),
+      },
+      order: { createdAt: 'DESC' },
+      // `createdAt`: com relação no where, o TypeORM só ordena pelo que traz
+      select: [
+        'id',
+        'createdAt',
+        'firstName',
+        'lastName',
+        'socialName',
+        'useSocialName',
+      ],
+      loadEagerRelations: false,
+    });
+    if (!m) return null;
+    const nome = m.useSocialName && m.socialName ? m.socialName : m.firstName;
+    return `${nome} ${m.lastName}`;
+  }
+
   async findEnrolledByUserId(userId: string): Promise<StudentCourse | null> {
     return this.repository.findOne({
       where: {

@@ -669,11 +669,12 @@ describe('PushService (e2e)', () => {
           .expect(403);
       });
 
-      it('acha por nome e por e-mail, com os aparelhos ATIVOS de cada um', async () => {
+      it('acha só por e-mail (073/07a), com os aparelhos ATIVOS de cada um', async () => {
         const marca = randomUUID().slice(0, 8);
         const u = await novoUsuario(`busca-${marca}@teste.com`);
         u.firstName = `Zuleica${marca}`;
         u.lastName = 'Pereira';
+        u.nickname = 'Zu';
         await atualizarComPerfil(userRepository, u);
         await novoAparelho(u.id);
         await novoAparelho(u.id);
@@ -685,20 +686,20 @@ describe('PushService (e2e)', () => {
           )
           .set('Authorization', admin)
           .expect(200);
-        expect(porNome.body).toEqual([
-          {
-            id: u.id,
-            name: `Zuleica${marca} Pereira`,
-            email: `busca-${marca}@teste.com`,
-            devices: 2,
-          },
-        ]);
+        expect(porNome.body).toEqual([]);
 
         const porEmail = await http()
           .get(`/push/recipients?q=busca-${marca}`)
           .set('Authorization', admin)
           .expect(200);
-        expect(porEmail.body.map((d) => d.id)).toEqual([u.id]);
+        expect(porEmail.body).toEqual([
+          {
+            id: u.id,
+            name: 'Zu',
+            email: `busca-${marca}@teste.com`,
+            devices: 2,
+          },
+        ]);
       });
 
       it('sem aparelho aparece com 0; busca vazia não lista a base', async () => {
@@ -959,6 +960,10 @@ describe('PushService (e2e)', () => {
         .delete()
         .execute();
       await repo.createQueryBuilder().delete().execute();
+      await userRepository.update({
+        ...(await userRepository.findOneBy({ id: adminId })),
+        nickname: 'Apelido',
+      } as any);
       const base = Date.now();
       for (let i = 0; i < 3; i++) {
         await repo.save(
@@ -979,7 +984,7 @@ describe('PushService (e2e)', () => {
 
       expect(body).toMatchObject({ page: 1, limit: 2, totalItems: 3 });
       expect(body.data.map((e) => e.title)).toEqual(['Envio 2', 'Envio 1']);
-      expect(Object.keys(body.data[0].sentBy).sort()).toEqual(['id', 'name']);
+      expect(body.data[0].sentBy).toEqual({ id: adminId, name: 'Apelido' });
     });
 
     it('detalhe: id inexistente → 404; id inválido → 400', async () => {

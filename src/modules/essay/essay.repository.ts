@@ -22,9 +22,8 @@ const comAutor = ({ studentCourse: s, ...essay }: Essay): EssayComAutor => ({
   },
 });
 
-/** tickets/073 00: do revisor, só o que a tela mostra. */
-const camposDaPessoa = (alias: string) =>
-  ['id', 'firstName', 'lastName', 'email'].map((c) => `${alias}.${c}`);
+/** tickets/073 00: do revisor, só id e e-mail; o nome vem à parte (07a). */
+const CAMPOS_DO_REVISOR = ['reviewer.id', 'reviewer.email'];
 
 @Injectable()
 export class EssayRepository extends BaseRepository<Essay> {
@@ -46,7 +45,7 @@ export class EssayRepository extends BaseRepository<Essay> {
       .leftJoinAndSelect('essay.theme', 'theme')
       .leftJoinAndSelect('essay.reviews', 'reviews')
       .leftJoin('reviews.reviewer', 'reviewer')
-      .addSelect(camposDaPessoa('reviewer'))
+      .addSelect(CAMPOS_DO_REVISOR)
       .where('essay.id = :id', { id })
       .getOne();
   }
@@ -69,7 +68,7 @@ export class EssayRepository extends BaseRepository<Essay> {
         .leftJoinAndSelect('essay.theme', 'theme')
         .leftJoinAndSelect('essay.reviews', 'reviews')
         .leftJoin('reviews.reviewer', 'reviewer')
-        .addSelect(camposDaPessoa('reviewer'))
+        .addSelect(CAMPOS_DO_REVISOR)
         .innerJoin('essay.studentCourse', 'sc')
         .where('sc.userId = :userId', { userId })
         .andWhere('essay.deletedAt IS NULL')
@@ -178,10 +177,23 @@ export class EssayRepository extends BaseRepository<Essay> {
     return this.reviewRepo
       .createQueryBuilder('review')
       .leftJoin('review.reviewer', 'reviewer')
-      .addSelect(camposDaPessoa('reviewer'))
+      .addSelect(CAMPOS_DO_REVISOR)
       .where('review.essayId = :essayId', { essayId })
       .orderBy('review.createdAt', 'ASC')
       .getMany();
+  }
+
+  /** O cursinho da matrícula em que cada redação foi escrita. */
+  async cursinhosDasRedacoes(essayIds: string[]): Promise<Map<string, string>> {
+    if (!essayIds.length) return new Map();
+    const linhas = await this.repository
+      .createQueryBuilder('essay')
+      .innerJoin('essay.studentCourse', 'sc')
+      .select('essay.id', 'id')
+      .addSelect('sc.partner_prep_course_id', 'cursinhoId')
+      .where('essay.id IN (:...essayIds)', { essayIds })
+      .getRawMany<{ id: string; cursinhoId: string }>();
+    return new Map(linhas.map((l) => [l.id, l.cursinhoId]));
   }
 
   async findUserEssaysForStats(userId: string): Promise<Essay[]> {

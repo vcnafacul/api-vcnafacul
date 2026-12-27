@@ -95,6 +95,16 @@ describe('Apelido (tickets/073 05a)', () => {
     });
   });
 
+  it('o e-mail de redefinir senha chama pelo apelido (07a)', async () => {
+    const u = await criar({ nickname: 'Mari' });
+    const enviar = jest
+      .spyOn(app.get(UserService)['emailService'], 'sendForgotPasswordMail')
+      .mockResolvedValue(undefined);
+    await app.get(UserService).forgotPassword(u.email);
+    expect(enviar).toHaveBeenCalledWith('Mari', u.email, expect.any(String));
+    enviar.mockRestore();
+  }, 30000);
+
   it('o token e o /user/me levam o apelido', async () => {
     const u = await criar({ nickname: 'Mari' });
     const { access_token } = await app.get(UserService).emitirSessao(u);

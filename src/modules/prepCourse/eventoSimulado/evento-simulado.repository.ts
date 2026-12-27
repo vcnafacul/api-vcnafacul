@@ -252,10 +252,8 @@ export class EventoSimuladoRepository extends BaseRepository<EventoSimulado> {
       const doPerfil = await this._entityManager
         .createQueryBuilder()
         .select('u.id', 'id')
-        .addSelect(
-          "CONCAT(IF(u.useSocialName = 1 AND u.socialName IS NOT NULL, u.socialName, u.firstName), ' ', u.lastName)",
-          'nome',
-        )
+        // tickets/073 07a: sem matrícula neste cursinho, o apelido
+        .addSelect('u.nickname', 'nome')
         .from('users', 'u')
         .where('u.id IN (:...semMatricula)', { semMatricula })
         .getRawMany<{ id: string; nome: string }>();

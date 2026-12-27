@@ -461,16 +461,20 @@ describe('Dados pessoais do colaborador (e2e)', () => {
       expect(lista.data.filter((c) => c.id === cursinhoId)).toHaveLength(1);
     }, 30000);
 
-    it('quem nunca foi colaborador daquele cursinho fica com o nome da conta', async () => {
+    it('quem nunca foi colaborador daquele cursinho fica com o apelido, sem telefone (073/07a)', async () => {
       const a = await cenario();
       const b = await cenario();
+      await dataSource.query('UPDATE users SET nickname = ? WHERE id = ?', [
+        'Apelido',
+        a.user.id,
+      ]);
       const contatoDe = await repo().contatosNosCursinhos([
         { userId: a.user.id, cursinhoId: b.cursinhoId },
         { userId: b.user.id, cursinhoId: b.cursinhoId },
       ]);
       expect(contatoDe(a.user.id, b.cursinhoId)).toEqual({
-        name: 'Conta Global',
-        phone: '11000000000',
+        name: 'Apelido',
+        phone: null,
       });
       expect(contatoDe(b.user.id, b.cursinhoId).name).toBe('Nina Lima');
       expect(contatoDe('nao-existe', b.cursinhoId)).toBeNull();

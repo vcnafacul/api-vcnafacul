@@ -189,7 +189,7 @@ export class QuestaoService {
         return {
           user: {
             id: user.id,
-            name: user.firstName + ' ' + user.lastName,
+            name: user.nickname,
             email: user.email,
           },
           entityId: item.entityId,
@@ -421,7 +421,7 @@ export class QuestaoService {
           ...item,
           user: {
             id: user.id,
-            name: user.firstName + ' ' + user.lastName,
+            name: user.nickname,
             email: user.email,
           },
         };

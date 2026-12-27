@@ -14,6 +14,7 @@ import { EssayThemeService } from './essay-theme.service';
 import { CreateEssayDto } from './dtos/create-essay.dto';
 import { SubmitEssayDto } from './dtos/submit-essay.dto';
 import { CreateEssayReviewDto } from './dtos/create-essay-review.dto';
+import { CollaboratorRepository } from '../prepCourse/collaborator/collaborator.repository';
 import { StudentCourse } from '../prepCourse/studentCourse/student-course.entity';
 import { Essay } from './entities/essay.entity';
 import { EssayReview } from './entities/essay-review.entity';
@@ -51,7 +52,35 @@ export class EssayService {
     @Inject('BlobService')
     private readonly blobService: BlobService,
     private readonly cache: CacheService,
+    private readonly collaboratorRepository: CollaboratorRepository,
   ) {}
+
+  /**
+   * O nome de quem corrigiu (tickets/073, decisão A): o de colaborador do
+   * cursinho da redação, ou o apelido se a pessoa é do projeto.
+   *
+   * `firstName`/`lastName` ficam até o client ler `name` (saem no 08).
+   */
+  private async comNomeDoRevisor(reviews: EssayReview[]): Promise<void> {
+    const corrigidas = reviews.filter((r) => r.reviewer);
+    if (!corrigidas.length) return;
+    const cursinhos = await this.essayRepo.cursinhosDasRedacoes([
+      ...new Set(corrigidas.map((r) => r.essayId)),
+    ]);
+    const contatoDe = await this.collaboratorRepository.contatosNosCursinhos(
+      corrigidas.map((r) => ({
+        userId: r.reviewer.id,
+        cursinhoId: cursinhos.get(r.essayId),
+      })),
+    );
+    for (const r of corrigidas) {
+      const { id, email } = r.reviewer;
+      const name = contatoDe(id, cursinhos.get(r.essayId))?.name ?? '';
+      Object.assign(r, {
+        reviewer: { id, email, name, firstName: name, lastName: '' },
+      });
+    }
+  }
 
   /** A matrícula ativa da pessoa (uma só, tickets/035); sem ela, 403. */
   private async matriculaAtiva(userId: string): Promise<string> {
@@ -264,12 +293,14 @@ export class EssayService {
     if (userId && essay.studentCourse.userId !== userId) {
       throw new NotFoundException('Redacao nao encontrada');
     }
+    await this.comNomeDoRevisor(essay.reviews);
     return essay;
   }
 
   async findByIdForReviewer(id: string): Promise<Essay> {
     const essay = await this.essayRepo.findEssayById(id);
     if (!essay) throw new NotFoundException('Redacao nao encontrada');
+    await this.comNomeDoRevisor(essay.reviews);
     return essay;
   }
 
@@ -278,7 +309,9 @@ export class EssayService {
     page = 1,
     limit = 10,
   ): Promise<{ data: Essay[]; total: number }> {
-    return this.essayRepo.findByUser(userId, page, limit);
+    const minhas = await this.essayRepo.findByUser(userId, page, limit);
+    await this.comNomeDoRevisor(minhas.data.flatMap((e) => e.reviews));
+    return minhas;
   }
 
   async getMyStats(userId: string) {
@@ -371,7 +404,9 @@ export class EssayService {
   async findReviewsByEssayId(essayId: string): Promise<EssayReview[]> {
     const essay = await this.essayRepo.findEssayById(essayId);
     if (!essay) throw new NotFoundException('Redacao nao encontrada');
-    return this.essayRepo.findReviewsByEssayId(essayId);
+    const reviews = await this.essayRepo.findReviewsByEssayId(essayId);
+    await this.comNomeDoRevisor(reviews);
+    return reviews;
   }
 
   async createHumanReview(
@@ -411,24 +446,26 @@ export class EssayService {
     }
 
     // Send email notification (fire-and-forget)
-    const [reviewer] = await this.entityManager.query(
-      'SELECT id, firstName, lastName, email FROM users WHERE id = ? LIMIT 1',
-      [reviewerId],
-    );
     const [student] = await this.entityManager.query(
       `SELECT IF(sc.use_social_name = 1 AND sc.social_name <> '', sc.social_name, sc.first_name) AS firstName,
-              sc.last_name AS lastName, u.email
+              sc.last_name AS lastName, u.email,
+              sc.partner_prep_course_id AS cursinhoId
        FROM student_course sc JOIN users u ON u.id = sc.user_id
        WHERE sc.id = ? LIMIT 1`,
       [essay.studentCourseId],
     );
+
+    const contatoDe = await this.collaboratorRepository.contatosNosCursinhos([
+      { userId: reviewerId, cursinhoId: student?.cursinhoId },
+    ]);
+    const reviewer = contatoDe(reviewerId, student?.cursinhoId);
 
     if (student && reviewer) {
       const frontendUrl = this.envService.get('FRONT_URL');
       this.emailService
         .sendEssayReviewEmail(student.email, {
           studentName: `${student.firstName} ${student.lastName}`,
-          reviewerName: `${reviewer.firstName} ${reviewer.lastName}`,
+          reviewerName: reviewer.name,
           themeTitle: essay.theme?.title ?? '',
           totalScore: dto.totalScore,
           comp1Score: dto.comp1Score,

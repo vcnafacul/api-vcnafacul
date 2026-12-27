@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectEntityManager } from '@nestjs/typeorm';
 import { randomUUID } from 'crypto';
-import { Brackets, EntityManager, In } from 'typeorm';
+import { EntityManager, In } from 'typeorm';
 import { BaseRepository } from '../../shared/modules/base/base.repository';
 import { palavrasDaBusca } from '../user/busca-de-usuario';
 import { User } from '../user/user.entity';
@@ -74,8 +74,8 @@ export class PushDeviceRepository extends BaseRepository<PushDevice> {
   }
 
   /**
-   * Busca de destinatários da tela admin: por nome, nome social ou e-mail,
-   * cada palavra tem de casar — a mesma regra da tela de usuários
+   * Busca de destinatários da tela admin: só por e-mail (tickets/073,
+   * decisão B), cada palavra tem de casar — a mesma regra da tela de usuários
    * (`palavrasDaBusca`).
    *
    * ⚠️ `devices` conta só aparelhos ATIVOS: é o que diz a quem envia se a
@@ -94,35 +94,23 @@ export class PushDeviceRepository extends BaseRepository<PushDevice> {
         'device.user_id = user.id AND device.deleted_at IS NULL',
       )
       .select('user.id', 'id')
-      .addSelect('user.firstName', 'firstName')
-      .addSelect('user.lastName', 'lastName')
-      .addSelect('user.socialName', 'socialName')
+      .addSelect('user.nickname', 'nickname')
       .addSelect('user.email', 'email')
       .addSelect('COUNT(device.id)', 'devices')
       .where('user.deletedAt IS NULL')
       .groupBy('user.id')
       .orderBy('devices', 'DESC')
-      .addOrderBy('user.firstName', 'ASC')
+      .addOrderBy('user.nickname', 'ASC')
       .limit(LIMITE_DA_BUSCA);
 
     palavras.forEach((palavra, i) => {
-      qb.andWhere(
-        new Brackets((b) =>
-          b
-            .where(`CONCAT(user.firstName, ' ', user.lastName) LIKE :p${i}`)
-            .orWhere(
-              `CONCAT(COALESCE(user.socialName, ''), ' ', user.lastName) LIKE :p${i}`,
-            )
-            .orWhere(`user.email LIKE :p${i}`),
-        ),
-        { [`p${i}`]: `%${palavra}%` },
-      );
+      qb.andWhere(`user.email LIKE :p${i}`, { [`p${i}`]: `%${palavra}%` });
     });
 
     const linhas = await qb.getRawMany();
     return linhas.map((l) => ({
       id: l.id,
-      name: `${l.socialName || l.firstName} ${l.lastName}`.trim(),
+      name: l.nickname ?? '',
       email: l.email,
       devices: Number(l.devices),
     }));

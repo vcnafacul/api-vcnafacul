@@ -18,7 +18,10 @@ import {
 } from './dados-pessoais';
 
 /** Nome de exibição e telefone; `null` se a conta não existe. */
-export type ContatoDoColaborador = { name: string; phone: string } | null;
+export type ContatoDoColaborador = {
+  name: string;
+  phone: string | null;
+} | null;
 
 type LinhaDeContato = {
   userId: string;
@@ -409,7 +412,8 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
    *
    * Vale o colaborador **daquele cursinho**, ex-membro incluído; quem saiu e
    * voltou tem mais de uma linha, e vale a atual (ou a mais recente). Quem
-   * nunca foi colaborador dele (ex.: admin da plataforma) fica com a conta.
+   * nunca foi colaborador dele (ex.: admin da plataforma) fica com o apelido,
+   * sem telefone (tickets/073 07a).
    *
    * ⚠️ Consulta à parte, e não join: com mais de uma linha por pessoa, o join
    * repetiria a chamada ou o cursinho.
@@ -458,15 +462,13 @@ export class CollaboratorRepository extends BaseRepository<Collaborator> {
           .getRepository(User)
           .createQueryBuilder('u')
           .select('u.id', 'userId')
-          .addSelect('u.firstName', 'firstName')
-          .addSelect('u.lastName', 'lastName')
-          .addSelect('u.socialName', 'socialName')
-          .addSelect('u.useSocialName', 'useSocialName')
-          .addSelect('u.phone', 'phone')
+          .addSelect('u.nickname', 'nickname')
           .where('u.id IN (:...ids)', { ids: [...new Set(semColaborador)] })
-          .getRawMany<LinhaDeContato>()
+          .getRawMany<{ userId: string; nickname: string | null }>()
       : [];
-    const daConta = new Map(contas.map((l) => [l.userId, contato(l)]));
+    const daConta = new Map(
+      contas.map((l) => [l.userId, { name: l.nickname ?? '', phone: null }]),
+    );
 
     return (userId, cursinhoId) =>
       porCursinho.get(chave(userId, cursinhoId)) ?? daConta.get(userId) ?? null;

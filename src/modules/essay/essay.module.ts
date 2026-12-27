@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { EnvModule } from '../../shared/modules/env/env.module';
+import { CollaboratorModule } from '../prepCourse/collaborator/collaborator.module';
 import { UserModule } from '../user/user.module';
 import { BlobModule } from '../../shared/services/blob/blob.module';
 import { EssayTheme } from './entities/essay-theme.entity';
@@ -27,6 +28,7 @@ import { EmailService } from '../../shared/services/email/email.service';
     EnvModule,
     UserModule,
     BlobModule,
+    CollaboratorModule,
   ],
   controllers: [EssayController],
   providers: [

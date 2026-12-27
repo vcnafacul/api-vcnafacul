@@ -12,6 +12,8 @@ export class ResumoDoUsuarioDtoOutput {
   @ApiProperty()
   conta: {
     id: string;
+    /** tickets/073 07a: o nome de exibição da conta. */
+    apelido: string;
     nome: string;
     nomeSocial: string | null;
     usaNomeSocial: boolean;

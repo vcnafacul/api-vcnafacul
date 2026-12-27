@@ -232,20 +232,13 @@ export class UserService extends BaseService<User> {
   }
 
   /**
-   * Nome de exibição (social, se usa) por id, numa consulta só.
+   * Apelido por id, numa consulta só.
    * Id sem usuário fica fora do mapa — quem chama decide o fallback.
    */
   async findNomesPorIds(ids: string[]): Promise<Map<string, string>> {
     const unicos = [...new Set(ids.filter(Boolean))];
     const usuarios = await this.userRepository.findNomesPorIds(unicos);
-    return new Map(
-      usuarios.map((u) => [
-        u.id,
-        u.useSocialName
-          ? `${u.socialName} ${u.lastName}`
-          : `${u.firstName} ${u.lastName}`,
-      ]),
-    );
+    return new Map(usuarios.map((u) => [u.id, u.nickname]));
   }
 
   async update(updateUser: UpdateUserDTOInput, id: string) {
@@ -298,11 +291,7 @@ export class UserService extends BaseService<User> {
       { user: { id: user.id }, typ: PropositoDoToken.redefinirSenha },
       { expiresIn: '2h' },
     );
-    await this.emailService.sendForgotPasswordMail(
-      user.firstName,
-      email,
-      token,
-    );
+    await this.emailService.sendForgotPasswordMail(user.nickname, email, token);
   }
 
   async reset(resetPassword: ResetPasswordDtoInput, userId: string) {
@@ -432,6 +421,7 @@ export class UserService extends BaseService<User> {
     const data = result.data.map((user) => ({
       user: {
         id: user.id,
+        nickname: user.nickname,
         firstName: user.firstName,
         lastName: user.lastName,
         email: user.email,
@@ -613,13 +603,11 @@ export class UserService extends BaseService<User> {
   async searchUsersByName({
     name,
   }: SearchUsersDtoInput): Promise<SearchUsersDtoOutput[]> {
-    const users = await this.userRepository.searchUsersByName(name);
+    const users = await this.userRepository.searchUsersByEmail(name);
 
     return users.map((user) => ({
       id: user.id,
-      name: user.useSocialName
-        ? `${user.socialName} ${user.lastName}`
-        : `${user.firstName} ${user.lastName}`,
+      name: user.nickname,
       email: user.email,
       phone: user.phone,
     }));

@@ -33,7 +33,8 @@ jest.mock('src/shared/services/email/email.service');
 jest.mock('src/shared/services/webhooks/discord.ts');
 
 /** O que a redação mostra do autor e do revisor (tickets/073 00). */
-const CAMPOS_DA_PESSOA = ['email', 'firstName', 'id', 'lastName'];
+const CAMPOS_DO_AUTOR = ['email', 'firstName', 'id', 'lastName'];
+const CAMPOS_DO_REVISOR = [...CAMPOS_DO_AUTOR, 'name'];
 
 const notas = Object.fromEntries(
   [1, 2, 3, 4, 5].flatMap((n) => [
@@ -185,8 +186,15 @@ describe('Redação (e2e)', () => {
       respostas.doRevisor.body.reviews[0].reviewer,
       respostas.correcoes.body[0].reviewer,
     ];
+    const [{ nome }] = await ds.query(
+      `SELECT CONCAT(first_name, ' ', last_name) AS nome
+       FROM collaborators WHERE user_id = ?`,
+      [revisor.id],
+    );
     revisores.forEach((r) => {
-      expect(Object.keys(r).sort()).toEqual(CAMPOS_DA_PESSOA);
+      expect(Object.keys(r).sort()).toEqual(CAMPOS_DO_REVISOR);
+      // o nome de colaborador, também nos campos do client antigo (073/07a)
+      expect([r.name, r.firstName, r.lastName]).toEqual([nome, nome, '']);
       // a tela acha a correção do revisor logado pelo e-mail
       expect(r.email).toBe(revisor.email);
     });
@@ -197,7 +205,7 @@ describe('Redação (e2e)', () => {
       respostas.todas,
     ].map((r) => r.body.data.find((e: Essay) => e.id === essay.id).user);
     autores.forEach((a) => {
-      expect(Object.keys(a).sort()).toEqual(CAMPOS_DA_PESSOA);
+      expect(Object.keys(a).sort()).toEqual(CAMPOS_DO_AUTOR);
       expect(a).toMatchObject({
         id: aluno.id,
         firstName: 'Ana',
@@ -205,6 +213,37 @@ describe('Redação (e2e)', () => {
         email: aluno.email,
       });
     });
+  }, 30000);
+
+  it('correção de alguém do projeto: o apelido (073/07a)', async () => {
+    const { id, revisor } = await cursinho();
+    const aluno = await usuario();
+    const { id: studentCourseId } = await matricula(aluno, id);
+    const doProjeto = await usuario();
+    await ds.query('UPDATE users SET nickname = ? WHERE id = ?', [
+      'Apelido',
+      doProjeto.id,
+    ]);
+    const essay = await ds.getRepository(Essay).save({
+      studentCourseId,
+      themeId: (await tema(revisor)).id,
+      title: 'Título',
+      text: 'texto',
+      inputType: EssayInputType.TYPED,
+      status: EssayStatus.REVIEWED,
+      submittedAt: new Date(),
+    });
+    await ds.getRepository(EssayReview).save({
+      ...notas,
+      essayId: essay.id,
+      reviewType: ReviewType.HUMAN,
+      reviewerId: doProjeto.id,
+      totalScore: 500,
+      generalComment: 'ok',
+    } as any);
+
+    const { body } = await get(aluno, `/essay/${essay.id}`);
+    expect(body.reviews[0].reviewer.name).toBe('Apelido');
   }, 30000);
 
   describe('a redação é do estudante (tickets/073 11)', () => {

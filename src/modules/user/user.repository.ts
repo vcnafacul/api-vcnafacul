@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectEntityManager } from '@nestjs/typeorm';
 import { GetAllOutput } from 'src/shared/modules/base/interfaces/get-all.output';
-import { Brackets, EntityManager, In } from 'typeorm';
+import { EntityManager, In } from 'typeorm';
 import { BaseRepository } from '../../shared/modules/base/base.repository';
 import { AggregateUserLastAcessDtoOutput } from './dto/aggregate-user-last-acess.dto.output';
 import { AggregateUserPeriodDtoOutput } from './dto/aggregate-user-period.dto.output';
@@ -101,14 +101,14 @@ export class UserRepository extends BaseRepository<User> {
   }
 
   /**
-   * Só o que compõe o nome de exibição, para uma lista de ids de uma vez.
+   * Só o apelido (tickets/073 07a), para uma lista de ids de uma vez.
    * Sem `role` nem `cache`: é leitura de rótulo, não de sessão.
    */
   async findNomesPorIds(ids: string[]): Promise<User[]> {
     if (ids.length === 0) return [];
     return await this.repository.find({
       where: { id: In(ids) },
-      select: ['id', 'firstName', 'lastName', 'socialName', 'useSocialName'],
+      select: ['id', 'nickname'],
     });
   }
 
@@ -138,25 +138,11 @@ export class UserRepository extends BaseRepository<User> {
       .take(limit);
 
     /*
-      ⚠️ **Cada palavra tem de casar** (card 02 de `tela-de-usuarios`) — com o
-      nome completo, o nome social completo ou o email. Antes o termo inteiro
-      tinha de caber num campo só, e "Maria Silva" não achava ninguém.
-
-      ⚠️ `COALESCE`: `CONCAT` com `NULL` dá `NULL`, e quem não tem nome social
-      sumiria da busca pelo nome completo.
+      tickets/073 (decisão B): só por e-mail — a conta deixa de ter nome.
+      ⚠️ **Cada palavra tem de casar** (card 02 de `tela-de-usuarios`).
     */
     palavrasDaBusca(name).forEach((palavra, i) => {
-      query.andWhere(
-        new Brackets((qb) =>
-          qb
-            .where(`CONCAT(entity.firstName, ' ', entity.lastName) LIKE :p${i}`)
-            .orWhere(
-              `CONCAT(COALESCE(entity.socialName, ''), ' ', entity.lastName) LIKE :p${i}`,
-            )
-            .orWhere(`entity.email LIKE :p${i}`),
-        ),
-        { [`p${i}`]: `%${palavra}%` },
-      );
+      query.andWhere(`entity.email LIKE :p${i}`, { [`p${i}`]: `%${palavra}%` });
     });
 
     if (roleId === SEM_PERFIL) {
@@ -361,25 +347,18 @@ export class UserRepository extends BaseRepository<User> {
     return buildFullSeriesLastAccess(groupBy, raw);
   }
 
-  async searchUsersByName(name: string): Promise<User[]> {
-    return await this.repository
+  /** Só por e-mail (tickets/073, decisão B). */
+  async searchUsersByEmail(email: string): Promise<User[]> {
+    const palavras = palavrasDaBusca(email);
+    if (!palavras.length) return [];
+    const query = this.repository
       .createQueryBuilder('user')
-      .select([
-        'user.id',
-        'user.email',
-        'user.phone',
-        'user.firstName',
-        'user.lastName',
-        'user.socialName',
-        'user.useSocialName',
-      ])
-      .where('CONCAT(user.firstName, " ", user.lastName) LIKE :name', {
-        name: `%${name}%`,
-      })
-      .orWhere('CONCAT(user.socialName, " ", user.lastName) LIKE :name', {
-        name: `%${name}%`,
-      })
-      .limit(20)
-      .getMany();
+      .select(['user.id', 'user.email', 'user.phone', 'user.nickname'])
+      .orderBy('user.email', 'ASC')
+      .limit(20);
+    palavras.forEach((palavra, i) => {
+      query.andWhere(`user.email LIKE :p${i}`, { [`p${i}`]: `%${palavra}%` });
+    });
+    return await query.getMany();
   }
 }

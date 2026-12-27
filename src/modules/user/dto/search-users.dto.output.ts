@@ -4,7 +4,7 @@ export class SearchUsersDtoOutput {
   @ApiProperty({ description: 'ID do usuário' })
   id: string;
 
-  @ApiProperty({ description: 'Nome completo do usuário' })
+  @ApiProperty({ description: 'Apelido do usuário' })
   name: string;
 
   @ApiProperty({ description: 'Email do usuário' })
