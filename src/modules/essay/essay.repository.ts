@@ -1,13 +1,17 @@
 import { Injectable } from '@nestjs/common';
 import { InjectEntityManager } from '@nestjs/typeorm';
-import { EntityManager } from 'typeorm';
+import { EntityManager, Repository } from 'typeorm';
 import { BaseRepository } from '../../shared/modules/base/base.repository';
 import { Essay } from './entities/essay.entity';
 import { EssayReview } from './entities/essay-review.entity';
 
+/** tickets/073 00: do autor e do revisor, só o que a tela mostra. */
+const camposDaPessoa = (alias: string) =>
+  ['id', 'firstName', 'lastName', 'email'].map((c) => `${alias}.${c}`);
+
 @Injectable()
 export class EssayRepository extends BaseRepository<Essay> {
-  private readonly reviewRepo;
+  private readonly reviewRepo: Repository<EssayReview>;
 
   constructor(
     @InjectEntityManager()
@@ -18,10 +22,14 @@ export class EssayRepository extends BaseRepository<Essay> {
   }
 
   findEssayById(id: string): Promise<Essay | null> {
-    return this.repository.findOne({
-      where: { id },
-      relations: ['theme', 'reviews', 'reviews.reviewer'],
-    });
+    return this.repository
+      .createQueryBuilder('essay')
+      .leftJoinAndSelect('essay.theme', 'theme')
+      .leftJoinAndSelect('essay.reviews', 'reviews')
+      .leftJoin('reviews.reviewer', 'reviewer')
+      .addSelect(camposDaPessoa('reviewer'))
+      .where('essay.id = :id', { id })
+      .getOne();
   }
 
   findByUserAndTheme(userId: string, themeId: string): Promise<Essay | null> {
@@ -38,7 +46,8 @@ export class EssayRepository extends BaseRepository<Essay> {
         .createQueryBuilder('essay')
         .leftJoinAndSelect('essay.theme', 'theme')
         .leftJoinAndSelect('essay.reviews', 'reviews')
-        .leftJoinAndSelect('reviews.reviewer', 'reviewer')
+        .leftJoin('reviews.reviewer', 'reviewer')
+        .addSelect(camposDaPessoa('reviewer'))
         .where('essay.user_id = :userId', { userId })
         .andWhere('essay.deletedAt IS NULL')
         .orderBy('essay.createdAt', 'DESC')
@@ -89,7 +98,8 @@ export class EssayRepository extends BaseRepository<Essay> {
       .createQueryBuilder('essay')
       .leftJoinAndSelect('essay.theme', 'theme')
       .leftJoinAndSelect('essay.reviews', 'reviews')
-      .leftJoinAndSelect('essay.user', 'user')
+      .leftJoin('essay.user', 'user')
+      .addSelect(camposDaPessoa('user'))
       .where('essay.deletedAt IS NULL');
     this.applyEssayFilters(dataQb, filters);
 
@@ -120,7 +130,8 @@ export class EssayRepository extends BaseRepository<Essay> {
       .createQueryBuilder('essay')
       .leftJoinAndSelect('essay.theme', 'theme')
       .leftJoinAndSelect('essay.reviews', 'reviews')
-      .leftJoinAndSelect('essay.user', 'user')
+      .leftJoin('essay.user', 'user')
+      .addSelect(camposDaPessoa('user'))
       .innerJoin(
         'student_course',
         'sc',
@@ -158,11 +169,13 @@ export class EssayRepository extends BaseRepository<Essay> {
   }
 
   async findReviewsByEssayId(essayId: string): Promise<EssayReview[]> {
-    return this.reviewRepo.find({
-      where: { essayId },
-      relations: ['reviewer'],
-      order: { createdAt: 'ASC' },
-    });
+    return this.reviewRepo
+      .createQueryBuilder('review')
+      .leftJoin('review.reviewer', 'reviewer')
+      .addSelect(camposDaPessoa('reviewer'))
+      .where('review.essayId = :essayId', { essayId })
+      .orderBy('review.createdAt', 'ASC')
+      .getMany();
   }
 
   async findUserEssaysForStats(userId: string): Promise<Essay[]> {
