@@ -9,11 +9,12 @@ import {
 } from '@nestjs/common';
 import { InjectEntityManager } from '@nestjs/typeorm';
 import { EntityManager } from 'typeorm';
-import { EssayRepository } from './essay.repository';
+import { EssayComAutor, EssayRepository } from './essay.repository';
 import { EssayThemeService } from './essay-theme.service';
 import { CreateEssayDto } from './dtos/create-essay.dto';
 import { SubmitEssayDto } from './dtos/submit-essay.dto';
 import { CreateEssayReviewDto } from './dtos/create-essay-review.dto';
+import { StudentCourse } from '../prepCourse/studentCourse/student-course.entity';
 import { Essay } from './entities/essay.entity';
 import { EssayReview } from './entities/essay-review.entity';
 import { EssayStatus } from './enums/essay-status.enum';
@@ -52,25 +53,28 @@ export class EssayService {
     private readonly cache: CacheService,
   ) {}
 
-  private async assertUserIsEnrolled(userId: string): Promise<void> {
-    const [enrolled] = await this.entityManager.query(
+  /** A matrícula ativa da pessoa (uma só, tickets/035); sem ela, 403. */
+  private async matriculaAtiva(userId: string): Promise<string> {
+    const [matricula] = await this.entityManager.query(
       `SELECT id FROM student_course
-       WHERE user_id = ? AND applicationStatus = ? LIMIT 1`,
+       WHERE user_id = ? AND applicationStatus = ? AND deleted_at IS NULL
+       LIMIT 1`,
       [userId, 'Matriculado'],
     );
-    if (!enrolled) {
+    if (!matricula) {
       throw new ForbiddenException(
         'Apenas alunos matriculados podem enviar redações',
       );
     }
+    return matricula.id;
   }
 
   async create(dto: CreateEssayDto, userId: string): Promise<Essay> {
-    await this.assertUserIsEnrolled(userId);
+    const studentCourseId = await this.matriculaAtiva(userId);
     await this.themeService.findById(dto.themeId);
 
-    const existing = await this.essayRepo.findByUserAndTheme(
-      userId,
+    const existing = await this.essayRepo.findByStudentAndTheme(
+      studentCourseId,
       dto.themeId,
     );
     if (existing) {
@@ -78,7 +82,7 @@ export class EssayService {
     }
 
     return this.essayRepo.create({
-      userId,
+      studentCourseId,
       themeId: dto.themeId,
       title: dto.title,
       text: dto.text,
@@ -94,7 +98,7 @@ export class EssayService {
   ): Promise<void> {
     const essay = await this.essayRepo.findEssayById(essayId);
     if (!essay) throw new NotFoundException('Redacao nao encontrada');
-    if (essay.userId !== userId) {
+    if (essay.studentCourse.userId !== userId) {
       throw new NotFoundException('Redacao nao encontrada');
     }
     if (essay.status !== EssayStatus.DRAFT) {
@@ -112,14 +116,26 @@ export class EssayService {
   ): Promise<Essay> {
     const essay = await this.essayRepo.findEssayById(essayId);
     if (!essay) throw new NotFoundException('Redacao nao encontrada');
-    if (essay.userId !== userId) {
+    if (essay.studentCourse.userId !== userId) {
       throw new NotFoundException('Redacao nao encontrada');
     }
     if (essay.status !== EssayStatus.DRAFT) {
       throw new ConflictException('Redacao ja foi submetida');
     }
 
-    await this.assertUserIsEnrolled(userId);
+    const matricula = await this.matriculaAtiva(userId);
+    if (essay.studentCourseId !== matricula) {
+      // rascunho de outra matrícula: ninguém corrigiu, vai para a ativa
+      if (
+        await this.essayRepo.findByStudentAndTheme(matricula, essay.themeId)
+      ) {
+        throw new ConflictException(
+          'Voce ja possui uma redacao para este tema',
+        );
+      }
+      essay.studentCourseId = matricula;
+      essay.studentCourse = { id: matricula, userId } as StudentCourse;
+    }
 
     essay.title = dto.title;
     essay.text = dto.text;
@@ -156,7 +172,7 @@ export class EssayService {
     file: Express.Multer.File,
     userId: string,
   ): Promise<Essay> {
-    await this.assertUserIsEnrolled(userId);
+    const studentCourseId = await this.matriculaAtiva(userId);
 
     if (!file) {
       throw new BadRequestException('Arquivo é obrigatório');
@@ -176,7 +192,10 @@ export class EssayService {
     }
 
     // Check uniqueness
-    const existing = await this.essayRepo.findByUserAndTheme(userId, themeId);
+    const existing = await this.essayRepo.findByStudentAndTheme(
+      studentCourseId,
+      themeId,
+    );
     if (existing) {
       throw new ConflictException('Voce ja possui uma redacao para este tema');
     }
@@ -200,7 +219,7 @@ export class EssayService {
 
     // Create essay
     return this.essayRepo.create({
-      userId,
+      studentCourseId,
       themeId,
       inputType: EssayInputType.UPLOADED,
       status: EssayStatus.SUBMITTED,
@@ -223,7 +242,7 @@ export class EssayService {
     }
 
     // Check access: owner or reviewer
-    if (essay.userId !== userId) {
+    if (essay.studentCourse.userId !== userId) {
       await this.validateReviewerScope(essayId, userId);
     }
 
@@ -242,7 +261,7 @@ export class EssayService {
   async findById(id: string, userId?: string): Promise<Essay> {
     const essay = await this.essayRepo.findEssayById(id);
     if (!essay) throw new NotFoundException('Redacao nao encontrada');
-    if (userId && essay.userId !== userId) {
+    if (userId && essay.studentCourse.userId !== userId) {
       throw new NotFoundException('Redacao nao encontrada');
     }
     return essay;
@@ -302,7 +321,7 @@ export class EssayService {
     page: number,
     limit: number,
     filters: { themeId?: string; status?: string; search?: string },
-  ): Promise<{ data: Essay[]; total: number }> {
+  ): Promise<{ data: EssayComAutor[]; total: number }> {
     return this.essayRepo.findAllEssays(page, limit, filters);
   }
 
@@ -321,7 +340,7 @@ export class EssayService {
     page: number,
     limit: number,
     filters: { themeId?: string; status?: string; search?: string },
-  ): Promise<{ data: Essay[]; total: number }> {
+  ): Promise<{ data: EssayComAutor[]; total: number }> {
     const cursinhoId = await this.cursinhoAtivoDe(userId);
     if (!cursinhoId) {
       return { data: [], total: 0 };
@@ -340,7 +359,7 @@ export class EssayService {
     page: number,
     limit: number,
     filters: { themeId?: string; status?: string; search?: string },
-  ): Promise<{ data: Essay[]; total: number }> {
+  ): Promise<{ data: EssayComAutor[]; total: number }> {
     return this.essayRepo.findEssaysByPrepCourse(
       prepCourseId,
       page,
@@ -397,8 +416,11 @@ export class EssayService {
       [reviewerId],
     );
     const [student] = await this.entityManager.query(
-      'SELECT id, firstName, lastName, email FROM users WHERE id = ? LIMIT 1',
-      [essay.userId],
+      `SELECT IF(sc.use_social_name = 1 AND sc.social_name <> '', sc.social_name, sc.first_name) AS firstName,
+              sc.last_name AS lastName, u.email
+       FROM student_course sc JOIN users u ON u.id = sc.user_id
+       WHERE sc.id = ? LIMIT 1`,
+      [essay.studentCourseId],
     );
 
     if (student && reviewer) {
@@ -482,11 +504,10 @@ export class EssayService {
     const essay = await this.essayRepo.findEssayById(essayId);
     if (!essay) throw new NotFoundException('Redacao nao encontrada');
 
-    // Find the student's prep course
+    // O cursinho é o da matrícula em que a redação foi escrita
     const [studentCourse] = await this.entityManager.query(
-      `SELECT sc.partner_prep_course_id FROM student_course sc
-       WHERE sc.user_id = ? LIMIT 1`,
-      [essay.userId],
+      'SELECT partner_prep_course_id FROM student_course WHERE id = ?',
+      [essay.studentCourseId],
     );
 
     if (!studentCourse) {

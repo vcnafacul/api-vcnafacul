@@ -70,7 +70,7 @@ export class ClassEssayAnalyticsRepository {
           er.comp4_score AS c4,
           er.comp5_score AS c5
         FROM essays e
-        INNER JOIN student_course sc ON sc.user_id = e.user_id
+        INNER JOIN student_course sc ON sc.id = e.student_course_id
         INNER JOIN essay_reviews er
           ON er.essay_id = e.id
           AND er.review_type = 'HUMAN'
@@ -156,9 +156,9 @@ export class ClassEssayAnalyticsRepository {
       `
           SELECT
             COUNT(*) AS total,
-            COUNT(DISTINCT e.user_id) AS distinctUsers
+            COUNT(DISTINCT sc.user_id) AS distinctUsers
           FROM essays e
-          INNER JOIN student_course sc ON sc.user_id = e.user_id
+          INNER JOIN student_course sc ON sc.id = e.student_course_id
           WHERE sc.classId = ?
             AND sc.applicationStatus IN (?)
             AND e.submitted_at BETWEEN ? AND ?

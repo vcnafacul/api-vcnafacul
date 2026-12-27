@@ -35,6 +35,14 @@ jest.mock('src/shared/services/webhooks/discord.ts');
 /** O que a redação mostra do autor e do revisor (tickets/073 00). */
 const CAMPOS_DA_PESSOA = ['email', 'firstName', 'id', 'lastName'];
 
+const notas = Object.fromEntries(
+  [1, 2, 3, 4, 5].flatMap((n) => [
+    [`comp${n}Score`, 100],
+    [`comp${n}Feedback`, 'ok'],
+    [`comp${n}Suggestion`, 'ok'],
+  ]),
+);
+
 describe('Redação (e2e)', () => {
   let app: INestApplication;
   let ds: DataSource;
@@ -88,7 +96,7 @@ describe('Redação (e2e)', () => {
     aluno: User,
     cursinhoId: string,
     applicationStatus = StatusApplication.Enrolled,
-  ) =>
+  ): Promise<StudentCourse> =>
     ds.getRepository(StudentCourse).save({
       userId: aluno.id,
       firstName: 'Ana',
@@ -109,22 +117,39 @@ describe('Redação (e2e)', () => {
       createdBy: criador.id,
     });
 
-  async function get(u: User, rota: string) {
-    const token = await app
+  const bearer = async (u: User) => ({
+    Authorization: `Bearer ${await app
       .get(JwtService)
-      .signAsync({ user: { id: u.id }, roles: [] });
-    return request(app.getHttpServer())
+      .signAsync({ user: { id: u.id }, roles: [] })}`,
+  });
+  const get = async (u: User, rota: string) =>
+    request(app.getHttpServer())
       .get(rota)
-      .set({ Authorization: `Bearer ${token}` });
-  }
+      .set(await bearer(u));
+  const escrever = async (u: User, themeId: string) =>
+    request(app.getHttpServer())
+      .post('/essay')
+      .set(await bearer(u))
+      .send({ themeId, title: 'Título', text: 'texto' });
+  const enviar = async (u: User, id: string) =>
+    request(app.getHttpServer())
+      .post(`/essay/${id}/submit`)
+      .set(await bearer(u))
+      .send({ title: 'Título', text: 'texto' });
+  const corrigir = async (u: User, id: string) =>
+    request(app.getHttpServer())
+      .post(`/essay/${id}/review`)
+      .set(await bearer(u))
+      .send({ ...notas, totalScore: 500, generalComment: 'ok' });
+  const ids = (r: request.Response) => r.body.data.map((e: Essay) => e.id);
 
   it('do autor e do revisor saem só id, nome e e-mail, em todas as rotas', async () => {
     const { id, revisor } = await cursinho();
     const aluno = await usuario();
-    await matricula(aluno, id);
+    const { id: studentCourseId } = await matricula(aluno, id);
     const geral = await usuario({ revisarTodasRedacoes: true });
     const essay = await ds.getRepository(Essay).save({
-      userId: aluno.id,
+      studentCourseId,
       themeId: (await tema(revisor)).id,
       title: 'Título',
       text: 'texto',
@@ -132,13 +157,6 @@ describe('Redação (e2e)', () => {
       status: EssayStatus.REVIEWED,
       submittedAt: new Date(),
     });
-    const notas = Object.fromEntries(
-      [1, 2, 3, 4, 5].flatMap((n) => [
-        [`comp${n}Score`, 100],
-        [`comp${n}Feedback`, 'ok'],
-        [`comp${n}Suggestion`, 'ok'],
-      ]),
-    );
     await ds.getRepository(EssayReview).save({
       ...notas,
       essayId: essay.id,
@@ -180,7 +198,182 @@ describe('Redação (e2e)', () => {
     ].map((r) => r.body.data.find((e: Essay) => e.id === essay.id).user);
     autores.forEach((a) => {
       expect(Object.keys(a).sort()).toEqual(CAMPOS_DA_PESSOA);
-      expect(a.email).toBe(aluno.email);
+      expect(a).toMatchObject({
+        id: aluno.id,
+        firstName: 'Ana',
+        lastName: 'da Matrícula',
+        email: aluno.email,
+      });
     });
   }, 30000);
+
+  describe('a redação é do estudante (tickets/073 11)', () => {
+    it('inscrito em dois cursinhos: só o da matrícula vê a redação, uma vez', async () => {
+      const a = await cursinho();
+      const b = await cursinho();
+      const aluno = await usuario();
+      await matricula(aluno, a.id, StatusApplication.UnderReview);
+      const ativa = await matricula(aluno, b.id);
+
+      const criada = await escrever(aluno, (await tema(b.revisor)).id);
+      expect(criada.status).toBe(201);
+      expect(criada.body.studentCourseId).toBe(ativa.id);
+      const essayId = criada.body.id;
+      expect((await enviar(aluno, essayId)).status).toBe(201);
+
+      const doB = await get(b.revisor, '/essay/my-cursinho');
+      expect(ids(doB)).toEqual([essayId]);
+      expect(doB.body.total).toBe(1);
+      expect((await get(b.revisor, `/essay/${essayId}`)).status).toBe(200);
+
+      expect(ids(await get(a.revisor, '/essay/my-cursinho'))).toEqual([]);
+      expect((await get(a.revisor, `/essay/${essayId}`)).status).toBe(403);
+    }, 30000);
+
+    it('trocou de cursinho: refaz o tema, vê as duas, e cada cursinho fica com a sua', async () => {
+      const a = await cursinho();
+      const b = await cursinho();
+      const aluno = await usuario();
+      const { id: themeId } = await tema(a.revisor);
+      const antiga = await matricula(aluno, a.id);
+      const primeira = (await escrever(aluno, themeId)).body.id;
+      await enviar(aluno, primeira);
+      expect((await escrever(aluno, themeId)).status).toBe(409);
+      const temas = async () =>
+        (await get(aluno, '/essay/theme/available')).body.map(
+          (t: EssayTheme) => t.id,
+        );
+      expect(await temas()).not.toContain(themeId);
+
+      await ds
+        .getRepository(StudentCourse)
+        .update(antiga.id, { applicationStatus: StatusApplication.Rejected });
+      expect((await escrever(aluno, themeId)).status).toBe(403);
+      await matricula(aluno, b.id);
+
+      expect(await temas()).toContain(themeId);
+      const segunda = (await escrever(aluno, themeId)).body.id;
+      expect((await enviar(aluno, segunda)).status).toBe(201);
+
+      const minhas = await get(aluno, '/essay/my');
+      expect(ids(minhas).sort()).toEqual([primeira, segunda].sort());
+      expect(minhas.body.total).toBe(2);
+      expect(ids(await get(a.revisor, '/essay/my-cursinho'))).toEqual([
+        primeira,
+      ]);
+      expect(ids(await get(b.revisor, '/essay/my-cursinho'))).toEqual([
+        segunda,
+      ]);
+    }, 30000);
+
+    it('outro aluno não abre nem envia; a busca é por nome do estudante ou e-mail', async () => {
+      const { id, revisor } = await cursinho();
+      const aluno = await usuario();
+      await matricula(aluno, id);
+      const intruso = await usuario();
+      await matricula(intruso, id);
+      const essayId = (await escrever(aluno, (await tema(revisor)).id)).body.id;
+
+      expect((await get(intruso, `/essay/${essayId}`)).status).toBe(403);
+      expect((await enviar(intruso, essayId)).status).toBe(404);
+
+      const buscar = async (texto: string) =>
+        ids(
+          await get(
+            revisor,
+            `/essay/my-cursinho?search=${encodeURIComponent(texto)}`,
+          ),
+        );
+      expect(await buscar('Ana da Matr')).toEqual([essayId]);
+      expect(await buscar(aluno.email)).toEqual([essayId]);
+      expect(await buscar('nome-que-não-existe')).toEqual([]);
+    }, 30000);
+
+    it('rascunho da matrícula antiga vai para a ativa no envio', async () => {
+      const a = await cursinho();
+      const b = await cursinho();
+      const aluno = await usuario();
+      const antiga = await matricula(aluno, a.id);
+      const essayId = (await escrever(aluno, (await tema(a.revisor)).id)).body
+        .id;
+      await ds
+        .getRepository(StudentCourse)
+        .update(antiga.id, { applicationStatus: StatusApplication.Rejected });
+      const ativa = await matricula(aluno, b.id);
+
+      expect((await enviar(aluno, essayId)).status).toBe(201);
+      const salva = await ds.getRepository(Essay).findOneBy({ id: essayId });
+      expect(salva.studentCourseId).toBe(ativa.id);
+      expect(salva.status).toBe(EssayStatus.SUBMITTED);
+      expect(ids(await get(a.revisor, '/essay/my-cursinho'))).toEqual([]);
+      expect(ids(await get(b.revisor, '/essay/my-cursinho'))).toEqual([
+        essayId,
+      ]);
+    }, 30000);
+
+    it('imagem, edição e correção: só o dono e o revisor do cursinho', async () => {
+      const a = await cursinho();
+      const b = await cursinho();
+      const aluno = await usuario();
+      const { id: studentCourseId } = await matricula(aluno, a.id);
+      const intruso = await usuario();
+      await matricula(intruso, a.id);
+      jest
+        .spyOn(app.get('BlobService', { strict: false }), 'getFile')
+        .mockResolvedValue({ buffer: 'aW1n', contentType: 'image/png' });
+      const { id } = await ds.getRepository(Essay).save({
+        studentCourseId,
+        themeId: (await tema(a.revisor)).id,
+        inputType: EssayInputType.UPLOADED,
+        imageKey: 'chave',
+        mimeType: 'image/png',
+        status: EssayStatus.SUBMITTED,
+        submittedAt: new Date(),
+      });
+
+      const imagem = async (u: User) =>
+        (await get(u, `/essay/${id}/image`)).status;
+      expect(await imagem(aluno)).toBe(200);
+      expect(await imagem(a.revisor)).toBe(200);
+      expect(await imagem(intruso)).toBe(403);
+      expect(await imagem(b.revisor)).toBe(403);
+
+      const editar = await request(app.getHttpServer())
+        .patch(`/essay/${id}`)
+        .set(await bearer(intruso))
+        .send({ themeId: randomUUID(), title: 'x', text: 'y' });
+      expect(editar.status).toBe(404);
+      expect((await get(b.revisor, `/essay/${id}/reviews`)).status).toBe(403);
+      expect((await corrigir(b.revisor, id)).status).toBe(403);
+    }, 30000);
+
+    it('corrigida: o e-mail vai para a conta, com o nome social da matrícula', async () => {
+      const { id, revisor } = await cursinho();
+      const aluno = await usuario();
+      const m = await matricula(aluno, id);
+      await ds.getRepository(StudentCourse).update(m.id, {
+        socialName: 'Bia',
+        useSocialName: true,
+        email: 'antigo@teste.com',
+      });
+      const essayId = (await escrever(aluno, (await tema(revisor)).id)).body.id;
+      await enviar(aluno, essayId);
+
+      const enviados = jest.spyOn(
+        app.get(EmailService, { strict: false }),
+        'sendEssayReviewEmail',
+      );
+      enviados.mockClear();
+      enviados.mockResolvedValue(undefined);
+      expect((await corrigir(revisor, essayId)).status).toBe(201);
+      expect(JSON.stringify(enviados.mock.calls)).toContain(aluno.email);
+      expect(JSON.stringify(enviados.mock.calls)).toContain('Bia');
+
+      const lista = await get(revisor, '/essay/my-cursinho');
+      expect(lista.body.data[0].user).toMatchObject({
+        firstName: 'Bia',
+        email: aluno.email,
+      });
+    }, 30000);
+  });
 });
