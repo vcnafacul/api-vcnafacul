@@ -1,11 +1,12 @@
 import { ApiProperty, OmitType, PartialType } from '@nestjs/swagger';
-import { IsBoolean } from 'class-validator';
+import { IsBoolean, IsOptional } from 'class-validator';
 import { CreateUserDtoInput } from './create.dto.input';
 
 export class UpdateUserDTOInput extends PartialType(
   OmitType(CreateUserDtoInput, ['email', 'password']),
 ) {
+  @IsOptional()
   @IsBoolean()
-  @ApiProperty()
-  useSocialName: boolean;
+  @ApiProperty({ required: false })
+  useSocialName?: boolean;
 }

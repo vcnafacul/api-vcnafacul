@@ -13,6 +13,10 @@ export class UserDtoOutput {
   @IsString()
   id: string = '';
 
+  /** tickets/073 05a. */
+  @IsString()
+  nickname: string = '';
+
   @IsNotEmpty()
   firstName: string = '';
 

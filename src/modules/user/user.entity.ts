@@ -12,6 +12,7 @@ import { Collaborator } from '../prepCourse/collaborator/collaborator.entity';
 import { StudentCourse } from '../prepCourse/studentCourse/student-course.entity';
 import { Role } from '../role/role.entity';
 import { Gender } from './enum/gender';
+import { apelidoPadrao, NICKNAME_MAX } from './nickname';
 
 @Entity('users')
 export class User extends BaseEntity {
@@ -22,6 +23,13 @@ export class User extends BaseEntity {
   @Column({ nullable: true })
   @Exclude()
   public password: string | null;
+
+  /**
+   * tickets/073 05a: como a plataforma chama a pessoa. Pode repetir. Nulo só
+   * até o apelido virar obrigatório (05c).
+   */
+  @Column({ type: 'varchar', length: NICKNAME_MAX, nullable: true })
+  public nickname?: string | null;
 
   @Column()
   public firstName: string;
@@ -112,6 +120,11 @@ export class User extends BaseEntity {
       // Verifica se a senha está presente
       this.password = await bcrypt.hash(this.password, 10); // Gere o hash com 10 salt rounds
     }
+  }
+
+  @BeforeInsert()
+  preencherApelido() {
+    this.nickname ||= apelidoPadrao(this);
   }
 
   @Column({ nullable: true })
