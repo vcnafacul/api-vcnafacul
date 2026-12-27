@@ -24,7 +24,6 @@ import { RoleService } from 'src/modules/role/role.service';
 import { Status } from 'src/modules/simulado/enum/status.enum';
 import { CreateUserDtoInput } from 'src/modules/user/dto/create.dto.input';
 import { CreateFlow } from 'src/modules/user/enum/create-flow';
-import { Gender } from 'src/modules/user/enum/gender';
 import { UserRepository } from 'src/modules/user/user.repository';
 import { UserService } from 'src/modules/user/user.service';
 import { CreateSubmissionDtoInput } from 'src/modules/vcnafacul-form/submission/dto/create-submission.dto.input';
@@ -1609,8 +1608,6 @@ export class StudentCourseService extends BaseService<StudentCourse> {
           : '';
       case 'age':
         return StudentCourseService.calcularIdade(student.birthday);
-      case 'gender':
-        return user.gender ?? '';
 
       // As mesmas regras de mascara da listagem. Divergir aqui trocaria uma
       // melhoria de conveniencia por vazamento de dado pessoal — em arquivo,
@@ -2500,12 +2497,6 @@ export class StudentCourseService extends BaseService<StudentCourse> {
       nome_social: student.socialName,
       usar_nome_social: student.useSocialName,
       data_nascimento: student.birthday,
-      genero:
-        student.user.gender === Gender.Male
-          ? 'Masculino'
-          : student.user.gender === Gender.Female
-            ? 'Feminino'
-            : 'Outro',
       bairro: student.neighborhood,
       rua: student.street,
       numero: student.number,
@@ -2558,12 +2549,6 @@ export class StudentCourseService extends BaseService<StudentCourse> {
       nome_social: student.socialName,
       usar_nome_social: student.useSocialName,
       data_nascimento: student.birthday,
-      genero:
-        student.user.gender === Gender.Male
-          ? 'Masculino'
-          : student.user.gender === Gender.Female
-            ? 'Feminino'
-            : 'Outro',
       bairro: student.neighborhood,
       rua: student.street,
       numero: student.number,

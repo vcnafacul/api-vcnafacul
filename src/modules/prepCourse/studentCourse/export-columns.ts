@@ -69,7 +69,6 @@ export const EXPORT_COLUMNS: ExportColumn[] = [
     group: ExportColumnGroup.Identificacao,
   },
   { key: 'age', label: 'Idade', group: ExportColumnGroup.Identificacao },
-  { key: 'gender', label: 'Gênero', group: ExportColumnGroup.Identificacao },
 
   // --- Contato
   // `email` e o da conta e `emailInscricao` o gravado na inscricao: a

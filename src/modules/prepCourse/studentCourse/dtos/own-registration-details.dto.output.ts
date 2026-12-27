@@ -21,7 +21,6 @@ export class OwnRegistrationDetailsDtoOutput {
   nome_social: string;
   usar_nome_social: boolean;
   data_nascimento: Date;
-  genero: string;
   bairro: string;
   rua: string;
   numero: number;

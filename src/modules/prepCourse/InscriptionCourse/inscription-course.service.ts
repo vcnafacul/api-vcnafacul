@@ -1,7 +1,6 @@
 import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { Status } from 'src/modules/simulado/enum/status.enum';
-import { Gender } from 'src/modules/user/enum/gender';
 import { FormService } from 'src/modules/vcnafacul-form/form/form.service';
 import { BaseService } from 'src/shared/modules/base/base.service';
 import { GetAllOutput } from 'src/shared/modules/base/interfaces/get-all.output';
@@ -473,12 +472,6 @@ export class InscriptionCourseService extends BaseService<InscriptionCourse> {
           nome_social: student.socialName,
           usar_nome_social: student.useSocialName,
           data_nascimento: student.birthday,
-          genero:
-            student.user.gender === Gender.Male
-              ? 'Masculino'
-              : student.user.gender === Gender.Female
-                ? 'Feminino'
-                : 'Outro',
           bairro: student.neighborhood,
           rua: student.street,
           numero: student.number,

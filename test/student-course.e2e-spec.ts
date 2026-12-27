@@ -5320,7 +5320,7 @@ describe('StudentCourse (e2e)', () => {
       expect(corpo.cpf).toBeUndefined();
     }, 100000);
 
-    it('lista, detalhes e exportação leem o endereço da matrícula, sem o telefone da conta', async () => {
+    it('lista, detalhes e exportação leem o endereço da matrícula, sem telefone da conta nem gênero', async () => {
       const { representative, inscription } = await createPartnerPrepCourse();
       const [studentId] = await matricularEstudantes(
         representative.id,
@@ -5355,6 +5355,7 @@ describe('StudentCourse (e2e)', () => {
       for (const visto of [inscrito, detalhes, propria]) {
         expect(visto).toMatchObject(emPortugues);
         expect(visto).not.toHaveProperty('telefone');
+        expect(visto).not.toHaveProperty('genero');
       }
 
       const { rows } = await baixarExportacao(
@@ -5364,10 +5365,12 @@ describe('StudentCourse (e2e)', () => {
       expect(rows[0].slice(1).map(String)).toEqual(
         Object.values(endereco).map(String),
       );
-      await request(app.getHttpServer())
-        .get('/student-course/enrolled/export?columns=phone')
-        .set({ Authorization: `Bearer ${token}` })
-        .expect(400);
+      for (const coluna of ['phone', 'gender']) {
+        await request(app.getHttpServer())
+          .get(`/student-course/enrolled/export?columns=${coluna}`)
+          .set({ Authorization: `Bearer ${token}` })
+          .expect(400);
+      }
     }, 100000);
 
     it('migration: a matrícula antiga recebe o endereço da conta', async () => {
