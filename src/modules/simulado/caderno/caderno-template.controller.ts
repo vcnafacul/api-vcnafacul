@@ -32,6 +32,7 @@ import { User } from 'src/modules/user/user.entity';
 import { JwtAuthGuard } from 'src/shared/guards/jwt-auth.guard';
 import { PermissionsGuard } from 'src/shared/guards/permission.guard';
 import { CadernoTemplateHttpService } from './caderno-template-http.service';
+import { UploadTemplateDraftDtoInput } from './dtos/upload-template-draft.dto.input';
 
 /** 5 MB — o mesmo teto do ms. Ver o comentário no `subirRascunho`. */
 const TAMANHO_MAXIMO = 5 * 1024 * 1024;
@@ -163,7 +164,7 @@ export class CadernoTemplateController {
   )
   async subirRascunho(
     @UploadedFile() arquivo: Express.Multer.File,
-    @Body() corpo: { notas?: string },
+    @Body() corpo: UploadTemplateDraftDtoInput,
     @Req() req: Request,
   ) {
     if (!arquivo) {

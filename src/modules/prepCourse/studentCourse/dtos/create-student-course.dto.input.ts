@@ -12,6 +12,7 @@ import {
 } from 'class-validator';
 import { CPF } from 'src/shared/validator/cpf.validator';
 import { UF } from 'src/shared/validator/uf.validator';
+import { isMinor } from 'src/utils/age';
 import { InscriptionCourseExist } from '../../InscriptionCourse/validator/inscription-course-exist.validator';
 import { SocioeconomicAnswer } from '../types/student-course-full';
 import { CreateLegalGuardianInput } from './create-legal-guardian.dto.input';
@@ -40,6 +41,7 @@ export class CreateStudentCourseInput {
   socialName?: string | undefined;
 
   @IsNotEmpty()
+  @IsString()
   @ApiProperty()
   whatsapp: string;
 
@@ -110,12 +112,8 @@ export class CreateStudentCourseInput {
 
   @ApiProperty()
   @IsOptional()
-  @ValidateIf((obj) => {
-    const today = new Date();
-    const birthDate = new Date(obj.birthday);
-    const age = today.getFullYear() - birthDate.getFullYear();
-    return age < 18;
-  })
+  // A tela manda o objeto vazio quando a pessoa é maior de idade.
+  @ValidateIf(({ birthday }) => isMinor(birthday))
   @ValidateNested()
   @Type(() => CreateLegalGuardianInput)
   legalGuardian?: CreateLegalGuardianInput;

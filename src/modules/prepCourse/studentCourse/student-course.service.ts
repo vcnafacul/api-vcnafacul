@@ -102,6 +102,7 @@ import { AggregatePeriodDtoInput } from 'src/shared/dtos/aggregate-period.dto.in
 import { AggregateStudentCoursePeriodDtoOutput } from './dtos/aggregate-student-course-period.dto.output';
 import { PropositoDoToken } from 'src/shared/auth/token-de-email';
 import { tem } from 'src/modules/role/permissoes-efetivas';
+import { isMinor } from 'src/utils/age';
 
 @Injectable()
 export class StudentCourseService extends BaseService<StudentCourse> {
@@ -156,7 +157,7 @@ export class StudentCourseService extends BaseService<StudentCourse> {
     this.ensureStudentNotAlreadySubscribe(inscriptionCourse, dto.userId);
 
     if (
-      this.isMinor(dto.birthday) &&
+      isMinor(dto.birthday) &&
       (!dto.legalGuardian ||
         !dto.legalGuardian.fullName ||
         !dto.legalGuardian.cpf ||
@@ -196,7 +197,7 @@ export class StudentCourseService extends BaseService<StudentCourse> {
 
     await this.submissionService.createSubmission(submissionDto);
 
-    if (this.isMinor(user.birthday)) {
+    if (isMinor(user.birthday)) {
       await this.createLegalGuardian(dto.legalGuardian, studentCourse);
     }
 
@@ -1949,27 +1950,6 @@ export class StudentCourseService extends BaseService<StudentCourse> {
     await this.legalGuardianRepository.create(legalGuardian);
   }
 
-  private isMinor(birthday: Date): boolean {
-    const age = this.calculateAge(birthday);
-    return age < 18;
-  }
-
-  private calculateAge(birthday: Date): number {
-    const today = new Date();
-    const birthDate = new Date(birthday);
-    let age = today.getFullYear() - birthDate.getFullYear();
-    const monthDiff = today.getMonth() - birthDate.getMonth();
-
-    if (
-      monthDiff < 0 ||
-      (monthDiff === 0 && today.getDate() < birthDate.getDate())
-    ) {
-      age--;
-    }
-
-    return age;
-  }
-
   private getUniqueQuestions = (socioeconomic: SocioeconomicAnswer[]) => {
     const questions = new Set();
 
@@ -2338,8 +2318,8 @@ export class StudentCourseService extends BaseService<StudentCourse> {
     // (o card); um menor que já está sem responsável continua corrigível.
     const passaASerMenor =
       patch.birthday !== undefined &&
-      !this.isMinor(student.birthday) &&
-      this.isMinor(patch.birthday);
+      !isMinor(student.birthday) &&
+      isMinor(patch.birthday);
     if (responsavel) {
       const nome = dto.legalGuardian?.fullName?.trim();
       if (nome !== undefined && nome !== responsavel.fullName) {

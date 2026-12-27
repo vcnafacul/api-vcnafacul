@@ -8,6 +8,7 @@ export class CreateClassDtoInput {
 
   @ApiProperty()
   @IsOptional()
+  @IsString()
   description?: string;
 
   @ApiProperty()

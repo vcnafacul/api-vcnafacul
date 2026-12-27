@@ -27,10 +27,12 @@ export class CreateUserDtoInput {
   password_confirmation: string;
 
   @IsNotEmpty()
+  @IsString()
   @ApiProperty()
   firstName: string;
 
   @IsNotEmpty()
+  @IsString()
   @ApiProperty()
   lastName: string;
 
@@ -40,6 +42,7 @@ export class CreateUserDtoInput {
   socialName?: string | undefined;
 
   @IsNotEmpty()
+  @IsString()
   @ApiProperty()
   phone: string;
 
@@ -52,15 +55,18 @@ export class CreateUserDtoInput {
   birthday: Date;
 
   @IsNotEmpty()
+  @IsString()
   @ApiProperty()
   state: string;
 
   @IsNotEmpty()
+  @IsString()
   @ApiProperty()
   city: string;
 
   @IsNotEmpty()
   @IsOptional()
+  @IsString()
   @ApiProperty({ required: false })
   about?: string;
 

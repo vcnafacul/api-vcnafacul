@@ -15,6 +15,7 @@ export class CreateInscriptionCourseInput {
 
   @ApiProperty()
   @IsOptional()
+  @IsString()
   description?: string;
 
   @ApiProperty()

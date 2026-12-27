@@ -42,6 +42,15 @@ import { VerifyDeclaredInterestDtoOutput } from './dtos/verify-declared-interest
 import { VerifyEnrollmentStatusDtoInput } from './dtos/verify-enrollment-status.dto.input';
 import { VerifyEnrollmentStatusDtoOutput } from './dtos/verify-enrollment-status.dto.output';
 import { ConfirmDeclarationDtoInput } from './dtos/confirm-declaration.dto.input';
+import { DeclaredInterestDtoInput } from './dtos/declared-interest.dto.input';
+import {
+  StudentIdDtoInput,
+  StudentReasonDtoInput,
+} from './dtos/student-id.dto.input';
+import {
+  UpdateIsFreeDtoInput,
+  UpdateSelectEnrolledDtoInput,
+} from './dtos/update-selection-info.dto.input';
 import { SubmitSurveyDtoInput } from './dtos/submit-survey.dto.input';
 import { StudentCourseService } from './student-course.service';
 import { GetSubscribersDtoOutput } from '../InscriptionCourse/dtos/get-subscribers.dto.output';
@@ -139,19 +148,9 @@ export class StudentCourseController {
   public async uploadImage(
     @UploadedFiles()
     files: { files?: Express.Multer.File[]; photo?: Express.Multer.File[] },
+    @Body() dto: DeclaredInterestDtoInput,
     @Req() req: Request,
   ) {
-    const areaInterest = req.body.areaInterest
-      ? Array.isArray(req.body.areaInterest)
-        ? req.body.areaInterest
-        : [req.body.areaInterest]
-      : [];
-
-    const selectedCourses = req.body.selectedCourses
-      ? Array.isArray(req.body.selectedCourses)
-        ? req.body.selectedCourses
-        : [req.body.selectedCourses]
-      : [];
     const declarationContext = {
       userAgent: (req.headers['user-agent'] as string) || undefined,
       ip:
@@ -161,9 +160,9 @@ export class StudentCourseController {
     await this.service.declaredInterest(
       files.files || [],
       files.photo?.[0] || null,
-      areaInterest,
-      selectedCourses,
-      req.body.studentId,
+      dto.areaInterest,
+      dto.selectedCourses,
+      dto.studentId,
       (req.user as User).id,
       declarationContext,
     );
@@ -247,7 +246,7 @@ export class StudentCourseController {
   @UseGuards(PermissionsGuard)
   @SetMetadata(PermissionsGuard.name, Permissions.gerenciarProcessoSeletivo)
   async updateIsFree(
-    @Body() dto: { idStudentCourse: string; isFree: boolean },
+    @Body() dto: UpdateIsFreeDtoInput,
     @Req() req: Request,
   ): Promise<void> {
     await this.service.garantirDoCursinho((req.user as User).id, {
@@ -261,7 +260,7 @@ export class StudentCourseController {
   @UseGuards(PermissionsGuard)
   @SetMetadata(PermissionsGuard.name, Permissions.gerenciarProcessoSeletivo)
   async updateEnrolledInfo(
-    @Body() dto: { idStudentCourse: string; enrolled: boolean },
+    @Body() dto: UpdateSelectEnrolledDtoInput,
     @Req() req: Request,
   ): Promise<void> {
     await this.service.garantirDoCursinho((req.user as User).id, {
@@ -293,7 +292,7 @@ export class StudentCourseController {
   @HttpCode(200) // Define explicitamente o código de status
   async resetStudent(
     @Body()
-    { studentId }: { studentId: string },
+    { studentId }: StudentIdDtoInput,
     @Req() req: Request,
   ): Promise<void> {
     await this.service.garantirDoCursinho((req.user as User).id, {
@@ -308,7 +307,7 @@ export class StudentCourseController {
   @SetMetadata(PermissionsGuard.name, Permissions.gerenciarProcessoSeletivo)
   @HttpCode(200) // Define explicitamente o código de status
   async rejectStudent(
-    @Body() { studentId, reason }: { studentId: string; reason: string },
+    @Body() { studentId, reason }: StudentReasonDtoInput,
     @Req() req: Request,
   ): Promise<void> {
     await this.service.garantirDoCursinho((req.user as User).id, {
@@ -417,7 +416,7 @@ export class StudentCourseController {
   @UseGuards(PermissionsGuard)
   @SetMetadata(PermissionsGuard.name, Permissions.gerenciarEstudantes)
   async cancelEnrolled(
-    @Body() { studentId, reason }: { studentId: string; reason: string },
+    @Body() { studentId, reason }: StudentReasonDtoInput,
     @Req() req: Request,
   ): Promise<void> {
     await this.service.garantirDoCursinho((req.user as User).id, {
@@ -431,7 +430,7 @@ export class StudentCourseController {
   @UseGuards(PermissionsGuard)
   @SetMetadata(PermissionsGuard.name, Permissions.gerenciarEstudantes)
   async activeEnrolled(
-    @Body() { studentId }: { studentId: string },
+    @Body() { studentId }: StudentIdDtoInput,
     @Req() req: Request,
   ) {
     await this.service.garantirDoCursinho((req.user as User).id, {
@@ -447,15 +446,13 @@ export class StudentCourseController {
   @UseInterceptors(FileInterceptor('file'))
   async updateProfilePhotoByStudent(
     @UploadedFile() file: Express.Multer.File,
+    @Body() dto: StudentIdDtoInput,
     @Req() req: Request,
   ) {
     await this.service.garantirDoCursinho((req.user as User).id, {
-      estudanteId: req.body.studentId,
+      estudanteId: dto.studentId,
     });
-    return await this.service.updateProfilePhotoByStudent(
-      file,
-      req.body.studentId,
-    );
+    return await this.service.updateProfilePhotoByStudent(file, dto.studentId);
   }
 
   @Get('summary')
@@ -543,11 +540,12 @@ export class StudentCourseController {
   @UseGuards(JwtAuthGuard)
   async submitDocuments(
     @UploadedFiles() files: Express.Multer.File[],
+    @Body() dto: StudentIdDtoInput,
     @Req() req: Request,
   ) {
     await this.service.submitDocuments(
       files || [],
-      req.body.studentId,
+      dto.studentId,
       (req.user as User).id,
     );
   }
@@ -562,13 +560,10 @@ export class StudentCourseController {
   @UseGuards(JwtAuthGuard)
   async submitPhoto(
     @UploadedFile() photo: Express.Multer.File,
+    @Body() dto: StudentIdDtoInput,
     @Req() req: Request,
   ) {
-    await this.service.submitPhoto(
-      photo,
-      req.body.studentId,
-      (req.user as User).id,
-    );
+    await this.service.submitPhoto(photo, dto.studentId, (req.user as User).id);
   }
 
   @Patch('declaration-survey')

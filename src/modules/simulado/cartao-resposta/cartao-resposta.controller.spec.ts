@@ -73,7 +73,7 @@ it('POST upload delega ao CartaoUploadService', async () => {
   );
   const file: any = { buffer: Buffer.from('IMG'), mimetype: 'image/jpeg' };
   const req: any = { user: { id: 'u-colab' } };
-  const r = await controller.upload(file, 'u-aluno', req);
+  const r = await controller.upload(file, { usuario: 'u-aluno' }, req);
   expect(uploadService.processar).toHaveBeenCalledWith(
     'u-colab',
     'u-aluno',
