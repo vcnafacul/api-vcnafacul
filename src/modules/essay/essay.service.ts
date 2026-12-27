@@ -14,6 +14,7 @@ import { EssayThemeService } from './essay-theme.service';
 import { CreateEssayDto } from './dtos/create-essay.dto';
 import { SubmitEssayDto } from './dtos/submit-essay.dto';
 import { CreateEssayReviewDto } from './dtos/create-essay-review.dto';
+import { StudentCourse } from '../prepCourse/studentCourse/student-course.entity';
 import { Essay } from './entities/essay.entity';
 import { EssayReview } from './entities/essay-review.entity';
 import { EssayStatus } from './enums/essay-status.enum';
@@ -124,10 +125,16 @@ export class EssayService {
 
     const matricula = await this.matriculaAtiva(userId);
     if (essay.studentCourseId !== matricula) {
-      // rascunho de outra matrícula: iria para o cursinho em que não está mais
-      throw new ConflictException(
-        'Este rascunho é de outra matrícula. Comece uma nova redação para este tema.',
-      );
+      // rascunho de outra matrícula: ninguém corrigiu, vai para a ativa
+      if (
+        await this.essayRepo.findByStudentAndTheme(matricula, essay.themeId)
+      ) {
+        throw new ConflictException(
+          'Voce ja possui uma redacao para este tema',
+        );
+      }
+      essay.studentCourseId = matricula;
+      essay.studentCourse = { id: matricula, userId } as StudentCourse;
     }
 
     essay.title = dto.title;

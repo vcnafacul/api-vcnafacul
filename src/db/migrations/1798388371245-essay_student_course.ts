@@ -7,6 +7,7 @@ export class EssayStudentCourse1798388371245 implements MigrationInterface {
     // tickets/073 11: a redação ainda não era usada; as existentes não têm
     // matrícula conhecida e são apagadas (decisão do projeto). Temas ficam.
     await queryRunner.query(`DELETE FROM \`essay_reviews\``);
+    await queryRunner.query(`DELETE FROM \`essay_ai_reviews\``); // tabela antiga, ainda com FK
     await queryRunner.query(`DELETE FROM \`essays\``);
     await queryRunner.query(
       `ALTER TABLE \`essays\` DROP FOREIGN KEY \`FK_329beda26f1d0bdbf02c37a686d\``,
@@ -28,6 +29,7 @@ export class EssayStudentCourse1798388371245 implements MigrationInterface {
   public async down(queryRunner: QueryRunner): Promise<void> {
     // a coluna volta a apontar para `users`: os valores não servem
     await queryRunner.query(`DELETE FROM \`essay_reviews\``);
+    await queryRunner.query(`DELETE FROM \`essay_ai_reviews\``); // tabela antiga, ainda com FK
     await queryRunner.query(`DELETE FROM \`essays\``);
     await queryRunner.query(
       `ALTER TABLE \`essays\` DROP FOREIGN KEY \`FK_05126b03537317732687cc5d933\``,

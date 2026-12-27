@@ -182,9 +182,10 @@ describe('EssayService', () => {
       ).rejects.toThrow(NotFoundException);
     });
 
-    it('⚠️ rascunho de outra matrícula não é enviado — 409', async () => {
+    it('rascunho de outra matrícula: 409 se a ativa já tem redação do tema', async () => {
       essayRepo.findEssayById.mockResolvedValue({ ...mockEssay });
       entityManager.query.mockResolvedValue([{ id: 'sc-nova' }]);
+      essayRepo.findByStudentAndTheme.mockResolvedValue({ id: 'outra' });
 
       await expect(
         service.submit('essay-1', { title: 'T', text: 'X' }, 'user-1'),

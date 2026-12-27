@@ -18,6 +18,7 @@ import { CoursePeriodService } from 'src/modules/prepCourse/coursePeriod/course-
 import { InscriptionCourseService } from 'src/modules/prepCourse/InscriptionCourse/inscription-course.service';
 import { LogPartnerRepository } from 'src/modules/prepCourse/partnerPrepCourse/log-partner/log-partner.repository';
 import { StatusApplication } from 'src/modules/prepCourse/studentCourse/enums/stastusApplication';
+import { StudentCourse } from 'src/modules/prepCourse/studentCourse/student-course.entity';
 import { StudentCourseRepository } from 'src/modules/prepCourse/studentCourse/student-course.repository';
 import { StudentCourseService } from 'src/modules/prepCourse/studentCourse/student-course.service';
 import { SubmissionService } from 'src/modules/vcnafacul-form/submission/submission.service';
@@ -34,7 +35,7 @@ import { EmailService } from 'src/shared/services/email/email.service';
 import { SimuladoHttpService } from 'src/shared/services/simulado-http.service';
 import { DiscordWebhook } from 'src/shared/services/webhooks/discord';
 import * as request from 'supertest';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import { CreateGeoDTOInputFaker } from './faker/create-geo.dto.input.faker';
 import { CreateInscriptionCourseDTOInputFaker } from './faker/create-inscription-course.dto.faker';
 import { createStudentCourseDTOInputFaker } from './faker/create-student-course.dto.input.faker';
@@ -587,6 +588,20 @@ describe('ClassEssayAnalytics (e2e)', () => {
     // Pending student (UnderReview): essay + HUMAN review — must be excluded.
     const ePending = await createReviewedEssay(sPending.id, themeD.id);
     await createReview(ePending.id, ReviewType.HUMAN, 1000);
+
+    // tickets/073 11: redação do aluno 1 em outra matrícula não é desta turma
+    const antiga = await studentCourseRepository.findOneBy({ id: s1.id });
+    const outra = await app.get(DataSource).getRepository(StudentCourse).save({
+      userId: antiga.userId,
+      firstName: antiga.firstName,
+      lastName: antiga.lastName,
+      birthday: antiga.birthday,
+      cpf: antiga.cpf,
+      email: antiga.email,
+      applicationStatus: StatusApplication.Rejected,
+    });
+    const deFora = await createReviewedEssay(outra.id, themeA.id);
+    await createReview(deFora.id, ReviewType.HUMAN, 100);
 
     // Trigger refresh (Phase B: enqueues; worker processes async)
     const refreshResp = await request(app.getHttpServer())
