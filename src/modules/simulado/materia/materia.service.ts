@@ -25,7 +25,7 @@ export class MateriaProxyService {
   }
 
   async getById(id: string) {
-    return await this.axios.get(`v1/materia/${id}`);
+    return await this.axios.get(`v1/materia/${encodeURIComponent(id)}`);
   }
 
   async getGroupedByArea() {
@@ -43,13 +43,18 @@ export class MateriaProxyService {
   }
 
   async update(id: string, body: Record<string, unknown>) {
-    const result = await this.axios.patch(`v1/materia/${id}`, body);
+    const result = await this.axios.patch(
+      `v1/materia/${encodeURIComponent(id)}`,
+      body,
+    );
     await this.invalidateGroupedByAreaCache();
     return result;
   }
 
   async delete(id: string) {
-    const result = await this.axios.delete(`v1/materia/${id}`);
+    const result = await this.axios.delete(
+      `v1/materia/${encodeURIComponent(id)}`,
+    );
     await this.invalidateGroupedByAreaCache();
     return result;
   }

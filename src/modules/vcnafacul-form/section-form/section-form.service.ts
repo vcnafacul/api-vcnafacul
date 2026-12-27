@@ -43,7 +43,7 @@ export class SectionFormService {
   }
 
   public async getSectionFormById(id: string) {
-    return await this.axios.get(`v1/section/${id}`);
+    return await this.axios.get(`v1/section/${encodeURIComponent(id)}`);
   }
 
   public async createSectionForm(
@@ -59,7 +59,7 @@ export class SectionFormService {
 
   public async setActiveSectionForm(id: string, partnerId: string) {
     return await this.axios.patch(
-      `v1/section/${id}/set-active`,
+      `v1/section/${encodeURIComponent(id)}/set-active`,
       undefined,
       this.partnerHeaders(partnerId),
     );
@@ -67,7 +67,7 @@ export class SectionFormService {
 
   public async deleteSectionForm(id: string, partnerId: string) {
     return await this.axios.delete(
-      `v1/section/${id}`,
+      `v1/section/${encodeURIComponent(id)}`,
       this.partnerHeaders(partnerId),
     );
   }
@@ -78,7 +78,7 @@ export class SectionFormService {
     partnerId: string,
   ) {
     return await this.axios.patch(
-      `v1/section/${id}`,
+      `v1/section/${encodeURIComponent(id)}`,
       dto,
       this.partnerHeaders(partnerId),
     );
@@ -90,7 +90,7 @@ export class SectionFormService {
     partnerId: string,
   ) {
     await this.axios.patch(
-      `v1/section/${id}/reorder`,
+      `v1/section/${encodeURIComponent(id)}/reorder`,
       dto,
       this.partnerHeaders(partnerId),
     );
@@ -98,7 +98,7 @@ export class SectionFormService {
 
   public async duplicateSection(id: string, partnerId: string) {
     return await this.axios.post(
-      `v1/section/${id}/duplicate`,
+      `v1/section/${encodeURIComponent(id)}/duplicate`,
       undefined,
       this.partnerHeaders(partnerId),
     );

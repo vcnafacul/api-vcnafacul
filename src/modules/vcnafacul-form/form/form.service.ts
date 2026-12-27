@@ -27,13 +27,15 @@ export class FormService {
 
   //getFormByInscriptionId
   public async getFormFullByInscriptionId(inscriptionId: string) {
-    return await this.axios.get(`v1/form-full/${inscriptionId}/inscription`);
+    return await this.axios.get(
+      `v1/form-full/${encodeURIComponent(inscriptionId)}/inscription`,
+    );
   }
 
   //@Post(':inscriptionId/create-form-full')
   public async createFormFull(inscriptionId: string, partnerId: string) {
     return await this.axios.post(
-      `v1/form/${inscriptionId}/create-form-full`,
+      `v1/form/${encodeURIComponent(inscriptionId)}/create-form-full`,
       { partnerId },
       this.partnerHeaders(partnerId),
     );

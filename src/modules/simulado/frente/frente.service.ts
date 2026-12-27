@@ -36,27 +36,33 @@ export class FrenteProxyService {
   }
 
   async getById(id: string) {
-    return await this.axios.get(`v1/frente/${id}`);
+    return await this.axios.get(`v1/frente/${encodeURIComponent(id)}`);
   }
 
   async update(id: string, body: any) {
     const { name, ...rest } = body;
-    return await this.axios.patch(`v1/frente/${id}`, {
+    return await this.axios.patch(`v1/frente/${encodeURIComponent(id)}`, {
       ...rest,
       ...(name ? { nome: name } : {}),
     });
   }
 
   async getByMateria(materiaId: string) {
-    return await this.axios.get(`v1/frente/materia/${materiaId}`);
+    return await this.axios.get(
+      `v1/frente/materia/${encodeURIComponent(materiaId)}`,
+    );
   }
 
   async getByMateriaContentApproved(materiaId: string) {
-    return await this.axios.get(`v1/frente/materiawithcontent/${materiaId}`);
+    return await this.axios.get(
+      `v1/frente/materiawithcontent/${encodeURIComponent(materiaId)}`,
+    );
   }
 
   async delete(id: string) {
-    const result = await this.axios.delete(`v1/frente/${id}`);
+    const result = await this.axios.delete(
+      `v1/frente/${encodeURIComponent(id)}`,
+    );
     await this.collaboratorFrenteRepository.deleteByFrenteId(id);
     return result;
   }

@@ -33,7 +33,7 @@ export class RuleFormService {
   }
 
   public async getRuleById(id: string) {
-    return await this.axios.get(`v1/rule/${id}`);
+    return await this.axios.get(`v1/rule/${encodeURIComponent(id)}`);
   }
 
   public async createRule(dto: unknown) {
@@ -41,10 +41,10 @@ export class RuleFormService {
   }
 
   public async updateRule(id: string, dto: unknown) {
-    return await this.axios.put(`v1/rule/${id}`, dto);
+    return await this.axios.put(`v1/rule/${encodeURIComponent(id)}`, dto);
   }
 
   public async deleteRule(id: string) {
-    return await this.axios.delete(`v1/rule/${id}`);
+    return await this.axios.delete(`v1/rule/${encodeURIComponent(id)}`);
   }
 }

@@ -17,5 +17,6 @@ export class CreateAttendanceRecordDtoInput {
 
   @ApiProperty({ isArray: true, type: String })
   @IsArray()
+  @IsString({ each: true })
   studentIds: string[];
 }

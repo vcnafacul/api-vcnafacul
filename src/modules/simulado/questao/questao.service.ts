@@ -46,7 +46,7 @@ export class QuestaoService {
    */
   public async getById(id: string, ator?: Ator) {
     const questao = await this.axios.get<any>(
-      `v1/questao/${id}`,
+      `v1/questao/${encodeURIComponent(id)}`,
       ator ? headerDoAtor(ator) : undefined,
     );
     if (questao?.provasContendo && this.cursinhoNome) {
@@ -97,7 +97,7 @@ export class QuestaoService {
     message?: string,
   ) {
     return await this.axios.patch(
-      `v1/questao/${id}/${status}`,
+      `v1/questao/${encodeURIComponent(id)}/${encodeURIComponent(status)}`,
       { message, userId: ator.userId },
       headerDoAtor(ator),
     );
@@ -132,7 +132,7 @@ export class QuestaoService {
     );
 
     // Atualiza o imageId no endpoint se o id for fornecido
-    await this.axios.patch(`v1/questao/${id}/image-id`, {
+    await this.axios.patch(`v1/questao/${encodeURIComponent(id)}/image-id`, {
       imageId: fileKey,
     });
 
@@ -162,12 +162,16 @@ export class QuestaoService {
    * ms guarda quem excluiu.
    */
   public async delete(id: string, user: User) {
-    await this.axios.delete(`v1/questao/${id}?userId=${user.id}`);
+    await this.axios.delete(
+      `v1/questao/${encodeURIComponent(id)}?userId=${user.id}`,
+    );
   }
 
   /** Se pode excluir, e por quê não — as mesmas condições do `delete`. */
   public async podeExcluir(id: string) {
-    return await this.axios.get(`v1/questao/${id}/exclusao`);
+    return await this.axios.get(
+      `v1/questao/${encodeURIComponent(id)}/exclusao`,
+    );
   }
 
   public async getHistory(id: string): Promise<HistoryQuestionDTOOutput> {
@@ -262,9 +266,12 @@ export class QuestaoService {
    * logo abaixo. É o que faz o log do ms dizer quem duplicou de verdade.
    */
   public async duplicar(id: string, user: User) {
-    return await this.axios.post(`v1/questao/${id}/duplicar`, {
-      userId: user.id,
-    });
+    return await this.axios.post(
+      `v1/questao/${encodeURIComponent(id)}/duplicar`,
+      {
+        userId: user.id,
+      },
+    );
   }
 
   /**
@@ -272,7 +279,9 @@ export class QuestaoService {
    * o `/copias` do card 25.
    */
   public async linhagem(id: string) {
-    return await this.axios.get(`v1/questao/${id}/linhagem`);
+    return await this.axios.get(
+      `v1/questao/${encodeURIComponent(id)}/linhagem`,
+    );
   }
 
   /** tickets/042, card 06: em quais provas a questão está anulada, e por quê. */
@@ -293,7 +302,7 @@ export class QuestaoService {
     ator: Ator,
   ) {
     return await this.axios.post(
-      `v1/questao/${id}/provas`,
+      `v1/questao/${encodeURIComponent(id)}/provas`,
       { ...semAtor(body), userId: ator.userId },
       headerDoAtor(ator),
     );
@@ -302,7 +311,7 @@ export class QuestaoService {
   /** O `?userId=` fica até o ms ler o ator do header (card 03). */
   public async removerDeProva(id: string, provaId: string, ator: Ator) {
     return await this.axios.delete(
-      `v1/questao/${id}/provas/${provaId}?userId=${ator.userId}`,
+      `v1/questao/${encodeURIComponent(id)}/provas/${encodeURIComponent(provaId)}?userId=${ator.userId}`,
       headerDoAtor(ator),
     );
   }
@@ -312,10 +321,13 @@ export class QuestaoService {
     body: { provaId: string },
     user: User,
   ) {
-    return await this.axios.patch(`v1/questao/${id}/prova-base`, {
-      ...body,
-      userId: user.id,
-    });
+    return await this.axios.patch(
+      `v1/questao/${encodeURIComponent(id)}/prova-base`,
+      {
+        ...body,
+        userId: user.id,
+      },
+    );
   }
 
   /**
@@ -324,14 +336,17 @@ export class QuestaoService {
    */
   public async updateClassificacao(id: string, body: unknown, ator: Ator) {
     return await this.axios.patch<any>(
-      `v1/questao/${id}/classification`,
+      `v1/questao/${encodeURIComponent(id)}/classification`,
       semAtor(body),
       headerDoAtor(ator),
     );
   }
 
   public async updateContent(id: string, body: unknown) {
-    return await this.axios.patch<any>(`v1/questao/${id}/content`, body);
+    return await this.axios.patch<any>(
+      `v1/questao/${encodeURIComponent(id)}/content`,
+      body,
+    );
   }
 
   /**
@@ -363,17 +378,22 @@ export class QuestaoService {
     }
 
     if (imageAlternativa) {
-      await this.axios.patch(`v1/questao/${id}/image-alternativa`, {
-        imageAlternativa,
-        alternativa,
-      });
+      await this.axios.patch(
+        `v1/questao/${encodeURIComponent(id)}/image-alternativa`,
+        {
+          imageAlternativa,
+          alternativa,
+        },
+      );
     }
 
     return imageAlternativa;
   }
 
   public async getLogs(id: string) {
-    const logs = (await this.axios.get(`v1/questao/${id}/logs`)) as any[];
+    const logs = (await this.axios.get(
+      `v1/questao/${encodeURIComponent(id)}/logs`,
+    )) as any[];
     if (logs.length === 0) {
       return [];
     }

@@ -8,6 +8,7 @@ export class ApplyJusticationDtoInput {
 
   @ApiProperty({ isArray: true, type: String })
   @IsArray()
+  @IsString({ each: true })
   attendanceRecordIds: string[];
 
   @ApiProperty()

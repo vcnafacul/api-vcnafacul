@@ -41,7 +41,7 @@ export class QuestionFormService {
 
   public async getQuestionFormById(id: string, partnerId: string) {
     return await this.axios.get(
-      `v1/question/${id}`,
+      `v1/question/${encodeURIComponent(id)}`,
       this.partnerHeaders(partnerId),
     );
   }
@@ -56,7 +56,7 @@ export class QuestionFormService {
 
   public async setActiveQuestionForm(id: string, partnerId: string) {
     await this.axios.patch(
-      `v1/question/${id}/set-active`,
+      `v1/question/${encodeURIComponent(id)}/set-active`,
       undefined,
       this.partnerHeaders(partnerId),
     );
@@ -64,14 +64,14 @@ export class QuestionFormService {
 
   public async deleteQuestionForm(id: string, partnerId: string) {
     return await this.axios.delete(
-      `v1/question/${id}`,
+      `v1/question/${encodeURIComponent(id)}`,
       this.partnerHeaders(partnerId),
     );
   }
 
   public async updateQuestionForm(id: string, dto: unknown, partnerId: string) {
     return await this.axios.put(
-      `v1/question/${id}`,
+      `v1/question/${encodeURIComponent(id)}`,
       dto,
       this.partnerHeaders(partnerId),
     );

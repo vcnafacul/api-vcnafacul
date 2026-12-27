@@ -44,7 +44,7 @@ export class CategoriaProxyService {
   }
 
   async getById(id: string) {
-    return await this.axios.get(`v1/categoria/${id}`);
+    return await this.axios.get(`v1/categoria/${encodeURIComponent(id)}`);
   }
 
   /**
@@ -60,6 +60,8 @@ export class CategoriaProxyService {
    * exclusão de categoria alheia.
    */
   async delete(id: string, dono: string) {
-    return await this.axios.delete(`v1/categoria/${id}`, { 'x-dono': dono });
+    return await this.axios.delete(`v1/categoria/${encodeURIComponent(id)}`, {
+      'x-dono': dono,
+    });
   }
 }

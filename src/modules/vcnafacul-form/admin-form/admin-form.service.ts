@@ -42,14 +42,14 @@ export class AdminFormService {
 
   public async setActiveForm(id: string) {
     return await this.axios.patch(
-      `v1/form/${id}/set-active`,
+      `v1/form/${encodeURIComponent(id)}/set-active`,
       undefined,
       this.adminHeaders,
     );
   }
 
   public async getFormById(id: string) {
-    return await this.axios.get(`v1/form/${id}`);
+    return await this.axios.get(`v1/form/${encodeURIComponent(id)}`);
   }
 
   // --- Sections ---
@@ -64,7 +64,7 @@ export class AdminFormService {
   }
 
   public async getSectionById(id: string) {
-    return await this.axios.get(`v1/section/${id}`);
+    return await this.axios.get(`v1/section/${encodeURIComponent(id)}`);
   }
 
   public async createSection(dto: { name: string; description?: string }) {
@@ -73,26 +73,33 @@ export class AdminFormService {
 
   public async setActiveSection(id: string) {
     return await this.axios.patch(
-      `v1/section/${id}/set-active`,
+      `v1/section/${encodeURIComponent(id)}/set-active`,
       undefined,
       this.adminHeaders,
     );
   }
 
   public async deleteSection(id: string) {
-    return await this.axios.delete(`v1/section/${id}`, this.adminHeaders);
+    return await this.axios.delete(
+      `v1/section/${encodeURIComponent(id)}`,
+      this.adminHeaders,
+    );
   }
 
   public async updateSection(
     id: string,
     dto: { name: string; description?: string },
   ) {
-    return await this.axios.patch(`v1/section/${id}`, dto, this.adminHeaders);
+    return await this.axios.patch(
+      `v1/section/${encodeURIComponent(id)}`,
+      dto,
+      this.adminHeaders,
+    );
   }
 
   public async reorderQuestions(id: string, dto: any) {
     return await this.axios.patch(
-      `v1/section/${id}/reorder`,
+      `v1/section/${encodeURIComponent(id)}/reorder`,
       dto,
       this.adminHeaders,
     );
@@ -100,7 +107,7 @@ export class AdminFormService {
 
   public async duplicateSection(id: string) {
     return await this.axios.post(
-      `v1/section/${id}/duplicate`,
+      `v1/section/${encodeURIComponent(id)}/duplicate`,
       undefined,
       this.adminHeaders,
     );
@@ -113,16 +120,23 @@ export class AdminFormService {
   }
 
   public async updateQuestion(id: string, dto: any) {
-    return await this.axios.put(`v1/question/${id}`, dto, this.adminHeaders);
+    return await this.axios.put(
+      `v1/question/${encodeURIComponent(id)}`,
+      dto,
+      this.adminHeaders,
+    );
   }
 
   public async deleteQuestion(id: string) {
-    return await this.axios.delete(`v1/question/${id}`, this.adminHeaders);
+    return await this.axios.delete(
+      `v1/question/${encodeURIComponent(id)}`,
+      this.adminHeaders,
+    );
   }
 
   public async setActiveQuestion(id: string) {
     return await this.axios.patch(
-      `v1/question/${id}/set-active`,
+      `v1/question/${encodeURIComponent(id)}/set-active`,
       undefined,
       this.adminHeaders,
     );

@@ -257,7 +257,7 @@ export class ProvaService {
    */
   public async getProvaById(id: string, ator?: Ator) {
     const prova = await this.axios.get<any>(
-      `v1/prova/${id}`,
+      `v1/prova/${encodeURIComponent(id)}`,
       ator ? headerDoAtor(ator) : undefined,
     );
     if (prova?.cursinhoId && this.cursinhoNome) {
@@ -299,12 +299,12 @@ export class ProvaService {
     if (limit) params.set('limit', limit);
     const qs = params.toString();
     return await this.axios.get(
-      `v1/prova/cursinho/${cursinhoId}${qs ? `?${qs}` : ''}`,
+      `v1/prova/cursinho/${encodeURIComponent(cursinhoId)}${qs ? `?${qs}` : ''}`,
     );
   }
 
   public async getMissingNumbers(id: string) {
-    return await this.axios.get(`v1/prova/missing/${id}`);
+    return await this.axios.get(`v1/prova/missing/${encodeURIComponent(id)}`);
   }
 
   public async getSummary() {
@@ -343,7 +343,9 @@ export class ProvaService {
       );
     }
 
-    const current = (await this.axios.get(`v1/prova/${provaId}`)) as {
+    const current = (await this.axios.get(
+      `v1/prova/${encodeURIComponent(provaId)}`,
+    )) as {
       filename: string;
       gabarito: string;
     };
@@ -371,7 +373,7 @@ export class ProvaService {
 
     try {
       const updated = await this.axios.patch(
-        `v1/prova/${provaId}/files`,
+        `v1/prova/${encodeURIComponent(provaId)}/files`,
         payload,
       );
 

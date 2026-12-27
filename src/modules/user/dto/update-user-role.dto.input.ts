@@ -3,6 +3,7 @@ import { IsArray, IsString } from 'class-validator';
 import { UserExist } from 'src/modules/user/validator/user-exist.validator';
 
 export class UpdateUserRoleInput {
+  @IsString()
   @UserExist({ message: 'User not exist' })
   @ApiProperty()
   userId: string;

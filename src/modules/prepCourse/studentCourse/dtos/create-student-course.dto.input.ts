@@ -5,6 +5,7 @@ import {
   IsDateString,
   IsNotEmpty,
   IsNumber,
+  IsObject,
   IsOptional,
   IsString,
   ValidateIf,
@@ -120,5 +121,6 @@ export class CreateStudentCourseInput {
 
   @ApiProperty()
   @IsArray()
+  @IsObject({ each: true })
   socioeconomic: SocioeconomicAnswer[];
 }

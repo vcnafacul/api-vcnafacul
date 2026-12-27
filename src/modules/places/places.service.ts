@@ -14,7 +14,7 @@ export class PlacesService {
   ) {}
 
   async placeDetails(placeId: string): Promise<GetGoogleApiDetailsDTOOutput> {
-    const url = `https://places.googleapis.com/v1/places/${placeId}`;
+    const url = `https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`;
 
     const fieldMask = [
       'id',

@@ -154,7 +154,7 @@ export class RelatorioHttpService {
     cursinhoId: string,
   ): Promise<unknown> {
     return this.axios.get(
-      `v1/${alvo}/${this.seg(id)}/recalculo-anulacao?${this.query(cursinhoId)}`,
+      `v1/${this.seg(alvo)}/${this.seg(id)}/recalculo-anulacao?${this.query(cursinhoId)}`,
     );
   }
 
@@ -164,10 +164,13 @@ export class RelatorioHttpService {
     cursinhoId: string,
     solicitadoPor: string,
   ): Promise<unknown> {
-    return this.axios.post(`v1/${alvo}/${this.seg(id)}/recalculo-anulacao`, {
-      cursinhoId,
-      solicitadoPor,
-    });
+    return this.axios.post(
+      `v1/${this.seg(alvo)}/${this.seg(id)}/recalculo-anulacao`,
+      {
+        cursinhoId,
+        solicitadoPor,
+      },
+    );
   }
 
   /**

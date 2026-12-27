@@ -9,9 +9,11 @@ export class SubmitSurveyDtoInput {
 
   @ApiProperty({ type: [String] })
   @IsArray()
+  @IsString({ each: true })
   areaInterest: string[];
 
   @ApiProperty({ type: [String] })
   @IsArray()
+  @IsString({ each: true })
   selectedCourses: string[];
 }

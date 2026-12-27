@@ -112,9 +112,12 @@ export class CadernoTemplateHttpService {
    * desaparece em silêncio. A api não aceita o que não consegue entregar.
    */
   async restaurar<T>(versao: number, criadorId: string): Promise<T> {
-    return this.axios.post<T>(`${BASE}/versoes/${versao}/restaurar`, {
-      criadorId,
-    });
+    return this.axios.post<T>(
+      `${BASE}/versoes/${encodeURIComponent(versao)}/restaurar`,
+      {
+        criadorId,
+      },
+    );
   }
 
   /**

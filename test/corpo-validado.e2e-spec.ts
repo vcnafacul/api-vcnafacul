@@ -23,6 +23,7 @@ describe('Corpo validado nas rotas que gravam (e2e)', () => {
   let auth: string;
   let processo: string;
   let aluno: string;
+  let role: string;
 
   beforeAll(async () => {
     const mod: TestingModule = await Test.createTestingModule({
@@ -40,7 +41,7 @@ describe('Corpo validado nas rotas que gravam (e2e)', () => {
     await cursinhoComAluno(); // o outro cursinho
     const meu = await cursinhoComAluno();
     ({ processo, aluno } = meu);
-    const role = randomUUID();
+    role = randomUUID();
     await db.query(
       `INSERT INTO roles (id, name, gerenciar_processo_seletivo,
          gerenciar_estudantes, gerenciar_temas, gerenciar_turmas)
@@ -247,6 +248,13 @@ describe('Corpo validado nas rotas que gravam (e2e)', () => {
     expect(achou).toEqual([]);
   });
 
+  it('GET /auditLog/ms/:id não existe mais', async () => {
+    const { status } = await request(app.getHttpServer()).get(
+      '/auditLog/ms/652f1c0000000000000000aa',
+    );
+    expect(status).toBe(404);
+  });
+
   describe('campos de texto dos cadastros', () => {
     const enviar = (metodo: 'post' | 'put' | 'patch', rota: string, corpo) =>
       request(app.getHttpServer())
@@ -299,6 +307,28 @@ describe('Corpo validado nas rotas que gravam (e2e)', () => {
       const adulto = { ...corpo, birthday: '2000-01-01' };
       const r = await recusados('post', '/student-course', adulto);
       expect(r[1]).not.toContain('legalGuardian');
+    });
+
+    it('perfis e listas: valor que não é texto → 400 e nada muda', async () => {
+      const perfis = () => db.query('SELECT * FROM users_roles');
+      const antes = await perfis();
+      const casosDeId: [string, object, string][] = [
+        ['/user/updateRole', { userId: 0, roleIds: [] }, 'userId'],
+        [
+          '/student-course/declaration-survey',
+          { areaInterest: [1] },
+          'areaInterest',
+        ],
+      ];
+      await db.query('UPDATE roles SET alterar_permissao = 1 WHERE id = ?', [
+        role,
+      ]);
+      for (const [rota, corpo, campo] of casosDeId) {
+        const r = await recusados('patch', rota, corpo);
+        expect([rota, r[0]]).toEqual([rota, 400]);
+        expect(r[1]).toContain(`${campo} must be`);
+      }
+      expect(await perfis()).toEqual(antes);
     });
 
     it('o que a tela envia vazio continua valendo', async () => {

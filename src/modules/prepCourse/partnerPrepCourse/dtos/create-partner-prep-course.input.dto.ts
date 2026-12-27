@@ -4,6 +4,7 @@ import { GeoExist } from 'src/modules/geo/validator/geo-exist.validator';
 
 export class PartnerPrepCourseDtoInput {
   @ApiProperty()
+  @IsString()
   @GeoExist({ message: 'GeoLocation não existe not exist' })
   geoId: string;
 
