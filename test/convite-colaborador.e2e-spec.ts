@@ -413,21 +413,13 @@ describe('Convite de colaborador (e2e)', () => {
     it('⚠️ editar a conta depois não muda o colaborador (074/06)', async () => {
       const { tokenDeLogin, tokenDoConvite } = await convidarQuemTemConta();
       await aceitar(tokenDeLogin, tokenDoConvite, dados).expect(201);
-      const editar = (corpo: object) =>
-        request(app.getHttpServer())
-          .put('/user')
-          .set({ Authorization: `Bearer ${tokenDeLogin}` })
-          .send({ useSocialName: false, ...corpo })
-          .expect(200);
-
-      await editar({ city: 'Campinas' });
-      expect((await me(tokenDeLogin)).dadosDoColaborador).toMatchObject(
-        gravados,
-      );
-
-      await editar({ lastName: 'Lima' });
+      await request(app.getHttpServer())
+        .put('/user')
+        .set({ Authorization: `Bearer ${tokenDeLogin}` })
+        .send({ nickname: 'Outro Apelido' })
+        .expect(200);
       const eu = await me(tokenDeLogin);
-      expect(eu.lastName).toBe('Lima');
+      expect(eu.nickname).toBe('Outro Apelido');
       expect(eu.dadosDoColaborador).toMatchObject(gravados);
     }, 30000);
 
@@ -640,7 +632,7 @@ describe('Convite de colaborador (e2e)', () => {
       lastName: dados.lastName,
       phone: dados.phone,
     });
-    expect(usuario.nickname).toBe('Nina');
+    expect(usuario.nickname).toBe(dados.nickname);
     expect(await nomeSocialDoColaborador(usuario.id)).toEqual([
       { social_name: 'Nina', use_social_name: 1 },
     ]);
@@ -689,34 +681,31 @@ describe('Convite de colaborador (e2e)', () => {
       .expect(200);
   }, 30000);
 
-  it('client novo: apelido e 14 anos na conta, nome no colaborador (073/05b)', async () => {
+  const RECUSAS: [string, object][] = [
+    ['sem apelido', { nickname: undefined }],
+    ['sem aceitar os termos', { lgpd: false }],
+    ['sem marcar os 14 anos', { isAtLeast14: false }],
+  ];
+
+  it.each(RECUSAS)(
+    '⚠️ cadastro %s: 400, sem conta, e o convite continua (073/05c)',
+    async (_, campo) => {
+      const { dados, tokenDoConvite } = await convidarQuemNaoTemConta();
+      const email = dados.email.toLowerCase();
+      await cadastrar(tokenDoConvite, { ...dados, ...campo }).expect(400);
+      expect(await userRepository.findOneBy({ email })).toBeNull();
+      expect(await pendentes(email)).toBe(1);
+    },
+    30000,
+  );
+
+  it('sem nome social: o colaborador fica com o nome civil', async () => {
     const { dados, tokenDoConvite } = await convidarQuemNaoTemConta();
-    const { email, password, password_confirmation } = dados;
-    const novo = {
-      email,
-      password,
-      password_confirmation,
-      nickname: 'Mari',
-      isAtLeast14: true,
-      lgpd: true,
-      firstName: 'Maria',
-      lastName: 'Lima',
-      phone: '11988880000',
-    };
-    await cadastrar(tokenDoConvite, { ...novo, lastName: undefined }).expect(
-      400,
-    );
-    await cadastrar(tokenDoConvite, novo).expect(201);
-    const usuario = await userRepository.findOneBy({
-      email: email.toLowerCase(),
+    await cadastrar(tokenDoConvite, dados).expect(201);
+    const { id } = await userRepository.findOneBy({
+      email: dados.email.toLowerCase(),
     });
-    expect(usuario.nickname).toBe('Mari');
-    await esperarDadosSoNoColaborador(usuario.id, {
-      firstName: 'Maria',
-      lastName: 'Lima',
-      phone: '11988880000',
-    });
-    expect(await nomeSocialDoColaborador(usuario.id)).toEqual([
+    expect(await nomeSocialDoColaborador(id)).toEqual([
       { social_name: null, use_social_name: 0 },
     ]);
   }, 30000);
@@ -770,10 +759,8 @@ describe('Convite de colaborador (e2e)', () => {
     lastName: 'Lima',
     socialName: 'Nina',
     phone: '(11) 98888-0000',
-    gender: 2,
-    birthday: '1999-03-01',
-    state: 'SP',
-    city: 'Campinas',
+    nickname: 'Bi',
+    isAtLeast14: true,
     lgpd: true,
   };
 
@@ -837,6 +824,19 @@ describe('Convite de colaborador (e2e)', () => {
       phone: '11988880000',
     });
   }, 30000);
+
+  it.each(RECUSAS)(
+    '⚠️ Google: cadastro %s, 400 e o convite continua (073/05c)',
+    async (_, campo) => {
+      const { dados, tokenDoConvite } = await convidarQuemNaoTemConta();
+      const email = dados.email.toLowerCase();
+      const cookie = await peloGoogle(tokenDoConvite, dados.email);
+      await cadastrarPeloGoogle(cookie, campo).expect(400);
+      expect(await userRepository.findOneBy({ email })).toBeNull();
+      expect(await pendentes(email)).toBe(1);
+    },
+    30000,
+  );
 
   it('⚠️ Google + convite: conta sem senha, vinculada, colaboradora com a função, logada', async () => {
     const { dados, tokenDoConvite, funcao } = await convidarQuemNaoTemConta();

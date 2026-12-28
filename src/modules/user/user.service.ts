@@ -28,8 +28,6 @@ import { ResetPasswordDtoInput } from './dto/reset-password.dto.input';
 import { SearchUsersDtoInput } from './dto/search-users.dto.input';
 import { SearchUsersDtoOutput } from './dto/search-users.dto.output';
 import { UpdateUserDTOInput } from './dto/update.dto.input';
-import { temIdadeMinima } from './idade-minima';
-import { apelidoPadrao, apelidoVemDoNome } from './nickname';
 import { UserDtoOutput } from './dto/user.dto.output';
 import { UserWithRoleName } from './dto/userWithRoleName';
 import { CreateFlow } from './enum/create-flow';
@@ -105,21 +103,7 @@ export class UserService extends BaseService<User> {
         throw new HttpException('As senhas não coincidem', HttpStatus.CONFLICT);
       }
 
-      if (!temIdadeMinima(userDto)) {
-        throw new HttpException(
-          'Você deve ter no mínimo 14 anos para se cadastrar',
-          HttpStatus.BAD_REQUEST,
-        );
-      }
-
-      const { email, password, lgpd, firstName, socialName } = userDto;
-      const nickname =
-        userDto.nickname ||
-        apelidoPadrao({ firstName, socialName, useSocialName: true });
-      if (!nickname) {
-        throw new HttpException('Informe o apelido', HttpStatus.BAD_REQUEST);
-      }
-
+      const { email, password, nickname, lgpd } = userDto;
       // tickets/073 05b: a conta guarda só isto — campo a campo, e não o DTO
       const newUser = Object.assign(new User(), {
         email,
@@ -250,43 +234,13 @@ export class UserService extends BaseService<User> {
     return new Map(usuarios.map((u) => [u.id, u.nickname]));
   }
 
-  async update(updateUser: UpdateUserDTOInput, id: string) {
-    // tickets/068 07: com matrícula ativa, quem corrige o cadastro é o cursinho
-    // (a matrícula é a fonte do que ele mostra). Senha e notificações têm rotas
-    // próprias e seguem livres. O apelido é da conta: também passa (073 05a).
-    const nonNullUpdates = Object.fromEntries(
-      Object.entries(updateUser).filter(([, value]) => value != null),
-    );
-    const campos = Object.keys(nonNullUpdates);
-    const soApelido = campos.length === 1 && campos[0] === 'nickname';
-    if (
-      !soApelido &&
-      (await this.studentCourseRepository.findEnrolledByUserId(id))
-    ) {
-      throw new HttpException(
-        'Seus dados cadastrais ficam com o cursinho enquanto a matrícula estiver ativa.',
-        HttpStatus.FORBIDDEN,
-      );
-    }
+  /** `false` = o apelido já era esse. Vale também com matrícula ativa. */
+  async update({ nickname }: UpdateUserDTOInput, id: string) {
     const user = await this.userRepository.findOneBy({ id });
-
-    const originalUser = JSON.parse(JSON.stringify(user));
-
-    // o apelido que ainda é o do nome acompanha a troca do nome
-    const recalcularApelido = apelidoVemDoNome(user);
-
-    Object.assign(user, nonNullUpdates);
-    if (!nonNullUpdates.nickname && recalcularApelido) {
-      user.nickname = apelidoPadrao(user);
-    }
-
-    const isChanged = JSON.stringify(originalUser) !== JSON.stringify(user);
-
-    if (isChanged) {
-      await this.userRepository.update(user);
-      return true;
-    }
-    return false;
+    if (user.nickname === nickname) return false;
+    user.nickname = nickname;
+    await this.userRepository.update(user);
+    return true;
   }
 
   async deleteUser(id: string) {
@@ -345,8 +299,7 @@ export class UserService extends BaseService<User> {
       userDto.afinidades = afinidades;
     }
     userDto.profiles = await this.profileDetector.detect(userId);
-    // tickets/068 07: "Meu perfil" não edita o cadastro com matrícula ativa
-    // (Profile.Student = matriculado, a mesma regra do PUT /user).
+    // Matriculado: o "Meu perfil" avisa que os dados da matrícula são do cursinho.
     userDto.cadastroBloqueado = userDto.profiles.includes(Profile.Student);
     return userDto;
   }

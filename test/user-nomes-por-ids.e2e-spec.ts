@@ -48,13 +48,8 @@ describe('UserService#findNomesPorIds (e2e)', () => {
   };
 
   it('devolve o apelido de cada id e ignora id desconhecido', async () => {
-    const ana = await criar({ firstName: 'Ana', lastName: 'Souza' });
-    const bia = await criar({ firstName: 'Beatriz', lastName: 'Lima' });
-    bia.nickname = 'Bibi';
-    // sem nome preenchido, antes aparecia "null Lima"
-    bia.useSocialName = true;
-    bia.socialName = null;
-    await userRepository.update(bia);
+    const ana = await criar({ nickname: 'Ana' });
+    const bia = await criar({ nickname: 'Bibi' });
 
     const nomes = await userService.findNomesPorIds([
       ana.id,

@@ -169,24 +169,25 @@ describe('GET /user e GET /user/:id — permissão (e2e)', () => {
     beforeAll(async () => {
       tokenAdmin = (await usuario(true)).token;
       maria = await cadastrar({
-        firstName: 'Maria',
+        nickname: 'Maria',
         lastName: `da Silva ${marca}`,
         email: `maria.${marca.toLowerCase()}@x.com`,
       });
       await cadastrar({
+        nickname: 'Carla',
         firstName: 'Carlos',
         socialName: 'Carla',
         lastName: `Souza ${marca}`,
         email: `c.${marca.toLowerCase()}@x.com`,
       });
       joao = await cadastrar({
-        firstName: 'João',
+        nickname: 'João',
         lastName: `Pereira ${marca}`,
         email: `jp.${marca.toLowerCase()}@x.com`,
       });
     }, 60000);
 
-    it('⚠️ só por e-mail (073/07a): nome e nome social não dão match', async () => {
+    it('⚠️ só por e-mail (073/07a): apelido, nome e nome social não dão match', async () => {
       expect((await buscar(`Maria Silva ${marca}`)).emails).toEqual([]);
       expect((await buscar(`Carla ${marca}`)).emails).toEqual([]);
     });

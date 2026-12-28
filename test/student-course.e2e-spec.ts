@@ -5119,7 +5119,7 @@ describe('StudentCourse (e2e)', () => {
     }, 100000);
   });
 
-  describe('"Meu perfil" bloqueado com matrícula ativa (068/07)', () => {
+  describe('"Meu perfil" e a matrícula ativa (068/07, 073/05c)', () => {
     const tokenDe = (userId: string) =>
       jwtService.signAsync({ user: { id: userId } });
     const userDaMatricula = async (studentId: string) =>
@@ -5130,7 +5130,7 @@ describe('StudentCourse (e2e)', () => {
         )
       )[0].id as string;
 
-    it('matriculado: PUT /user → 403, nada muda, e o me diz cadastroBloqueado', async () => {
+    it('matriculado: PUT /user só troca o apelido, e o me diz cadastroBloqueado', async () => {
       const { representative, inscription } = await createPartnerPrepCourse();
       const [studentId] = await matricularEstudantes(
         representative.id,
@@ -5141,15 +5141,13 @@ describe('StudentCourse (e2e)', () => {
       const antes = await userRepository.findOneBy({ id: userId });
       const token = await tokenDe(userId);
 
-      const r = await request(app.getHttpServer())
+      await request(app.getHttpServer())
         .put('/user')
         .set({ Authorization: `Bearer ${token}` })
-        .send({ firstName: 'Outro Nome', useSocialName: false })
-        .expect(403);
-      expect(r.body.message).toBe(
-        'Seus dados cadastrais ficam com o cursinho enquanto a matrícula estiver ativa.',
-      );
+        .send({ nickname: 'Apelido Novo', firstName: 'Outro Nome' })
+        .expect(200);
       const depois = await userRepository.findOneBy({ id: userId });
+      expect(depois.nickname).toBe('Apelido Novo');
       expect(depois.firstName).toBe(antes.firstName);
 
       const { body: me } = await request(app.getHttpServer())
@@ -5172,21 +5170,10 @@ describe('StudentCourse (e2e)', () => {
       expect(comSenhaNova.password).not.toBe(antes.password);
     }, 100000);
 
-    it('sem matrícula ativa (só inscrito): edita como antes e o me diz que não está bloqueado', async () => {
+    it('sem matrícula ativa (só inscrito): o me diz que não está bloqueado', async () => {
       const { inscription } = await createPartnerPrepCourse();
       const { id: studentId } = await createStudent(inscription.id);
-      const userId = await userDaMatricula(studentId);
-      const token = await tokenDe(userId);
-
-      await request(app.getHttpServer())
-        .put('/user')
-        .set({ Authorization: `Bearer ${token}` })
-        .send({ firstName: 'Nome Novo', useSocialName: false })
-        .expect(200);
-      expect((await userRepository.findOneBy({ id: userId })).firstName).toBe(
-        'Nome Novo',
-      );
-
+      const token = await tokenDe(await userDaMatricula(studentId));
       const { body: me } = await request(app.getHttpServer())
         .get('/user/me')
         .set({ Authorization: `Bearer ${token}` })
@@ -5194,7 +5181,7 @@ describe('StudentCourse (e2e)', () => {
       expect(me.cadastroBloqueado).toBe(false);
     }, 100000);
 
-    it('matrícula encerrada: a edição volta', async () => {
+    it('matrícula encerrada: o me deixa de dizer que está bloqueado', async () => {
       const { representative, inscription } = await createPartnerPrepCourse();
       const [studentId] = await matricularEstudantes(
         representative.id,
@@ -5206,11 +5193,11 @@ describe('StudentCourse (e2e)', () => {
         [StatusApplication.EnrollmentClosed, studentId],
       );
       const token = await tokenDe(await userDaMatricula(studentId));
-      await request(app.getHttpServer())
-        .put('/user')
+      const { body: me } = await request(app.getHttpServer())
+        .get('/user/me')
         .set({ Authorization: `Bearer ${token}` })
-        .send({ firstName: 'Nome Novo', useSocialName: false })
         .expect(200);
+      expect(me.cadastroBloqueado).toBe(false);
     }, 100000);
 
     const inscrever = async (

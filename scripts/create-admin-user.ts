@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { DataSource } from 'typeorm';
 import { Role } from '../src/modules/role/role.entity';
-import { apelidoPadrao, NICKNAME_MAX } from '../src/modules/user/nickname';
+import { NICKNAME_MAX, NICKNAME_MIN } from '../src/modules/user/nickname';
 import { gravarPerfis } from '../src/modules/user/perfis';
 import { User } from '../src/modules/user/user.entity';
 
@@ -16,18 +16,18 @@ function parseArgs(argv: string[]): Args {
   const out: Record<string, string> = {};
   for (const a of argv) {
     const m = a.match(/^--([^=]+)=(.*)$/);
-    if (m) out[m[1]] = m[2].trim();
+    // a senha vai como veio: espaço nas pontas faz parte dela
+    if (m) out[m[1]] = m[1] === 'password' ? m[2] : m[2].trim();
   }
-  const nickname =
-    out.nickname ||
-    apelidoPadrao({ firstName: out.firstName, useSocialName: false }) ||
-    '';
+  const nickname = out.nickname || out.firstName;
   const args = { email: out.email, password: out.password, nickname };
   for (const [k, v] of Object.entries(args)) {
     if (!v) throw new Error(`Argumento --${k} é obrigatório`);
   }
-  if (nickname.length > NICKNAME_MAX) {
-    throw new Error(`--nickname tem no máximo ${NICKNAME_MAX} caracteres`);
+  if (nickname.length < NICKNAME_MIN || nickname.length > NICKNAME_MAX) {
+    throw new Error(
+      `--nickname tem de ${NICKNAME_MIN} a ${NICKNAME_MAX} caracteres`,
+    );
   }
   return args;
 }

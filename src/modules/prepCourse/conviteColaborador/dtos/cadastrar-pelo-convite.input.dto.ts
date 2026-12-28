@@ -1,10 +1,5 @@
-import {
-  ApiProperty,
-  IntersectionType,
-  OmitType,
-  PickType,
-} from '@nestjs/swagger';
-import { IsString } from 'class-validator';
+import { ApiProperty, IntersectionType, PickType } from '@nestjs/swagger';
+import { IsOptional, IsString } from 'class-validator';
 import { CreateUserDtoInput } from 'src/modules/user/dto/create.dto.input';
 import { CadastroPeloGoogleDtoInput } from 'src/modules/user/google/cadastro-pelo-google.dto.input';
 import { CollaboratorPersonalDataDtoInput } from '../../collaborator/dtos/collaborator-personal-data.dto.input';
@@ -17,14 +12,20 @@ class DadosDoColaborador extends PickType(CollaboratorPersonalDataDtoInput, [
   'firstName',
   'lastName',
   'phone',
-] as const) {}
+] as const) {
+  /** Se vier, é o nome que ele usa. */
+  @IsOptional()
+  @IsString()
+  @ApiProperty({ required: false })
+  socialName?: string;
+}
 
 /**
  * O cadastro normal + os dados do colaborador + o token do convite (card 05 de
- * `convite-de-colaborador`). O nome social, se vier, é o que ele usa.
+ * `convite-de-colaborador`).
  */
 export class CadastrarPeloConviteDtoInput extends IntersectionType(
-  OmitType(CreateUserDtoInput, ['firstName'] as const),
+  CreateUserDtoInput,
   DadosDoColaborador,
 ) {
   @ApiProperty({ description: 'o token do link do email' })
@@ -34,6 +35,6 @@ export class CadastrarPeloConviteDtoInput extends IntersectionType(
 
 /** O 2º passo do Google + os dados do colaborador; o convite vem do cookie. */
 export class CadastrarPeloConviteComGoogleDtoInput extends IntersectionType(
-  OmitType(CadastroPeloGoogleDtoInput, ['firstName'] as const),
+  CadastroPeloGoogleDtoInput,
   DadosDoColaborador,
 ) {}

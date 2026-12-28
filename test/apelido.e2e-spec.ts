@@ -5,24 +5,23 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import { randomUUID } from 'crypto';
 import { AppModule } from 'src/app.module';
-import { UserNickname1798393905686 } from 'src/db/migrations/1798393905686-user_nickname';
+import { UserNicknameRequired1798476112162 } from 'src/db/migrations/1798476112162-user_nickname_required';
 import { ChatService } from 'src/modules/chat/chat.service';
 import { StatusApplication } from 'src/modules/prepCourse/studentCourse/enums/stastusApplication';
 import { StudentCourse } from 'src/modules/prepCourse/studentCourse/student-course.entity';
-import { apelidoPadrao } from 'src/modules/user/nickname';
 import { User } from 'src/modules/user/user.entity';
 import { UserService } from 'src/modules/user/user.service';
 import { EmailService } from 'src/shared/services/email/email.service';
 import { DiscordWebhook } from 'src/shared/services/webhooks/discord';
 import * as request from 'supertest';
-import { DataSource, QueryRunner } from 'typeorm';
+import { DataSource } from 'typeorm';
 import { CreateUserDtoInputFaker } from './faker/create-user.dto.input.faker';
 import { createNestAppTest } from './utils/createNestAppTest';
 
 jest.mock('src/shared/services/email/email.service');
 jest.mock('src/shared/services/webhooks/discord.ts');
 
-describe('Apelido (tickets/073 05a)', () => {
+describe('Apelido (tickets/073)', () => {
   let app: INestApplication;
   let ds: DataSource;
 
@@ -48,14 +47,13 @@ describe('Apelido (tickets/073 05a)', () => {
   const dados = (extra: object = {}) => ({
     ...CreateUserDtoInputFaker(),
     email: `${randomUUID()}@teste.com`,
-    socialName: undefined as string | undefined,
     ...extra,
   });
   /** Conta antiga: a nova não guarda o nome (05b). */
   const criar = async (extra: object = {}) => {
     const u = await app
       .get(UserService)
-      .createUser(dados({ firstName: 'Maria', ...extra }));
+      .createUser(dados({ nickname: 'Maria', ...extra }));
     await ds.getRepository(User).update(u.id, { firstName: 'Maria' });
     return Object.assign(u, { firstName: 'Maria' });
   };
@@ -82,15 +80,6 @@ describe('Apelido (tickets/073 05a)', () => {
         await cadastrar(dto).expect(201);
         expect(await apelido(dto.email)).toBe('Mari');
       }
-    }, 30000);
-
-    it('⚠️ client antigo, sem apelido: usa o nome social ou o primeiro nome', async () => {
-      const semSocial = dados({ firstName: 'Maria' });
-      const comSocial = dados({ firstName: 'Maria', socialName: 'João' });
-      await cadastrar(semSocial).expect(201);
-      await cadastrar(comSocial).expect(201);
-      expect(await apelido(semSocial.email)).toBe('Maria');
-      expect(await apelido(comSocial.email)).toBe('João');
     }, 30000);
 
     const minimo = (extra: object = {}) => {
@@ -138,21 +127,26 @@ describe('Apelido (tickets/073 05a)', () => {
     }, 30000);
 
     it.each([
-      ['sem apelido e sem nome', { nickname: undefined }],
+      ['sem apelido', { nickname: undefined }],
+      ['sem apelido, só com o nome', { nickname: undefined, ...PESSOAIS }],
       ['sem aceitar os termos', { lgpd: false }],
       ['sem dizer a idade', { isAtLeast14: undefined }],
+      [
+        'só com o nascimento de adulto',
+        { isAtLeast14: undefined, birthday: '2000-01-01' },
+      ],
       ['caixa dos 14 anos desmarcada', { isAtLeast14: false }],
-      [
-        'caixa desmarcada, mesmo com nascimento de adulto',
-        { isAtLeast14: false, birthday: '2000-01-01' },
-      ],
-      [
-        'client antigo com menos de 14',
-        { isAtLeast14: undefined, birthday: new Date().toISOString() },
-      ],
     ])('%s → 400, sem criar a conta', async (_, extra) => {
       const dto = minimo(extra);
       await cadastrar(dto).expect(400);
+      expect(await ds.getRepository(User).countBy({ email: dto.email })).toBe(
+        0,
+      );
+      // o cadastro feito na inscrição de um cursinho
+      await request(app.getHttpServer())
+        .post(`/student-course/user/${randomUUID()}`)
+        .send(dto)
+        .expect(400);
       expect(await ds.getRepository(User).countBy({ email: dto.email })).toBe(
         0,
       );
@@ -215,32 +209,31 @@ describe('Apelido (tickets/073 05a)', () => {
   }, 30000);
 
   describe('PUT /user', () => {
-    it('troca só o apelido; vazio ou longo → 400', async () => {
+    it('troca o apelido; igual ao atual → 304', async () => {
       const u = await criar();
       expect((await put(u.id, { nickname: ' Mari ' })).status).toBe(200);
-      expect(await ler(u.id)).toMatchObject({
-        nickname: 'Mari',
-        firstName: 'Maria',
-      });
-      expect((await put(u.id, { nickname: ' ' })).status).toBe(400);
-      expect((await put(u.id, { nickname: 'a'.repeat(31) })).status).toBe(400);
-    }, 30000);
-
-    it('⚠️ client antigo troca o nome: o apelido que veio do nome acompanha', async () => {
-      const u = await criar();
-      await put(u.id, { firstName: 'Bia', useSocialName: false });
-      expect((await ler(u.id)).nickname).toBe('Bia');
-      await put(u.id, { socialName: 'Leo', useSocialName: true });
-      expect((await ler(u.id)).nickname).toBe('Leo');
-    }, 30000);
-
-    it('o apelido escolhido não muda com o nome', async () => {
-      const u = await criar({ nickname: 'Mari' });
-      await put(u.id, { firstName: 'Bia', useSocialName: false });
       expect((await ler(u.id)).nickname).toBe('Mari');
+      expect((await put(u.id, { nickname: 'Mari' })).status).toBe(304);
     }, 30000);
 
-    it('com matrícula ativa: só o apelido passa', async () => {
+    it.each([
+      ['sem apelido', { firstName: 'Bia' }],
+      ['só espaços', { nickname: ' ' }],
+      ['mais de 30', { nickname: 'a'.repeat(31) }],
+    ])(
+      '%s → 400, nada muda',
+      async (_, corpo) => {
+        const u = await criar();
+        expect((await put(u.id, corpo)).status).toBe(400);
+        expect(await ler(u.id)).toMatchObject({
+          nickname: 'Maria',
+          firstName: 'Maria',
+        });
+      },
+      30000,
+    );
+
+    it('⚠️ com matrícula ativa troca o apelido; os dados pessoais do corpo são descartados', async () => {
       const u = await criar();
       await ds.getRepository(StudentCourse).save({
         userId: u.id,
@@ -251,9 +244,8 @@ describe('Apelido (tickets/073 05a)', () => {
         email: u.email,
         applicationStatus: StatusApplication.Enrolled,
       });
-      expect((await put(u.id, { nickname: 'Mari' })).status).toBe(200);
-      const misto = await put(u.id, { nickname: 'Outra', firstName: 'Bia' });
-      expect(misto.status).toBe(403);
+      const r = await put(u.id, { nickname: 'Mari', firstName: 'Bia' });
+      expect(r.status).toBe(200);
       expect(await ler(u.id)).toMatchObject({
         nickname: 'Mari',
         firstName: 'Maria',
@@ -261,41 +253,50 @@ describe('Apelido (tickets/073 05a)', () => {
     }, 30000);
   });
 
-  it('valor inicial da migration: mesma regra da api, sem trocar o já escolhido', async () => {
-    const casos = [
-      { firstName: 'Maria' },
-      { firstName: '  Ana  ' },
-      { firstName: 'Maria', socialName: 'João', useSocialName: true },
-      { firstName: 'Maria', socialName: 'João', useSocialName: false },
-      { firstName: 'Maria', socialName: '  ', useSocialName: true },
-      { firstName: 'Maria', socialName: null, useSocialName: true },
-      { firstName: 'É'.repeat(40) },
-      { firstName: `${'a'.repeat(29)} bc` },
+  it('⚠️ migration: preenche quem está sem apelido, não troca o escolhido, e a coluna fica obrigatória', async () => {
+    const casos: [object, string][] = [
+      [{ firstName: 'Maria' }, 'Maria'],
+      [{ firstName: '  Ana  ' }, 'Ana'],
+      [{ firstName: 'Maria', socialName: 'João', useSocialName: true }, 'João'],
+      [
+        { firstName: 'Maria', socialName: 'João', useSocialName: false },
+        'Maria',
+      ],
+      [{ firstName: 'Maria', socialName: '  ', useSocialName: true }, 'Maria'],
+      [{ firstName: 'Maria', socialName: null, useSocialName: true }, 'Maria'],
+      [{ firstName: 'É'.repeat(40) }, 'É'.repeat(30)],
+      [{ firstName: `${'a'.repeat(29)} bc` }, 'a'.repeat(29)],
+      [{ firstName: null }, 'Usuário'],
+      [{ firstName: '  ', nickname: '' }, 'Usuário'],
     ];
+    const migration = new UserNicknameRequired1798476112162();
+    const qr = ds.createQueryRunner();
     const ids: string[] = [];
-    for (const caso of casos) {
-      const { id } = await criar();
-      await ds
-        .getRepository(User)
-        .update(id, { useSocialName: false, ...caso, nickname: null });
-      ids.push(id);
+    let escolhido: User;
+    try {
+      await migration.down(qr);
+      for (const [caso] of casos) {
+        const { id } = await criar();
+        await ds.getRepository(User).update(id, {
+          useSocialName: false,
+          nickname: null,
+          ...caso,
+        });
+        ids.push(id);
+      }
+      escolhido = await criar({ nickname: 'Mari' });
+    } finally {
+      await migration.up(qr);
+      await qr.release();
     }
-    const escolhido = await criar({ nickname: 'Mari' });
 
-    const sqls: string[] = [];
-    await new UserNickname1798393905686().up({
-      query: async (sql: string) => sqls.push(sql),
-    } as unknown as QueryRunner);
-    const preencher = sqls.find((s) => s.startsWith('UPDATE'));
-    await ds.query(preencher);
-    await ds.query(preencher); // idempotente
-
-    for (const [i, id] of ids.entries()) {
-      const u = await ler(id);
-      expect([i, u.nickname]).toEqual([i, apelidoPadrao(u)]);
-      expect(u.nickname).toBeTruthy();
-    }
-    expect((await ler(ids[2])).nickname).toBe('João');
+    const apelidos = await Promise.all(
+      ids.map(async (id) => (await ler(id)).nickname),
+    );
+    expect(apelidos).toEqual(casos.map(([, esperado]) => esperado));
     expect((await ler(escolhido.id)).nickname).toBe('Mari');
+    await expect(
+      ds.getRepository(User).update(escolhido.id, { nickname: null }),
+    ).rejects.toThrow(/nickname/);
   }, 60000);
 });

@@ -64,9 +64,9 @@ describe('Corpo validado nas rotas que gravam (e2e)', () => {
   async function usuario() {
     const id = randomUUID();
     await db.query(
-      `INSERT INTO users (id, email, firstName, lastName, gender, birthday,
+      `INSERT INTO users (id, email, nickname, firstName, lastName, gender, birthday,
          phone, state, city, lgpd)
-       VALUES (?, ?, 'Ana', 'Teste', 0, '2000-01-01', '11', 'SP', 'SP', 1)`,
+       VALUES (?, ?, 'Ana', 'Ana', 'Teste', 0, '2000-01-01', '11', 'SP', 'SP', 1)`,
       [id, `${id}@teste.com`],
     );
     return id;
@@ -274,12 +274,7 @@ describe('Corpo validado nas rotas que gravam (e2e)', () => {
     };
 
     it.each([
-      [
-        'put',
-        '/user',
-        ['firstName', 'lastName', 'phone', 'state', 'city', 'about'],
-        { useSocialName: false },
-      ],
+      ['put', '/user', ['nickname'], {}],
       ['patch', '/class', ['description'], { id: 'x' }],
       ['patch', '/inscription-course', ['description'], { id: 'x' }],
       ['post', '/student-course', ['whatsapp'], {}],
@@ -332,8 +327,6 @@ describe('Corpo validado nas rotas que gravam (e2e)', () => {
     });
 
     it('o que a tela envia vazio continua valendo', async () => {
-      const perfil = { firstName: 'Bia', about: null, useSocialName: false };
-      expect((await enviar('put', '/user', perfil)).status).toBe(200);
       const datas = { startDate: '2026-01-10', endDate: '2099-01-10' };
       await db.query(
         'UPDATE inscription_course SET end_date = ? WHERE id = ?',

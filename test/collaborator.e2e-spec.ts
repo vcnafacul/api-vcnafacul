@@ -61,6 +61,7 @@ describe('Collaborator admin photo upload (e2e)', () => {
     const user = userRepo.create({
       email: `collab-${Date.now()}-${Math.random()}@example.com`,
       password: 'irrelevant',
+      nickname: 'Collab',
       firstName: 'Collab',
       lastName: 'Tester',
       phone: '0000',
