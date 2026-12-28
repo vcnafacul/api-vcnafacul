@@ -18,6 +18,7 @@ import { UserRepository } from 'src/modules/user/user.repository';
 import { ConversationMetadata, SenderType } from './chat.types';
 import { OpenConversationDto } from './dtos/open-conversation.dto';
 import { FirebaseService } from 'src/shared/modules/firebase/firebase.service';
+import { LIMITE_TITULO } from 'src/modules/push/push.regras';
 import { PushService } from 'src/modules/push/push.service';
 import {
   tem,
@@ -36,9 +37,9 @@ export const INTERVALO_PUSH_DO_CHAT_MS = 10 * 60 * 1000;
 const TRECHO_DO_PUSH = 120;
 
 /** O começo da mensagem no corpo do push (cabe na notificação). */
-const trechoDoPush = (content: string) =>
-  content.length > TRECHO_DO_PUSH
-    ? `${content.slice(0, TRECHO_DO_PUSH - 1).trimEnd()}…`
+const trechoDoPush = (content: string, limite = TRECHO_DO_PUSH) =>
+  content.length > limite
+    ? `${content.slice(0, limite - 1).trimEnd()}…`
     : content;
 
 /**
@@ -613,9 +614,12 @@ export class ChatService {
     const tela = doCursinho ? 'suporte-cursinho' : 'suporte';
     await this.push.sendToUsers(destinatarios, {
       // conversa anterior ao 073/12 não tem o e-mail
-      title:
+      // cortado: acima do limite o push inteiro é recusado
+      title: trechoDoPush(
         [conv.userName, conv.userEmail].filter(Boolean).join(' · ') ||
-        'Mensagem no suporte',
+          'Mensagem no suporte',
+        LIMITE_TITULO,
+      ),
       body: trechoDoPush(content),
       url: `/dashboard/${tela}?conversa=${encodeURIComponent(conversationId)}`,
       tag: `chat-suporte-${conversationId}`,

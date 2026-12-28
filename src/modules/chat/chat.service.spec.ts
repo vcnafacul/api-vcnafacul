@@ -1,3 +1,4 @@
+import { validarPayload } from 'src/modules/push/push.regras';
 import { NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { InscriptionCourseRepository } from 'src/modules/prepCourse/InscriptionCourse/inscription-course.repository';
 import { StudentCourseRepository } from 'src/modules/prepCourse/studentCourse/student-course.repository';
@@ -1401,6 +1402,15 @@ describe('ChatService', () => {
         'Ana Souza · ana@x.com',
         'Ana Souza',
       ]);
+    });
+
+    it('⚠️ e-mail longo: o título é cortado e o push não é recusado', async () => {
+      conversa({ userEmail: `${'a'.repeat(120)}@x.com` });
+      await estudanteEnvia();
+      await esperar();
+      const [, payload] = mockPush.sendToUsers.mock.calls[0];
+      expect(() => validarPayload(payload, 'https://x.com')).not.toThrow();
+      expect(payload.title).toHaveLength(100);
     });
 
     it('ninguém leu e o último aviso foi há 1 min → sem push novo', async () => {
