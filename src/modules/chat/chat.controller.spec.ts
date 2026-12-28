@@ -54,7 +54,7 @@ async function openConversationLogic(
   }
   return chatService.openConversation(
     user.id,
-    user.socialName ?? user.name ?? '',
+    { userName: user.socialName ?? user.name ?? '', userEmail: 'e' },
     body.metadata,
   );
 }
@@ -151,7 +151,11 @@ describe('ChatController.openConversation (contract)', () => {
     );
 
     expect(resolveActorType).toHaveBeenCalledWith('u1');
-    expect(openConversation).toHaveBeenCalledWith('u1', 'João', body.metadata);
+    expect(openConversation).toHaveBeenCalledWith(
+      'u1',
+      { userName: 'João', userEmail: 'e' },
+      body.metadata,
+    );
     expect(res).toEqual({ id: 'c1' });
   });
 
@@ -170,7 +174,7 @@ describe('ChatController.openConversation (contract)', () => {
 
     expect(openConversation).toHaveBeenCalledWith(
       'u1',
-      'Aninha',
+      { userName: 'Aninha', userEmail: 'e' },
       body.metadata,
     );
   });

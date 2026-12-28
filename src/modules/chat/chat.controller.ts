@@ -64,15 +64,14 @@ export class ChatController {
   ): Promise<{ id: string }> {
     const user = getReqUser(req);
     if (!user?.id) throw new ForbiddenException();
-    const { actorType, displayName } = await this.chatService.resolveActor(
-      user.id,
-    );
+    const { actorType, displayName, email } =
+      await this.chatService.resolveActor(user.id);
     if (actorType !== 'student') {
       throw new ForbiddenException('Apenas estudantes abrem conversas');
     }
     return this.chatService.openConversation(
       user.id,
-      displayName,
+      { userName: displayName, userEmail: email },
       body.metadata,
       {
         inscriptionCourseId: body.inscriptionCourseId,

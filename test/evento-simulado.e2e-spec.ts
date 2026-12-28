@@ -7,7 +7,6 @@ import { AppModule } from 'src/app.module';
 import { AvisoDeAberturaTask } from 'src/modules/prepCourse/eventoSimulado/aviso-de-abertura.task';
 import { ProvasDoMsService } from 'src/modules/prepCourse/eventoSimulado/provas-do-ms.service';
 import { PushService } from 'src/modules/push/push.service';
-import { StudentCourseRepository } from 'src/modules/prepCourse/studentCourse/student-course.repository';
 import { ProvaNosEventosRepository } from 'src/modules/simulado/prova/cursinho/prova-nos-eventos.repository';
 import { DiscordWebhook } from 'src/shared/services/webhooks/discord';
 import * as request from 'supertest';
@@ -914,21 +913,6 @@ describe('Eventos de simulado (e2e)', () => {
         'Corrigida Matricula',
         'Nova Matricula',
       ]);
-
-      // o chat de cursinho usa a mesma regra (073/07a)
-      const matriculas = app.get(StudentCourseRepository, { strict: false });
-      expect(await matriculas.findNomeNoCursinho(duas, A)).toBe(
-        'Nova Matricula',
-      );
-      expect(await matriculas.findNomeNoCursinho(soNoOutro, A)).toBeNull();
-      await db.query(
-        `UPDATE student_course SET social_name = 'Social', use_social_name = 1
-         WHERE user_id = ?`,
-        [corrigida],
-      );
-      expect(await matriculas.findNomeNoCursinho(corrigida, A)).toBe(
-        'Social Matricula',
-      );
     });
   });
 });

@@ -6,6 +6,7 @@ import { ThrottlerGuard } from '@nestjs/throttler';
 import { randomUUID } from 'crypto';
 import { AppModule } from 'src/app.module';
 import { UserNickname1798393905686 } from 'src/db/migrations/1798393905686-user_nickname';
+import { ChatService } from 'src/modules/chat/chat.service';
 import { StatusApplication } from 'src/modules/prepCourse/studentCourse/enums/stastusApplication';
 import { StudentCourse } from 'src/modules/prepCourse/studentCourse/student-course.entity';
 import { apelidoPadrao } from 'src/modules/user/nickname';
@@ -103,6 +104,30 @@ describe('Apelido (tickets/073 05a)', () => {
     await app.get(UserService).forgotPassword(u.email);
     expect(enviar).toHaveBeenCalledWith('Mari', u.email, expect.any(String));
     enviar.mockRestore();
+  }, 30000);
+
+  it('a conversa do chat abre com o apelido e o e-mail da conta (12a)', async () => {
+    const u = await criar({ nickname: 'Mari' });
+    const abrir = jest
+      .spyOn(app.get(ChatService, { strict: false }), 'openConversation')
+      .mockResolvedValue({ id: 'c1' });
+    const { access_token } = await app.get(UserService).emitirSessao(u);
+    const metadata = {
+      page: '/x',
+      userAgent: 'UA',
+      device: 'desktop',
+      browser: 'chrome',
+    };
+    await request(app.getHttpServer())
+      .post('/chat/conversation/open')
+      .set({ Authorization: `Bearer ${access_token}` })
+      .send({ metadata })
+      .expect(201);
+    expect(abrir.mock.calls[0].slice(0, 2)).toEqual([
+      u.id,
+      { userName: 'Mari', userEmail: u.email },
+    ]);
+    abrir.mockRestore();
   }, 30000);
 
   it('o token e o /user/me levam o apelido', async () => {
