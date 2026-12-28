@@ -96,8 +96,8 @@ describe('Alerta de risco de evasão (e2e)', () => {
     ids.roles.push(roleId);
     const userId = randomUUID();
     await db.query(
-      `INSERT INTO users (id, email, firstName, lastName, gender, birthday, phone, state, city, lgpd)
-       VALUES (?, ?, 'Ana', 'Teste', 0, '2000-01-01', '11', 'SP', 'SP', 1)`,
+      `INSERT INTO users (id, email, nickname, firstName, lastName, gender, birthday, phone, state, city, lgpd)
+       VALUES (?, ?, 'Ana', 'Ana', 'Teste', 0, '2000-01-01', '11', 'SP', 'SP', 1)`,
       [userId, `${userId}@teste.com`],
     );
     // tickets/066: o perfil mora na users_roles

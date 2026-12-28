@@ -153,15 +153,10 @@ describe('Dados pessoais do colaborador (e2e)', () => {
     const user = await novoUsuario();
     await novoCursinho(user.id);
 
-    const r = await editarPerfil(user.id, {
-      firstName: 'Novo',
-      phone: '11900001111',
-      socialName: 'Nina',
-      useSocialName: true,
-    });
+    const r = await editarPerfil(user.id, { nickname: 'Novo' });
 
     expect(r.status).toBe(200);
-    expect((await userRepository.findOneBy({ id: user.id })).firstName).toBe(
+    expect((await userRepository.findOneBy({ id: user.id })).nickname).toBe(
       'Novo',
     );
     expect(await dadosDe(user.id)).toEqual([daConta(user)]);

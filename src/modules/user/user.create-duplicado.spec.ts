@@ -1,6 +1,5 @@
 import { HttpException, HttpStatus } from '@nestjs/common';
 import { UserService } from './user.service';
-import { Gender } from './enum/gender';
 
 /**
  * O email repetido comum já é barrado antes, pelo `@EmailUnique` do DTO (400).
@@ -16,13 +15,8 @@ describe('UserService.createUser — email duplicado no banco', () => {
     email: 'maria@x.com',
     password: '12345678',
     password_confirmation: '12345678',
-    firstName: 'Maria',
-    lastName: 'Silva',
-    phone: '11999999999',
-    gender: Gender.Female,
-    birthday: new Date('2000-01-01'),
-    state: 'SP',
-    city: 'São Paulo',
+    nickname: 'Maria',
+    isAtLeast14: true,
     lgpd: true,
   };
 

@@ -66,6 +66,7 @@ describe('News destaque mutex (e2e)', () => {
     const user = userRepo.create({
       email: `news-test-${Date.now()}@example.com`,
       password: 'irrelevant',
+      nickname: 'News',
       firstName: 'News',
       lastName: 'Tester',
       phone: '0000',

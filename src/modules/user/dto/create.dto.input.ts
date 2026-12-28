@@ -2,10 +2,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   Equals,
-  IsBoolean,
-  IsDateString,
   IsEmail,
-  IsOptional,
   IsString,
   MaxLength,
   MinLength,
@@ -32,18 +29,13 @@ export class CreateUserDtoInput {
   @ApiProperty()
   password_confirmation: string;
 
-  /** Sem ele, a api usa o nome social ou o primeiro nome (até o 05c). */
+  /** Como a plataforma chama a pessoa; pode repetir. */
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
-  @IsOptional()
   @IsString()
   @MinLength(NICKNAME_MIN)
   @MaxLength(NICKNAME_MAX)
-  @ApiProperty({
-    required: false,
-    minLength: NICKNAME_MIN,
-    maxLength: NICKNAME_MAX,
-  })
-  nickname?: string;
+  @ApiProperty({ minLength: NICKNAME_MIN, maxLength: NICKNAME_MAX })
+  nickname: string;
 
   /** Decisão de 2026-09-25: a conta só nasce com o aceite. */
   @Equals(true, {
@@ -53,27 +45,9 @@ export class CreateUserDtoInput {
   lgpd: boolean;
 
   /** A caixa "tenho 14 anos ou mais"; não é gravada. */
-  @IsOptional()
-  @IsBoolean()
-  @ApiProperty({ required: false })
-  isAtLeast14?: boolean;
-
-  /**
-   * ⚠️ Daqui para baixo, só o client antigo manda (saem no 05c). **Não são
-   * gravados**: o nome vira apelido e o nascimento confere os 14 anos.
-   */
-  @IsOptional()
-  @IsString()
-  @ApiProperty({ required: false, deprecated: true })
-  firstName?: string;
-
-  @IsOptional()
-  @IsString()
-  @ApiProperty({ required: false, deprecated: true })
-  socialName?: string;
-
-  @IsOptional()
-  @IsDateString()
-  @ApiProperty({ required: false, deprecated: true })
-  birthday?: Date;
+  @Equals(true, {
+    message: 'Você deve ter no mínimo 14 anos para se cadastrar',
+  })
+  @ApiProperty()
+  isAtLeast14: boolean;
 }

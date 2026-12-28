@@ -193,15 +193,12 @@ describe('Login com Google (e2e)', () => {
 
   describe('cadastro pelo Google (card 02)', () => {
     const segundoPasso = () => ({
-      firstName: 'Ana Maria',
-      lastName: 'Souza',
-      socialName: 'Aninha',
-      phone: '(11) 99999-0000',
-      gender: 2,
-      birthday: '2000-05-10',
-      state: 'SP',
-      city: 'São Paulo',
+      nickname: 'Aninha',
+      isAtLeast14: true,
       lgpd: true,
+      // a mais: a conta não guarda
+      firstName: 'Ana Maria',
+      phone: '(11) 99999-0000',
     });
 
     /** Volta do Google sem conta: devolve o cookie do cadastro pendente. */
@@ -330,8 +327,8 @@ describe('Login com Google (e2e)', () => {
 
     it.each([
       ['sem aceite da LGPD', { lgpd: false }],
-      ['menor de 14 anos', { birthday: new Date().toISOString() }],
-      ['sem apelido nem nome', { firstName: '   ', socialName: '' }],
+      ['sem marcar os 14 anos', { isAtLeast14: false }],
+      ['sem apelido, só com o nome', { nickname: undefined }],
     ])('%s: recusa', async (_, campo) => {
       const { perfil, cookie } = await semConta();
       await request(app.getHttpServer())
@@ -342,18 +339,6 @@ describe('Login com Google (e2e)', () => {
       expect(
         await userRepository.findOneBy({ email: perfil.email }),
       ).toBeNull();
-    });
-
-    it('client novo: só apelido, termos e 14 anos (073/05b)', async () => {
-      const { perfil, cookie } = await semConta();
-      await request(app.getHttpServer())
-        .post('/user/auth/google/cadastro')
-        .set('Cookie', cookie)
-        .send({ nickname: 'Mari', lgpd: true, isAtLeast14: true })
-        .expect(201);
-      expect(
-        await userRepository.findOneBy({ email: perfil.email }),
-      ).toMatchObject({ nickname: 'Mari', firstName: null });
     });
 
     it('o email ganhou conta no meio do caminho: 409', async () => {
