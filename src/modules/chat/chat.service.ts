@@ -256,10 +256,14 @@ export class ChatService {
    * Abre uma nova conversa de suporte para o estudante OU retorna a aberta
    * existente. Se a última conversa do usuário foi fechada há menos de 15min,
    * lança 429 com `retryAfterSeconds` (cooldown anti-abuso).
+   *
+   * A conversa é do **usuário**, não do estudante: quem escreve pode nem ter
+   * inscrição no cursinho. Por isso leva apelido e e-mail da conta, e nada da
+   * matrícula (tickets/073 12).
    */
   async openConversation(
     userId: string,
-    userName: string,
+    { userName, userEmail }: { userName: string; userEmail: string },
     metadata: ConversationMetadata,
     context?: Pick<
       OpenConversationDto,
@@ -322,7 +326,8 @@ export class ChatService {
     // Aceitável MVP — Fase 2 pode considerar refresh ou query a cada listener tick.
     const created = await convs.add({
       userId,
-      userName: await this.nomeDoEstudante(userId, partnerPrepId, userName),
+      userName,
+      userEmail,
       status: 'open',
       createdAt: now,
       lastMessageAt: now,
@@ -387,7 +392,6 @@ export class ChatService {
       );
     }
 
-    // conversa do projeto: apelido (tickets/073 07a)
     const displayName = target.nickname ?? '';
 
     const db = this.firebase.firestore();
@@ -424,6 +428,7 @@ export class ChatService {
         tx.set(convRef, {
           userId: targetUserId,
           userName: displayName,
+          userEmail: target.email,
           status: 'open',
           initiatedBy: 'support',
           // ⚠️ Explícito: no Firestore, `where('partnerPrepId', '==', null)`
@@ -516,15 +521,6 @@ export class ChatService {
       throw new BadRequestException('Conversa fechada');
     }
 
-    const senderName =
-      input.senderType === 'student'
-        ? await this.nomeDoEstudante(
-            input.senderId,
-            conv.partnerPrepId,
-            input.senderName,
-          )
-        : input.senderName;
-
     const messageRef = db.collection('messages').doc();
     const now = admin.firestore.Timestamp.now();
     const expiresAt = admin.firestore.Timestamp.fromMillis(
@@ -548,7 +544,7 @@ export class ChatService {
         // (ver spec seção 4.5).
         conversationUserId: conv.userId,
         senderId: input.senderId,
-        senderName,
+        senderName: input.senderName,
         senderType: input.senderType,
         content,
         createdAt: now,
@@ -602,7 +598,7 @@ export class ChatService {
    */
   private async avisarSuporte(
     conversationId: string,
-    // userId, userName, partnerPrepId do documento da conversa.
+    // userId, userName, userEmail, partnerPrepId do documento da conversa.
     conv: admin.firestore.DocumentData,
     content: string,
   ): Promise<void> {
@@ -616,7 +612,10 @@ export class ChatService {
 
     const tela = doCursinho ? 'suporte-cursinho' : 'suporte';
     await this.push.sendToUsers(destinatarios, {
-      title: conv.userName || 'Mensagem no suporte',
+      // conversa anterior ao 073/12 não tem o e-mail
+      title:
+        [conv.userName, conv.userEmail].filter(Boolean).join(' · ') ||
+        'Mensagem no suporte',
       body: trechoDoPush(content),
       url: `/dashboard/${tela}?conversa=${encodeURIComponent(conversationId)}`,
       tag: `chat-suporte-${conversationId}`,
@@ -765,7 +764,7 @@ export class ChatService {
    */
   async resolveActor(
     userId: string,
-  ): Promise<{ actorType: SenderType; displayName: string }> {
+  ): Promise<{ actorType: SenderType; displayName: string; email: string }> {
     const user = await this.userRepository.findOneBy({ id: userId });
     // tickets/066 03: sem perfil não é "não autenticado" — é estudante
     // (na fase 2 o aluno não tem perfil). Só recusa quem não existe.
@@ -777,32 +776,17 @@ export class ChatService {
       tem(user.roles, Permissions.partnerPrepSupportAgent)
         ? 'support'
         : 'student';
-    return { actorType, displayName: user.nickname ?? '' };
-  }
-
-  /**
-   * Como o estudante aparece na conversa (tickets/073 07a): na de um cursinho,
-   * com o nome da matrícula nele; na do projeto, ou sem matrícula lá, com o
-   * apelido.
-   */
-  private async nomeDoEstudante(
-    userId: string,
-    partnerPrepId: string | null | undefined,
-    apelido: string,
-  ): Promise<string> {
-    if (!partnerPrepId) return apelido;
-    return (
-      (await this.studentCourseRepository.findNomeNoCursinho(
-        userId,
-        partnerPrepId,
-      )) ?? apelido
-    );
+    return {
+      actorType,
+      displayName: user.nickname ?? '',
+      email: user.email,
+    };
   }
 
   /**
    * Retorna o nome do remetente com contexto entre parênteses para mensagens
    * de suporte: "Nome (Suporte Você na Facul)" ou "Nome (Nome do Cursinho)".
-   * Estudantes recebem só o apelido (ver `nomeDoEstudante`).
+   * Estudantes recebem só o apelido.
    */
   private async buildSenderName(
     userId: string,
