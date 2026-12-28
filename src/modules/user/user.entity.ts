@@ -31,11 +31,15 @@ export class User extends BaseEntity {
   @Column({ type: 'varchar', length: NICKNAME_MAX, nullable: true })
   public nickname?: string | null;
 
-  @Column()
-  public firstName: string;
+  /**
+   * ⚠️ tickets/073 05b: daqui até `about`, vazio em conta nova. Nome, telefone e
+   * endereço são da matrícula ou do colaborador; as colunas saem no 09.
+   */
+  @Column({ nullable: true })
+  public firstName?: string;
 
-  @Column()
-  public lastName: string;
+  @Column({ nullable: true })
+  public lastName?: string;
 
   @Column({ nullable: true })
   public socialName?: string;
@@ -43,14 +47,14 @@ export class User extends BaseEntity {
   @Column({ default: false })
   public useSocialName: boolean;
 
-  @Column()
-  public phone: string;
+  @Column({ nullable: true })
+  public phone?: string;
 
-  @Column()
-  public gender: Gender;
+  @Column({ nullable: true })
+  public gender?: Gender;
 
-  @Column()
-  public birthday: Date;
+  @Column({ nullable: true })
+  public birthday?: Date;
 
   @Column({ nullable: true })
   public street?: string;
@@ -67,11 +71,11 @@ export class User extends BaseEntity {
   @Column({ nullable: true })
   public neighborhood?: string;
 
-  @Column()
-  public state: string;
+  @Column({ nullable: true })
+  public state?: string;
 
-  @Column()
-  public city: string;
+  @Column({ nullable: true })
+  public city?: string;
 
   @Column({ nullable: true })
   public about?: string;

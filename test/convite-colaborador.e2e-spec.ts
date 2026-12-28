@@ -145,19 +145,22 @@ describe('Convite de colaborador (e2e)', () => {
       .send({ email, roleIds: [roleId] });
 
   /** tickets/074 01: o colaborador nasce com nome e telefone próprios. */
-  const esperarDadosDaConta = async (userId: string) => {
+  /** Nome e telefone vão para o colaborador; a conta fica sem (073/05b). */
+  const esperarDadosSoNoColaborador = async (
+    userId: string,
+    dados: { firstName: string; lastName: string; phone: string },
+  ) => {
     const [linha] = await dataSource.query(
-      `SELECT c.first_name = u.firstName AND c.last_name = u.lastName
-          AND c.phone = u.phone AND c.social_name <=> u.socialName
-          AND c.use_social_name = u.useSocialName AS iguais
+      `SELECT c.first_name AS firstName, c.last_name AS lastName, c.phone,
+              COALESCE(u.firstName, u.lastName, u.phone, u.socialName, u.gender,
+                       u.birthday, u.state, u.city) AS naConta
          FROM collaborators c JOIN users u ON u.id = c.user_id
         WHERE u.id = ?`,
       [userId],
     );
-    expect(Number(linha.iguais)).toBe(1);
+    expect(linha).toEqual({ ...dados, naConta: null });
   };
 
-  /** Valores literais: a conta e o colaborador não podem errar juntos. */
   const nomeSocialDoColaborador = (userId: string) =>
     dataSource.query(
       'SELECT social_name, use_social_name FROM collaborators WHERE user_id = ?',
@@ -632,7 +635,12 @@ describe('Convite de colaborador (e2e)', () => {
       });
     const cursinho = await partnerPrepCourseService.getByUserId(admin.id);
     expect(colaborador.partnerPrepCourse.id).toBe(cursinho.id);
-    await esperarDadosDaConta(usuario.id);
+    await esperarDadosSoNoColaborador(usuario.id, {
+      firstName: dados.firstName,
+      lastName: dados.lastName,
+      phone: dados.phone,
+    });
+    expect(usuario.nickname).toBe('Nina');
     expect(await nomeSocialDoColaborador(usuario.id)).toEqual([
       { social_name: 'Nina', use_social_name: 1 },
     ]);
@@ -659,8 +667,11 @@ describe('Convite de colaborador (e2e)', () => {
       phone: '(11) 98888-0000',
     }).expect(201);
     const usuario = await userRepository.findOneBy({ email });
-    expect(usuario).toMatchObject({ firstName: 'Ana', phone: '11988880000' });
-    await esperarDadosDaConta(usuario.id);
+    await esperarDadosSoNoColaborador(usuario.id, {
+      firstName: 'Ana',
+      lastName: dados.lastName,
+      phone: '11988880000',
+    });
   }, 30000);
 
   it('⚠️ sem a etapa de confirmar email — entra com a senha na hora', async () => {
@@ -676,6 +687,38 @@ describe('Convite de colaborador (e2e)', () => {
       .post('/user/login')
       .send({ email: dados.email.toLowerCase(), password: dados.password })
       .expect(200);
+  }, 30000);
+
+  it('client novo: apelido e 14 anos na conta, nome no colaborador (073/05b)', async () => {
+    const { dados, tokenDoConvite } = await convidarQuemNaoTemConta();
+    const { email, password, password_confirmation } = dados;
+    const novo = {
+      email,
+      password,
+      password_confirmation,
+      nickname: 'Mari',
+      isAtLeast14: true,
+      lgpd: true,
+      firstName: 'Maria',
+      lastName: 'Lima',
+      phone: '11988880000',
+    };
+    await cadastrar(tokenDoConvite, { ...novo, lastName: undefined }).expect(
+      400,
+    );
+    await cadastrar(tokenDoConvite, novo).expect(201);
+    const usuario = await userRepository.findOneBy({
+      email: email.toLowerCase(),
+    });
+    expect(usuario.nickname).toBe('Mari');
+    await esperarDadosSoNoColaborador(usuario.id, {
+      firstName: 'Maria',
+      lastName: 'Lima',
+      phone: '11988880000',
+    });
+    expect(await nomeSocialDoColaborador(usuario.id)).toEqual([
+      { social_name: null, use_social_name: 0 },
+    ]);
   }, 30000);
 
   it('⚠️ email diferente do convidado: recusa, e a conta NÃO é criada', async () => {
@@ -788,7 +831,11 @@ describe('Convite de colaborador (e2e)', () => {
 
     await cadastrarPeloGoogle(cookie).expect(201);
     const usuario = await userRepository.findOneBy({ email });
-    expect(usuario.phone).toBe('11988880000');
+    await esperarDadosSoNoColaborador(usuario.id, {
+      firstName: 'Bia',
+      lastName: 'Lima',
+      phone: '11988880000',
+    });
   }, 30000);
 
   it('⚠️ Google + convite: conta sem senha, vinculada, colaboradora com a função, logada', async () => {
@@ -822,7 +869,11 @@ describe('Convite de colaborador (e2e)', () => {
       .getRepository('Collaborator')
       .findOne({ where: { user: { id: usuario.id } } });
     expect(colaborador).toBeTruthy();
-    await esperarDadosDaConta(usuario.id);
+    await esperarDadosSoNoColaborador(usuario.id, {
+      firstName: 'Bia',
+      lastName: 'Lima',
+      phone: '11988880000',
+    });
     expect(await nomeSocialDoColaborador(usuario.id)).toEqual([
       { social_name: 'Nina', use_social_name: 1 },
     ]);

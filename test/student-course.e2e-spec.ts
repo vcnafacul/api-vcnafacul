@@ -469,11 +469,11 @@ describe('StudentCourse (e2e)', () => {
       [representative.id],
     );
     expect(linha).toMatchObject({
-      first_name: representative.firstName,
-      last_name: representative.lastName,
-      social_name: representative.socialName ?? null,
-      use_social_name: representative.useSocialName ? 1 : 0,
-      nome_da_conta: representative.firstName,
+      first_name: representative.nickname,
+      last_name: 'Silva',
+      social_name: null,
+      use_social_name: 0,
+      nome_da_conta: null,
     });
   }, 30000);
 
@@ -5068,7 +5068,7 @@ describe('StudentCourse (e2e)', () => {
       );
       // o e-mail não leva quem corrigiu
       expect(JSON.stringify(dados)).not.toContain(representative.id);
-      expect(JSON.stringify(dados)).not.toContain(representative.firstName);
+      expect(JSON.stringify(dados)).not.toContain(representative.nickname);
     }, 100000);
 
     it('falha no e-mail não desfaz a correção e fica registrada (068/06)', async () => {

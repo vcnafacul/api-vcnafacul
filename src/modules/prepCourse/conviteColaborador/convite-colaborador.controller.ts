@@ -24,11 +24,12 @@ import { TrocarFuncaoDoConviteDtoInput } from './dtos/trocar-funcao-convite.inpu
 import { AceitarConviteDtoInput } from './dtos/aceitar-convite.input.dto';
 import { ConvitePorTokenDtoOutput } from './dtos/convite-por-token.output.dto';
 import { JwtAuthGuard } from 'src/shared/guards/jwt-auth.guard';
-import { CadastrarPeloConviteDtoInput } from './dtos/cadastrar-pelo-convite.input.dto';
-import { CreateUserDtoInput } from 'src/modules/user/dto/create.dto.input';
+import {
+  CadastrarPeloConviteComGoogleDtoInput,
+  CadastrarPeloConviteDtoInput,
+} from './dtos/cadastrar-pelo-convite.input.dto';
 import { Throttle } from '@nestjs/throttler';
 import { THROTTLE_CONFIG } from 'src/shared/config/email.config';
-import { CadastroPeloGoogleDtoInput } from 'src/modules/user/google/cadastro-pelo-google.dto.input';
 import { COOKIE_DO_CADASTRO } from 'src/modules/user/google/cadastro-pendente';
 import { OPCOES_DO_COOKIE_DE_REFRESH } from 'src/modules/user/cookie-de-refresh';
 
@@ -122,10 +123,7 @@ export class ConviteColaboradorController {
     @Res() res: Response,
   ) {
     const { token, ...dados } = dto;
-    const sessao = await this.service.cadastrar(
-      token,
-      dados as CreateUserDtoInput,
-    );
+    const sessao = await this.service.cadastrar(token, dados);
     res.cookie('refresh_token', sessao.refresh_token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
@@ -141,7 +139,7 @@ export class ConviteColaboradorController {
   /**
    * Cadastro pelo convite com o Google (card 05 de `login-com-google`): o
    * 2º passo do Google, quando o cadastro pendente veio do botão da página do
-   * convite. Mesmo corpo do `POST user/auth/google/cadastro`.
+   * convite. O corpo do `POST user/auth/google/cadastro` + os dados do colaborador.
    *
    * ⚠️ Se o convite não vale mais, a conta **não** é criada — a tela oferece
    * concluir pelo cadastro do Google sem o convite.
@@ -159,7 +157,7 @@ export class ConviteColaboradorController {
   })
   async cadastrarPeloGoogle(
     @Req() req: Request,
-    @Body() dto: CadastroPeloGoogleDtoInput,
+    @Body() dto: CadastrarPeloConviteComGoogleDtoInput,
     @Res() res: Response,
   ) {
     const sessao = await this.service.cadastrarPeloGoogle(

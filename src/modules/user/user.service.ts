@@ -28,6 +28,7 @@ import { ResetPasswordDtoInput } from './dto/reset-password.dto.input';
 import { SearchUsersDtoInput } from './dto/search-users.dto.input';
 import { SearchUsersDtoOutput } from './dto/search-users.dto.output';
 import { UpdateUserDTOInput } from './dto/update.dto.input';
+import { temIdadeMinima } from './idade-minima';
 import { apelidoPadrao, apelidoVemDoNome } from './nickname';
 import { UserDtoOutput } from './dto/user.dto.output';
 import { UserWithRoleName } from './dto/userWithRoleName';
@@ -39,6 +40,13 @@ import { conferirListaDePerfis, perfisParaSaida } from './perfis';
 import { UserRepository } from './user.repository';
 import { PropositoDoToken } from 'src/shared/auth/token-de-email';
 import { EntityManager } from 'typeorm';
+
+/** O cadastro; sem senha quando vem do Google. */
+type NovaConta = Omit<
+  CreateUserDtoInput,
+  'password' | 'password_confirmation'
+> &
+  Partial<Pick<CreateUserDtoInput, 'password' | 'password_confirmation'>>;
 
 @Injectable()
 export class UserService extends BaseService<User> {
@@ -84,7 +92,7 @@ export class UserService extends BaseService<User> {
    *   `login-com-google`) — nasce vinculada e sem senha.
    */
   async createUser(
-    userDto: CreateUserDtoInput,
+    userDto: NovaConta,
     opcoes: {
       manager?: EntityManager;
       emailConfirmado?: boolean;
@@ -97,27 +105,28 @@ export class UserService extends BaseService<User> {
         throw new HttpException('As senhas não coincidem', HttpStatus.CONFLICT);
       }
 
-      // Validação de idade mínima
-      const birthDate = new Date(userDto.birthday);
-      const today = new Date();
-      const age = today.getFullYear() - birthDate.getFullYear();
-      const monthDiff = today.getMonth() - birthDate.getMonth();
-      const dayDiff = today.getDate() - birthDate.getDate();
-
-      const hasMinAge =
-        age > 14 ||
-        (age === 14 && (monthDiff > 0 || (monthDiff === 0 && dayDiff >= 0)));
-
-      if (!hasMinAge) {
+      if (!temIdadeMinima(userDto)) {
         throw new HttpException(
           'Você deve ter no mínimo 14 anos para se cadastrar',
           HttpStatus.BAD_REQUEST,
         );
       }
 
-      // Criação do usuário
-      const newUser = this.convertDtoToDomain(userDto);
-      if (userDto.socialName) newUser.useSocialName = true;
+      const { email, password, lgpd, firstName, socialName } = userDto;
+      const nickname =
+        userDto.nickname ||
+        apelidoPadrao({ firstName, socialName, useSocialName: true });
+      if (!nickname) {
+        throw new HttpException('Informe o apelido', HttpStatus.BAD_REQUEST);
+      }
+
+      // tickets/073 05b: a conta guarda só isto — campo a campo, e não o DTO
+      const newUser = Object.assign(new User(), {
+        email,
+        password,
+        nickname,
+        lgpd,
+      });
       // `null` = confirmado; o default da coluna (agora) é "aguardando".
       if (opcoes.emailConfirmado) newUser.emailConfirmSended = null;
       if (opcoes.googleId) newUser.googleId = opcoes.googleId;
@@ -532,11 +541,6 @@ export class UserService extends BaseService<User> {
       `aggregateUsersByLastAcess:${groupBy}`,
       async () => await this.userRepository.aggregateUsersByLastAcess(groupBy),
     );
-  }
-
-  private convertDtoToDomain(userDto: CreateUserDtoInput): User {
-    const newUser = new User();
-    return Object.assign(newUser, userDto) as User;
   }
 
   /**

@@ -1,61 +1,35 @@
 import 'dotenv/config';
 import { DataSource } from 'typeorm';
 import { Role } from '../src/modules/role/role.entity';
+import { apelidoPadrao, NICKNAME_MAX } from '../src/modules/user/nickname';
 import { gravarPerfis } from '../src/modules/user/perfis';
 import { User } from '../src/modules/user/user.entity';
-import { Gender } from '../src/modules/user/enum/gender';
 
 interface Args {
   email: string;
   password: string;
-  firstName: string;
-  lastName: string;
-  phone: string;
-  birthday: string;
-  state: string;
-  city: string;
-  gender: Gender;
+  nickname: string;
 }
 
+/** Outros argumentos são ignorados; `--firstName` vale como apelido. */
 function parseArgs(argv: string[]): Args {
-  const out: Partial<Args> = {};
+  const out: Record<string, string> = {};
   for (const a of argv) {
     const m = a.match(/^--([^=]+)=(.*)$/);
-    if (!m) continue;
-    const [, k, v] = m;
-    (out as Record<string, string>)[k] = v;
+    if (m) out[m[1]] = m[2].trim();
   }
-  const required: (keyof Args)[] = [
-    'email',
-    'password',
-    'firstName',
-    'lastName',
-    'phone',
-    'birthday',
-    'state',
-    'city',
-    'gender',
-  ];
-  for (const k of required) {
-    if (!out[k]) {
-      throw new Error(`Argumento --${k} é obrigatório`);
-    }
+  const nickname =
+    out.nickname ||
+    apelidoPadrao({ firstName: out.firstName, useSocialName: false }) ||
+    '';
+  const args = { email: out.email, password: out.password, nickname };
+  for (const [k, v] of Object.entries(args)) {
+    if (!v) throw new Error(`Argumento --${k} é obrigatório`);
   }
-  return { ...(out as Args), gender: parseGender(String(out.gender)) };
-}
-
-/** Aceita o número do enum (`2`) ou o nome (`other`, `Other`). */
-function parseGender(valor: string): Gender {
-  const porNome = Object.entries(Gender).find(
-    ([nome, n]) =>
-      typeof n === 'number' && nome.toLowerCase() === valor.toLowerCase(),
-  );
-  if (porNome) return porNome[1] as Gender;
-  const n = Number(valor);
-  if (Number.isInteger(n) && Gender[n] !== undefined) return n as Gender;
-  throw new Error(
-    `--gender inválido: "${valor}" (use male, female, other ou 0, 1, 2)`,
-  );
+  if (nickname.length > NICKNAME_MAX) {
+    throw new Error(`--nickname tem no máximo ${NICKNAME_MAX} caracteres`);
+  }
+  return args;
 }
 
 async function main() {
@@ -97,13 +71,7 @@ async function main() {
     // ⚠️ Em texto puro: o @BeforeInsert da User gera o hash. Hash aqui virava hash do
     // hash e o login respondia "password invalid".
     user.password = args.password;
-    user.firstName = args.firstName;
-    user.lastName = args.lastName;
-    user.phone = args.phone;
-    user.birthday = new Date(args.birthday);
-    user.state = args.state;
-    user.city = args.city;
-    user.gender = args.gender;
+    user.nickname = args.nickname;
     user.lgpd = true;
     // A coluna tem DEFAULT CURRENT_TIMESTAMP: preenchida, o login responde "waiting email
     // validation" nas primeiras 2h. Nulo = e-mail já confirmado.

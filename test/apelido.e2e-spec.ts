@@ -51,8 +51,14 @@ describe('Apelido (tickets/073 05a)', () => {
     socialName: undefined as string | undefined,
     ...extra,
   });
-  const criar = (extra: object = {}) =>
-    app.get(UserService).createUser(dados({ firstName: 'Maria', ...extra }));
+  /** Conta antiga: a nova não guarda o nome (05b). */
+  const criar = async (extra: object = {}) => {
+    const u = await app
+      .get(UserService)
+      .createUser(dados({ firstName: 'Maria', ...extra }));
+    await ds.getRepository(User).update(u.id, { firstName: 'Maria' });
+    return Object.assign(u, { firstName: 'Maria' });
+  };
   const ler = (id: string) => ds.getRepository(User).findOneBy({ id });
   const put = async (id: string, corpo: object) =>
     request(app.getHttpServer())
@@ -86,6 +92,71 @@ describe('Apelido (tickets/073 05a)', () => {
       expect(await apelido(semSocial.email)).toBe('Maria');
       expect(await apelido(comSocial.email)).toBe('João');
     }, 30000);
+
+    const minimo = (extra: object = {}) => {
+      const { email, password, password_confirmation } = dados();
+      return {
+        email,
+        password,
+        password_confirmation,
+        nickname: 'Mari',
+        lgpd: true,
+        isAtLeast14: true,
+        ...extra,
+      };
+    };
+    const PESSOAIS = {
+      firstName: 'Maria',
+      lastName: 'Silva',
+      socialName: 'João',
+      phone: '11955554444',
+      gender: 2,
+      birthday: '2000-01-01',
+      state: 'SP',
+      city: 'Campinas',
+      about: 'oi',
+    };
+
+    it('mínimo (05b): só apelido, termos e 14 anos cria a conta', async () => {
+      const dto = minimo();
+      await cadastrar(dto).expect(201);
+      expect(await apelido(dto.email)).toBe('Mari');
+    }, 30000);
+
+    it('⚠️ os dados pessoais que vierem no corpo não são gravados (05b)', async () => {
+      const dto = minimo({ ...PESSOAIS, googleId: 'g-1' });
+      await cadastrar(dto).expect(201);
+      const conta = await ds.getRepository(User).findOneBy({
+        email: dto.email,
+      });
+      const vazios = [...Object.keys(PESSOAIS), 'googleId'].map((c) => [
+        c,
+        conta[c],
+      ]);
+      expect(vazios).toEqual(vazios.map(([c]) => [c, null]));
+      expect(conta).toMatchObject({ nickname: 'Mari', useSocialName: false });
+    }, 30000);
+
+    it.each([
+      ['sem apelido e sem nome', { nickname: undefined }],
+      ['sem aceitar os termos', { lgpd: false }],
+      ['sem dizer a idade', { isAtLeast14: undefined }],
+      ['caixa dos 14 anos desmarcada', { isAtLeast14: false }],
+      [
+        'caixa desmarcada, mesmo com nascimento de adulto',
+        { isAtLeast14: false, birthday: '2000-01-01' },
+      ],
+      [
+        'client antigo com menos de 14',
+        { isAtLeast14: undefined, birthday: new Date().toISOString() },
+      ],
+    ])('%s → 400, sem criar a conta', async (_, extra) => {
+      const dto = minimo(extra);
+      await cadastrar(dto).expect(400);
+      expect(await ds.getRepository(User).countBy({ email: dto.email })).toBe(
+        0,
+      );
+    });
 
     it.each([
       ['só espaços', '   '],

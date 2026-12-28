@@ -1,6 +1,5 @@
 import { INestApplication } from '@nestjs/common';
 import { Collaborator } from 'src/modules/prepCourse/collaborator/collaborator.entity';
-import { dadosPessoaisDoUsuario } from 'src/modules/prepCourse/collaborator/dados-pessoais';
 import { PrepCourseDtoOutput } from 'src/modules/prepCourse/partnerPrepCourse/dtos/get-all-prep-course.dto.outoput';
 import { PartnerPrepCourse } from 'src/modules/prepCourse/partnerPrepCourse/partner-prep-course.entity';
 import { PartnerPrepCourseService } from 'src/modules/prepCourse/partnerPrepCourse/partner-prep-course.service';
@@ -27,7 +26,10 @@ export async function criarCursinhoComRepresentante(
       );
     await m.getRepository(Collaborator).save(
       Object.assign(new Collaborator(), {
-        ...dadosPessoaisDoUsuario(user),
+        // a conta não tem nome nem telefone (tickets/073 05b)
+        firstName: user.firstName ?? user.nickname,
+        lastName: user.lastName ?? 'Silva',
+        phone: user.phone ?? '11955554444',
         user,
         partnerPrepCourse: { id: cursinho.id },
         description: REPRESENTATIVE_DESCRIPTION,

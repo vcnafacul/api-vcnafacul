@@ -14,6 +14,10 @@ import { User } from '../../user/user.entity';
 import { UserService } from '../../user/user.service';
 import { chaveDosColaboradoresDoCursinho } from '../collaborator/cache-dos-colaboradores';
 import { CollaboratorRepository } from '../collaborator/collaborator.repository';
+import {
+  CadastrarPeloConviteComGoogleDtoInput,
+  CadastrarPeloConviteDtoInput,
+} from './dtos/cadastrar-pelo-convite.input.dto';
 import { CollaboratorPersonalDataDtoInput } from '../collaborator/dtos/collaborator-personal-data.dto.input';
 import { LogPartner } from '../partnerPrepCourse/log-partner/log-partner.entity';
 import { LogPartnerRepository } from '../partnerPrepCourse/log-partner/log-partner.repository';
@@ -44,9 +48,7 @@ import {
   dadosPessoaisDoUsuario,
   nomeDoColaborador,
 } from '../collaborator/dados-pessoais';
-import { CreateUserDtoInput } from '../../user/dto/create.dto.input';
 import { LoginTokenDTO } from '../../user/dto/login-token.dto.input';
-import { CadastroPeloGoogleDtoInput } from '../../user/google/cadastro-pelo-google.dto.input';
 import { GoogleAuthService } from '../../user/google/google-auth.service';
 import { tem } from 'src/modules/role/permissoes-efetivas';
 import { Permissions } from 'src/modules/role/permissions/permissions';
@@ -421,7 +423,7 @@ export class ConviteColaboradorService {
    */
   async cadastrar(
     token: string,
-    dados: CreateUserDtoInput,
+    dados: Omit<CadastrarPeloConviteDtoInput, 'token'>,
   ): Promise<LoginTokenDTO> {
     const convite = await this.conviteParaCadastro(token, dados.email);
     return this.criarContaEVincular(
@@ -431,6 +433,7 @@ export class ConviteColaboradorService {
           { ...dados, email: convite.email },
           { manager, emailConfirmado: true },
         ),
+      dados,
       'criou a conta pelo convite',
     );
   }
@@ -445,7 +448,7 @@ export class ConviteColaboradorService {
    */
   async cadastrarPeloGoogle(
     tokenDoCadastro: string | undefined,
-    dados: CadastroPeloGoogleDtoInput,
+    dados: CadastrarPeloConviteComGoogleDtoInput,
   ): Promise<LoginTokenDTO> {
     const { perfil, convite: tokenDoConvite } =
       await this.googleAuthService.lerCadastro(tokenDoCadastro);
@@ -463,9 +466,10 @@ export class ConviteColaboradorService {
       convite,
       (manager) =>
         this.userService.createUser(
-          { ...dados, email: convite.email } as CreateUserDtoInput,
+          { ...dados, email: convite.email },
           { manager, emailConfirmado: true, googleId: perfil.googleId },
         ),
+      dados,
       'criou a conta pelo Google, pelo convite,',
     );
   }
@@ -501,20 +505,23 @@ export class ConviteColaboradorService {
   /**
    * ⚠️ **Se o vínculo falha, a conta não é criada** — mesma transação.
    * Criar a conta e deixar o convite pendurado confundiria a pessoa.
+   *
+   * O nome e o telefone vão só para o colaborador (tickets/073 05b).
    */
   private async criarContaEVincular(
     convite: ConviteColaborador,
     criarConta: (manager: EntityManager) => Promise<User>,
+    dados: CadastrarPeloConviteComGoogleDtoInput,
     comoEntrou: string,
   ): Promise<LoginTokenDTO> {
+    const doColaborador = { ...dados, useSocialName: !!dados.socialName };
     let userId: string;
     try {
       await comRetentativaEmDeadlock(() =>
         this.dataSource.transaction(async (manager) => {
           const usuario = await criarConta(manager);
           userId = usuario.id;
-          // conta nova: os dados são os que a pessoa acabou de preencher
-          await this.vincular(manager, convite, usuario.id, usuario);
+          await this.vincular(manager, convite, usuario.id, doColaborador);
         }),
       );
     } catch (erro) {
@@ -525,7 +532,7 @@ export class ConviteColaboradorService {
     const usuario = await this.userService.findOneBy({ id: userId! });
     await this.registrar(
       convite.partnerPrepCourseId,
-      `${nomeDoColaborador(dadosPessoaisDoUsuario(usuario))} (${usuario.email}) ${comoEntrou} e entrou como ${funcoesEmTexto(nomes(funcoesDoConvite(convite)), true)}${sufixoDoRepresentante(convite)}`,
+      `${nomeDoColaborador(dadosPessoaisDoUsuario(doColaborador))} (${usuario.email}) ${comoEntrou} e entrou como ${funcoesEmTexto(nomes(funcoesDoConvite(convite)), true)}${sufixoDoRepresentante(convite)}`,
     );
     return await this.userService.emitirSessao(usuario);
   }

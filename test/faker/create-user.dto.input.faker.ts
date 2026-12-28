@@ -1,8 +1,12 @@
 import { faker } from '@faker-js/faker';
-import { CreateUserDtoInput } from 'src/modules/user/dto/create.dto.input';
 import { Gender } from 'src/modules/user/enum/gender';
 
-export function CreateUserDtoInputFaker(): CreateUserDtoInput {
+/**
+ * O corpo que o client antigo manda: a conta só guarda e-mail, senha e o apelido
+ * que sai do nome (tickets/073 05b); no convite, nome e telefone vão para o
+ * colaborador.
+ */
+export function CreateUserDtoInputFaker() {
   const password = faker.internet.password();
   return {
     email: faker.internet.email(),
