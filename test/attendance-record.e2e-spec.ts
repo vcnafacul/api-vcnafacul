@@ -833,7 +833,7 @@ describe('AttendanceRecord (e2e)', () => {
       expect(body.studentAttendance[0]).toMatchObject({
         observation: {
           text: 'corrigindo chamada',
-          by: `${representative.firstName} ${representative.lastName}`,
+          by: `${representative.nickname} Silva`,
         },
       });
       expect(body.studentAttendance[0].justification).toBeUndefined();

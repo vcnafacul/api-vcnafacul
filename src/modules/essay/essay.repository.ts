@@ -142,6 +142,9 @@ export class EssayRepository extends BaseRepository<Essay> {
       .createQueryBuilder('essay')
       .leftJoinAndSelect('essay.theme', 'theme')
       .leftJoinAndSelect('essay.reviews', 'reviews')
+      // a lista não oferece "Revisar" a quem já revisou (compara o e-mail)
+      .leftJoin('reviews.reviewer', 'reviewer')
+      .addSelect(CAMPOS_DO_REVISOR)
       .innerJoin('essay.studentCourse', 'sc')
       .addSelect(
         [

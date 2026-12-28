@@ -203,14 +203,14 @@ describe('GET /user e GET /user/:id — permissão (e2e)', () => {
       ]);
     });
 
-    it('a linha traz o apelido e, até o 08, o nome antigo', async () => {
+    it('a linha traz o apelido; conta nova não tem nome (073/05b)', async () => {
       const { body } = await request(app.getHttpServer())
         .get(`/user?page=1&limit=10&name=${encodeURIComponent(maria.email)}`)
         .set({ Authorization: `Bearer ${tokenAdmin}` })
         .expect(200);
       expect(body.data[0].user).toMatchObject({
         nickname: 'Maria',
-        firstName: 'Maria',
+        firstName: null,
       });
     });
 
@@ -319,8 +319,8 @@ describe('GET /user e GET /user/:id — permissão (e2e)', () => {
         await repo.save({
           userId: pessoa.id,
           user: { id: pessoa.id },
-          firstName: pessoa.firstName,
-          lastName: pessoa.lastName,
+          firstName: 'Ana',
+          lastName: 'Lima',
           birthday: new Date('2000-01-01'),
           cpf: '00000000000',
           email: pessoa.email,

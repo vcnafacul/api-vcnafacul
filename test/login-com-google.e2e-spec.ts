@@ -259,9 +259,14 @@ describe('Login com Google (e2e)', () => {
       expect(conta).toMatchObject({
         googleId: perfil.googleId,
         emailConfirmSended: null,
-        firstName: 'Ana Maria',
-        socialName: 'Aninha',
-        useSocialName: true,
+        nickname: 'Aninha',
+        // a conta não guarda os dados pessoais (tickets/073 05b)
+        firstName: null,
+        socialName: null,
+        useSocialName: false,
+        phone: null,
+        birthday: null,
+        city: null,
         lgpd: true,
       });
       const [{ password }] = await dataSource.query(
@@ -326,9 +331,7 @@ describe('Login com Google (e2e)', () => {
     it.each([
       ['sem aceite da LGPD', { lgpd: false }],
       ['menor de 14 anos', { birthday: new Date().toISOString() }],
-      ['sem telefone', { phone: '' }],
-      ['telefone sem DDD', { phone: '98888-0000' }],
-      ['nome só com espaços', { firstName: '   ' }],
+      ['sem apelido nem nome', { firstName: '   ', socialName: '' }],
     ])('%s: recusa', async (_, campo) => {
       const { perfil, cookie } = await semConta();
       await request(app.getHttpServer())
@@ -339,6 +342,18 @@ describe('Login com Google (e2e)', () => {
       expect(
         await userRepository.findOneBy({ email: perfil.email }),
       ).toBeNull();
+    });
+
+    it('client novo: só apelido, termos e 14 anos (073/05b)', async () => {
+      const { perfil, cookie } = await semConta();
+      await request(app.getHttpServer())
+        .post('/user/auth/google/cadastro')
+        .set('Cookie', cookie)
+        .send({ nickname: 'Mari', lgpd: true, isAtLeast14: true })
+        .expect(201);
+      expect(
+        await userRepository.findOneBy({ email: perfil.email }),
+      ).toMatchObject({ nickname: 'Mari', firstName: null });
     });
 
     it('o email ganhou conta no meio do caminho: 409', async () => {

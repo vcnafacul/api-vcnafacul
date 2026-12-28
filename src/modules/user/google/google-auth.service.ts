@@ -1,7 +1,6 @@
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { PropositoDoToken } from 'src/shared/auth/token-de-email';
-import { CreateUserDtoInput } from '../dto/create.dto.input';
 import { LoginTokenDTO } from '../dto/login-token.dto.input';
 import { UserRepository } from '../user.repository';
 import { UserService } from '../user.service';
@@ -104,7 +103,7 @@ export class GoogleAuthService {
     let usuario;
     try {
       usuario = await this.userService.createUser(
-        { ...dados, email: perfil.email } as CreateUserDtoInput,
+        { ...dados, email: perfil.email },
         { emailConfirmado: true, googleId: perfil.googleId },
       );
     } catch (erro) {

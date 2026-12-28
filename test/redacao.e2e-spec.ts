@@ -186,6 +186,14 @@ describe('Redação (e2e)', () => {
       respostas.doRevisor.body.reviews[0].reviewer,
       respostas.correcoes.body[0].reviewer,
     ];
+    // as listas levam só quem revisou, para não oferecer "Revisar" de novo
+    const doRevisor = { id: revisor.id, email: revisor.email };
+    [respostas.doCursinho, respostas.porCursinho, respostas.todas].forEach(
+      (r) =>
+        expect(
+          r.body.data.find((e: Essay) => e.id === essay.id).reviews[0].reviewer,
+        ).toEqual(doRevisor),
+    );
     const [{ nome }] = await ds.query(
       `SELECT CONCAT(first_name, ' ', last_name) AS nome
        FROM collaborators WHERE user_id = ?`,
@@ -407,6 +415,10 @@ describe('Redação (e2e)', () => {
       expect((await corrigir(revisor, essayId)).status).toBe(201);
       expect(JSON.stringify(enviados.mock.calls)).toContain(aluno.email);
       expect(JSON.stringify(enviados.mock.calls)).toContain('Bia');
+      // quem corrigiu: o nome de colaborador, e não o apelido (073/07a)
+      expect(enviados.mock.calls[0][1].reviewerName).toBe(
+        `${revisor.nickname} Silva`,
+      );
 
       const lista = await get(revisor, '/essay/my-cursinho');
       expect(lista.body.data[0].user).toMatchObject({

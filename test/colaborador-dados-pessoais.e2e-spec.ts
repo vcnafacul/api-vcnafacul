@@ -90,9 +90,14 @@ describe('Dados pessoais do colaborador (e2e)', () => {
     if (app) await app.close();
   }, 30000);
 
+  /** Conta antiga: com nome e telefone, que a nova não tem (073/05b). */
   const novoUsuario = async () => {
     const dto = CreateUserDtoInputFaker();
     await userService.create(dto);
+    const { firstName, lastName, phone } = dto;
+    await dataSource
+      .getRepository(User)
+      .update({ email: dto.email }, { firstName, lastName, phone });
     return userRepository.findOneBy({ email: dto.email });
   };
 
