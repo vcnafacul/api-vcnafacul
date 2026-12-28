@@ -195,17 +195,31 @@ describe('Apelido (tickets/073)', () => {
     abrir.mockRestore();
   }, 30000);
 
-  it('o token e o /user/me levam o apelido', async () => {
+  it('⚠️ token (login e refresh) e /user/me: só id, e-mail e apelido (073/08)', async () => {
     const u = await criar({ nickname: 'Mari' });
-    const { access_token } = await app.get(UserService).emitirSessao(u);
-    const { user } = app.get(JwtService).decode(access_token) as any;
-    expect(user).toMatchObject({ nickname: 'Mari', firstName: 'Maria' });
+    // conta antiga: as colunas pessoais ainda estão preenchidas
+    expect(u).toMatchObject({ firstName: 'Maria' });
+    const conta = { id: u.id, email: u.email, nickname: 'Mari' };
+    const usuarioDe = (token: string) =>
+      (app.get(JwtService).decode(token) as any).user;
+
+    const { access_token, refresh_token } = await app
+      .get(UserService)
+      .emitirSessao(u);
+    expect(usuarioDe(access_token)).toEqual(conta);
+    const renovada = await app.get(UserService).refresh(refresh_token);
+    expect(usuarioDe(renovada.access_token)).toEqual(conta);
 
     const { body } = await request(app.getHttpServer())
       .get('/user/me')
       .set({ Authorization: `Bearer ${access_token}` })
       .expect(200);
-    expect(body.nickname).toBe('Mari');
+    expect(body).toEqual({
+      ...conta,
+      collaborator: false,
+      profiles: expect.any(Array),
+      cadastroBloqueado: false,
+    });
   }, 30000);
 
   describe('PUT /user', () => {

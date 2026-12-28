@@ -406,8 +406,12 @@ describe('Convite de colaborador (e2e)', () => {
 
       const eu = await me(tokenDeLogin);
       expect(eu.dadosDoColaborador).toEqual({ ...gravados, ativo: true });
-      expect(eu.firstName).toBe(convidada.firstName);
-      expect(eu.phone).toBe(convidada.phone);
+      // nome e telefone só dentro de `dadosDoColaborador` (073/08)
+      expect(eu).not.toHaveProperty('firstName');
+      expect(eu).not.toHaveProperty('phone');
+      const conta = await userRepository.findOneBy({ id: convidada.id });
+      expect(conta.firstName).toBe(convidada.firstName);
+      expect(conta.phone).toBe(convidada.phone);
     }, 30000);
 
     it('⚠️ editar a conta depois não muda o colaborador (074/06)', async () => {
