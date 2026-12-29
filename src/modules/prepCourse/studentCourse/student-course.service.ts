@@ -1324,6 +1324,7 @@ export class StudentCourseService extends BaseService<StudentCourse> {
     // tickets/066: vale se algum perfil dá a permissão.
     const manager = tem(user.roles, Permissions.gerenciarEstudantes);
     const admin = tem(user.roles, Permissions.gerenciarProcessoSeletivo);
+    this.conferirFiltro(filter, { manager, admin });
 
     const result = await this.repository.findAllBy({
       where,
@@ -1446,6 +1447,31 @@ export class StudentCourseService extends BaseService<StudentCourse> {
   }
 
   /**
+   * tickets/084: filtra por email, telefone e CPF só quem os vê completos, a
+   * mesma regra da busca por texto.
+   *
+   * ⚠️ Lookup por chave, como no repository: `filter[field][]=cpf` chega como
+   * lista e escaparia de uma comparação com `===`.
+   */
+  private conferirFiltro(
+    filter: Filter | undefined,
+    { manager, admin }: { manager: boolean; admin: boolean },
+  ): void {
+    if (!filter) return;
+    const permitido: Record<string, boolean> = {
+      email: !!manager,
+      whatsapp: !!manager,
+      cpf: !!admin,
+    };
+    if (permitido[filter.field] === false) {
+      throw new HttpException(
+        `Sem permissão para filtrar por ${filter.field}`,
+        HttpStatus.FORBIDDEN,
+      );
+    }
+  }
+
+  /**
    * Exporta a listagem de matriculados em XLSX, respeitando os mesmos filtros
    * e ordenacao da tela e apenas as colunas pedidas.
    *
@@ -1482,6 +1508,7 @@ export class StudentCourseService extends BaseService<StudentCourse> {
     });
 
     const { manager, admin } = await this.resolveExportPermissions(userId);
+    this.conferirFiltro(filter, { manager, admin });
     const selecionadas = this.resolveExportColumns(columns, { manager, admin });
 
     const joins = new Set<ExportJoin>(
