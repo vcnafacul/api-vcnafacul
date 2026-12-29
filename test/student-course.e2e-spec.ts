@@ -3586,7 +3586,7 @@ describe('StudentCourse (e2e)', () => {
     ) => resultado.rows[0][resultado.header.indexOf(rotulo)];
 
     const comAdmin = await baixarExportacao(tokenAdmin);
-    expect(valor(comAdmin, 'Email (conta)')).not.toContain('*');
+    expect(valor(comAdmin, 'Email')).not.toContain('*');
     expect(valor(comAdmin, 'CPF')).not.toContain('*');
 
     // Papel com gerenciarEstudantes (o minimo para exportar) mas sem
@@ -3604,7 +3604,7 @@ describe('StudentCourse (e2e)', () => {
 
     // o vazamento aqui seria em arquivo, que circula mais facil que uma tela
     expect(valor(comRestrito, 'CPF')).toContain('*');
-    expect(valor(comRestrito, 'Email (conta)')).not.toContain('*');
+    expect(valor(comRestrito, 'Email')).not.toContain('*');
   }, 100000);
 
   it('export nao deve trazer estudante de outro cursinho', async () => {
@@ -4272,7 +4272,7 @@ describe('StudentCourse (e2e)', () => {
       'Nome',
       'Nascimento',
       'Idade',
-      'Email (conta)',
+      'Email',
       'WhatsApp',
       'CPF',
       'Ano Letivo',
@@ -4489,6 +4489,83 @@ describe('StudentCourse (e2e)', () => {
     }, 100000);
   });
 
+  it('⚠️ e-mail é sempre o da conta: lista, filtro, ordenação e planilha (073/12b)', async () => {
+    const { representative, inscription } = await createPartnerPrepCourse();
+    const token = await jwtService.signAsync({
+      user: { id: representative.id },
+    });
+    const [a, b, cancelada] = await matricularEstudantes(
+      representative.id,
+      inscription.id,
+      3,
+    );
+    const marca = `${Date.now()}`;
+    const daConta = {
+      [a]: `ana.${marca}@conta.com`,
+      [b]: `bia.${marca}@conta.com`,
+    };
+    for (const [id, email] of Object.entries(daConta)) {
+      await dataSource.query(
+        `UPDATE users u JOIN student_course sc ON sc.user_id = u.id
+            SET u.email = ? WHERE sc.id = ?`,
+        [email, id],
+      );
+    }
+    // duas inscrições da mesma conta; as cópias antigas inverteriam a ordem
+    const copias = { [a]: 'z', [b]: 'm', [cancelada]: 'a' };
+    await dataSource.query(
+      `UPDATE student_course c JOIN student_course sa ON sa.id = ?
+          SET c.applicationStatus = ?, c.user_id = sa.user_id WHERE c.id = ?`,
+      [a, StatusApplication.EnrollmentCancelled, cancelada],
+    );
+    for (const [id, letra] of Object.entries(copias)) {
+      await dataSource.query(
+        'UPDATE student_course SET email = ? WHERE id = ?',
+        [`${letra}.${marca}@copia.com`, id],
+      );
+    }
+
+    const listar = async (query: string) =>
+      (
+        await request(app.getHttpServer())
+          .get(
+            `/student-course/enrolled?inscriptionId=${inscription.id}${query}`,
+          )
+          .set({ Authorization: `Bearer ${token}` })
+          .expect(200)
+      ).body.students.data as { id: string; email: string }[];
+    const filtrar = (texto: string) =>
+      listar(`&filter[field]=email&filter[value]=${texto}`);
+
+    const daAna = await filtrar(`ana.${marca}`);
+    expect(daAna.map((s) => s.id).sort()).toEqual([a, cancelada].sort());
+    expect(daAna.map((s) => s.email)).toEqual([daConta[a], daConta[a]]);
+    expect(await filtrar('copia.com')).toHaveLength(0);
+
+    // `sort[order]` em minúsculas é o que a tela manda
+    const ordenados = async (order: string, extra = '') =>
+      (await listar(`&sort[field]=email&sort[order]=${order}${extra}`)).map(
+        (s) => s.email,
+      );
+    const crescente = [daConta[a], daConta[a], daConta[b]];
+    const decrescente = [...crescente].reverse();
+    expect(await ordenados('asc')).toEqual(crescente);
+    expect(await ordenados('desc')).toEqual(decrescente);
+    // a primeira página traz o maior, e não o menor
+    expect(await ordenados('desc', '&page=1&limit=1')).toEqual([daConta[b]]);
+
+    const { header, rows } = await baixarExportacao(
+      token,
+      '?columns=email&sort[field]=email&sort[order]=desc',
+    );
+    expect(header.slice(1)).toEqual(['Email']);
+    expect(rows.map((r) => r[1])).toEqual(decrescente);
+    await request(app.getHttpServer())
+      .get('/student-course/enrolled/export?columns=emailInscricao')
+      .set({ Authorization: `Bearer ${token}` })
+      .expect(400);
+  }, 100000);
+
   it('listagem, busca, ordenação, filtro e detalhes leem a matrícula, não o perfil (068/03b)', async () => {
     const { representative, inscription } = await createPartnerPrepCourse();
     const token = await jwtService.signAsync({
@@ -4565,6 +4642,13 @@ describe('StudentCourse (e2e)', () => {
       b,
       c,
       a,
+    ]);
+
+    // como a tela manda: mais velho primeiro
+    expect(ids(await listar('&sort[field]=age&sort[order]=desc'))).toEqual([
+      a,
+      c,
+      b,
     ]);
 
     // filtro por nascimento

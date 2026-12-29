@@ -3,6 +3,7 @@ import { InjectEntityManager } from '@nestjs/typeorm';
 import {
   Filter,
   GetAllWhereInput,
+  Sort,
 } from 'src/shared/modules/base/interfaces/get-all.input';
 import { ExportJoin } from './export-columns';
 import { GetAllOutput } from 'src/shared/modules/base/interfaces/get-all.output';
@@ -35,7 +36,7 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
   private static readonly FILTERABLE_FIELDS: Record<string, string> = {
     cod_enrolled: 'entity.cod_enrolled',
     cpf: 'entity.cpf',
-    email: 'entity.email',
+    email: 'users.email', // o da conta, que a tela mostra (073/12b)
     whatsapp: 'entity.whatsapp',
     applicationStatus: 'entity.applicationStatus',
   };
@@ -58,7 +59,7 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
   private static readonly SORTABLE_FIELDS: Record<string, string> = {
     cod_enrolled: 'entity.cod_enrolled',
     cpf: 'entity.cpf',
-    email: 'entity.email',
+    email: 'users.email', // o da conta, que a tela mostra (073/12b)
     whatsapp: 'entity.whatsapp',
     applicationStatus: 'entity.applicationStatus',
     class: 'class.name',
@@ -93,16 +94,21 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
    */
   private static applyEnrolledOrder(
     queryBuilder: SelectQueryBuilder<StudentCourse>,
-    orderBy?: { field: string; sort: 'ASC' | 'DESC' },
+    orderBy?: Sort,
   ): SelectQueryBuilder<StudentCourse> {
     if (!orderBy?.field) {
       return queryBuilder.orderBy('entity.cod_enrolled', 'DESC');
     }
 
+    // `order` é o que a tela manda, em minúsculas; lido só por `sort`, o
+    // decrescente virava crescente sem erro nenhum.
+    const decrescente =
+      String(orderBy.order ?? orderBy.sort).toUpperCase() === 'DESC';
+
     if (StudentCourseRepository.INVERTED_SORT_FIELDS.has(orderBy.field)) {
       return queryBuilder.orderBy(
         'entity.birthday',
-        orderBy.sort === 'ASC' ? 'DESC' : 'ASC',
+        decrescente ? 'ASC' : 'DESC',
       );
     }
 
@@ -114,7 +120,7 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
       );
     }
 
-    return queryBuilder.orderBy(column, orderBy.sort);
+    return queryBuilder.orderBy(column, decrescente ? 'DESC' : 'ASC');
   }
 
   /**
@@ -309,7 +315,7 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
     joins,
   }: {
     where: object;
-    orderBy?: { field: string; sort: 'ASC' | 'DESC' };
+    orderBy?: Sort;
     filters?: Filter[];
     year?: number;
     search?: BuscaDeMatriculados;
