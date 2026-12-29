@@ -4311,6 +4311,64 @@ describe('StudentCourse (e2e)', () => {
       .expect(400);
   }, 100000);
 
+  it('filtro por email, telefone e CPF acompanha a permissão de quem pede (084)', async () => {
+    const { representative, inscription } = await createPartnerPrepCourse();
+    const [id] = await matricularEstudantes(
+      representative.id,
+      inscription.id,
+      1,
+    );
+    const matricula = await studentCourseService.findOneBy({ id });
+    const auth = {
+      Authorization: `Bearer ${await jwtService.signAsync({
+        user: { id: representative.id },
+      })}`,
+    };
+    const comPapel = async (permissoes: Partial<CreateRoleDtoInput>) => {
+      const papel = Object.assign(new CreateRoleDtoInput(), permissoes);
+      papel.name = `filtro_${Date.now()}`;
+      await atualizarComPerfil(
+        userRepository,
+        representative,
+        await roleService.create(papel),
+      );
+    };
+    const pedir = (rota: string, campo: string, valor = 'a') =>
+      request(app.getHttpServer())
+        .get(rota)
+        .query(`filter[field]${campo}&filter[value]=${valor}`)
+        .set(auth);
+    const lista = '/student-course/enrolled';
+    const planilha = `${lista}/export`;
+
+    await comPapel({ visualizarEstudantes: true });
+    for (const campo of ['email', 'whatsapp', 'cpf']) {
+      await pedir(lista, `=${campo}`).expect(403);
+      await pedir(lista, `[]=${campo}`).expect(403);
+    }
+    const porMatricula = await pedir(
+      lista,
+      '=cod_enrolled',
+      matricula.cod_enrolled,
+    ).expect(200);
+    expect(porMatricula.body.students.totalItems).toBe(1);
+    await request(app.getHttpServer()).get(lista).set(auth).expect(200);
+
+    await comPapel({ visualizarEstudantes: true, gerenciarEstudantes: true });
+    for (const rota of [lista, planilha]) {
+      await pedir(rota, '=email').expect(200);
+      await pedir(rota, '=whatsapp').expect(200);
+      await pedir(rota, '=cpf').expect(403);
+    }
+
+    await comPapel({
+      visualizarEstudantes: true,
+      gerenciarProcessoSeletivo: true,
+    });
+    await pedir(lista, '=cpf').expect(200);
+    await pedir(lista, '=email').expect(403);
+  }, 100000);
+
   it('exportar deve exigir gerenciarEstudantes, e nao so visualizar', async () => {
     const { representative, inscription } = await createPartnerPrepCourse();
     await matricularEstudantes(representative.id, inscription.id, 1);
