@@ -1614,8 +1614,6 @@ export class StudentCourseService extends BaseService<StudentCourse> {
       // que circula muito mais facil que uma tela.
       case 'email':
         return claro ? user.email : maskEmail(user.email);
-      case 'emailInscricao':
-        return claro ? (student.email ?? '') : maskEmail(student.email);
       case 'whatsapp':
         return claro ? (student.whatsapp ?? '') : maskPhone(student.whatsapp);
       case 'urgencyPhone':

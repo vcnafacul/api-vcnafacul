@@ -35,7 +35,7 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
   private static readonly FILTERABLE_FIELDS: Record<string, string> = {
     cod_enrolled: 'entity.cod_enrolled',
     cpf: 'entity.cpf',
-    email: 'entity.email',
+    email: 'users.email', // o da conta, que a tela mostra (073/12b)
     whatsapp: 'entity.whatsapp',
     applicationStatus: 'entity.applicationStatus',
   };
@@ -58,7 +58,7 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
   private static readonly SORTABLE_FIELDS: Record<string, string> = {
     cod_enrolled: 'entity.cod_enrolled',
     cpf: 'entity.cpf',
-    email: 'entity.email',
+    email: 'users.email', // o da conta, que a tela mostra (073/12b)
     whatsapp: 'entity.whatsapp',
     applicationStatus: 'entity.applicationStatus',
     class: 'class.name',

@@ -71,18 +71,10 @@ export const EXPORT_COLUMNS: ExportColumn[] = [
   { key: 'age', label: 'Idade', group: ExportColumnGroup.Identificacao },
 
   // --- Contato
-  // `email` e o da conta e `emailInscricao` o gravado na inscricao: a
-  // pessoa pode trocar o da conta depois, entao os dois podem divergir e cada
-  // um serve a um proposito.
+  // tickets/073 12b: o unico e-mail valido e o da conta.
   {
     key: 'email',
-    label: 'Email (conta)',
-    group: ExportColumnGroup.Contato,
-    clearRequires: Permissions.gerenciarEstudantes,
-  },
-  {
-    key: 'emailInscricao',
-    label: 'Email (inscrição)',
+    label: 'Email',
     group: ExportColumnGroup.Contato,
     clearRequires: Permissions.gerenciarEstudantes,
   },
