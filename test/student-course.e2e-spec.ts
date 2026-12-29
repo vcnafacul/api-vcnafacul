@@ -4542,20 +4542,24 @@ describe('StudentCourse (e2e)', () => {
     expect(daAna.map((s) => s.email)).toEqual([daConta[a], daConta[a]]);
     expect(await filtrar('copia.com')).toHaveLength(0);
 
-    const ordenados = async (sort: string) =>
-      (await listar(`&sort[field]=email&sort[sort]=${sort}`)).map(
+    // `sort[order]` em minúsculas é o que a tela manda
+    const ordenados = async (order: string, extra = '') =>
+      (await listar(`&sort[field]=email&sort[order]=${order}${extra}`)).map(
         (s) => s.email,
       );
     const crescente = [daConta[a], daConta[a], daConta[b]];
-    expect(await ordenados('ASC')).toEqual(crescente);
-    expect(await ordenados('DESC')).toEqual([...crescente].reverse());
+    const decrescente = [...crescente].reverse();
+    expect(await ordenados('asc')).toEqual(crescente);
+    expect(await ordenados('desc')).toEqual(decrescente);
+    // a primeira página traz o maior, e não o menor
+    expect(await ordenados('desc', '&page=1&limit=1')).toEqual([daConta[b]]);
 
     const { header, rows } = await baixarExportacao(
       token,
-      '?columns=email&sort[field]=email&sort[sort]=ASC',
+      '?columns=email&sort[field]=email&sort[order]=desc',
     );
     expect(header.slice(1)).toEqual(['Email']);
-    expect(rows.map((r) => r[1])).toEqual(crescente);
+    expect(rows.map((r) => r[1])).toEqual(decrescente);
     await request(app.getHttpServer())
       .get('/student-course/enrolled/export?columns=emailInscricao')
       .set({ Authorization: `Bearer ${token}` })
@@ -4638,6 +4642,13 @@ describe('StudentCourse (e2e)', () => {
       b,
       c,
       a,
+    ]);
+
+    // como a tela manda: mais velho primeiro
+    expect(ids(await listar('&sort[field]=age&sort[order]=desc'))).toEqual([
+      a,
+      c,
+      b,
     ]);
 
     // filtro por nascimento

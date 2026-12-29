@@ -10,7 +10,9 @@ export interface OrConditional {
 
 export interface Sort {
   field: string;
-  sort: 'ASC' | 'DESC';
+  /** Direção: a tela manda `order` (`asc`/`desc`); `sort` é o nome antigo. */
+  order?: string;
+  sort?: string;
 }
 
 export interface Filter {
