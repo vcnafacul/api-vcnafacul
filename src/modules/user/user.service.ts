@@ -28,7 +28,7 @@ import { ResetPasswordDtoInput } from './dto/reset-password.dto.input';
 import { SearchUsersDtoInput } from './dto/search-users.dto.input';
 import { SearchUsersDtoOutput } from './dto/search-users.dto.output';
 import { UpdateUserDTOInput } from './dto/update.dto.input';
-import { UserDtoOutput } from './dto/user.dto.output';
+import { UserDtoOutput, usuarioDoToken } from './dto/user.dto.output';
 import { UserWithRoleName } from './dto/userWithRoleName';
 import { CreateFlow } from './enum/create-flow';
 import { ProfileDetectorService } from './services/profile-detector.service';
@@ -273,14 +273,15 @@ export class UserService extends BaseService<User> {
     );
   }
 
-  async me(userId: string) {
+  async me(userId: string): Promise<UserDtoOutput> {
     const collaborator =
       await this.collaboratorRepository.findActiveByUserIdWithPrep(userId, {
         comTelefone: true,
       });
-    const userDto = this.MapUsertoUserDTO(
-      await this.userRepository.findOneBy({ id: userId }),
-    );
+    const userDto: UserDtoOutput = {
+      ...usuarioDoToken(await this.userRepository.findOneBy({ id: userId })),
+      collaborator: false,
+    };
     if (collaborator) {
       userDto.collaborator = true;
       userDto.collaboratorPhoto = collaborator.photo;
@@ -506,7 +507,6 @@ export class UserService extends BaseService<User> {
 
   private async getAccessToken(domain: User): Promise<LoginTokenDTO> {
     const roles = chavesDoToken(domain.roles);
-    const user = this.MapUsertoUserDTO(domain);
 
     // Verifica se o usuário possui studentCourse cadastrado
     const hasStudentCourse = await this.studentCourseRepository.existsByUserId(
@@ -520,7 +520,7 @@ export class UserService extends BaseService<User> {
 
     // Gera o access token (15 minutos)
     const accessToken = await this.jwtService.signAsync({
-      user,
+      user: usuarioDoToken(domain),
       roles,
       profiles,
     });
@@ -535,20 +535,6 @@ export class UserService extends BaseService<User> {
       refresh_token: refreshToken,
       expires_in: this.refreshTokenService.getAccessTokenExpiration(),
     };
-  }
-
-  private MapUsertoUserDTO(user: User): UserDtoOutput {
-    const output = new UserDtoOutput();
-    Object.assign(
-      output,
-      Object.keys(output).reduce((obj, key) => {
-        if (user.hasOwnProperty(key)) {
-          obj[key] = user[key];
-        }
-        return obj;
-      }, {} as UserDtoOutput),
-    );
-    return output;
   }
 
   private haveLess2Hours(date: Date): boolean {
@@ -596,7 +582,6 @@ export class UserService extends BaseService<User> {
 
     // Gera novo access token
     const roles = chavesDoToken(user.roles);
-    const userDto = this.MapUsertoUserDTO(user);
 
     // Verifica se o usuário possui studentCourse cadastrado
     const hasStudentCourse =
@@ -608,7 +593,7 @@ export class UserService extends BaseService<User> {
     const profiles = await this.profileDetector.detect(userId);
 
     const accessToken = await this.jwtService.signAsync({
-      user: userDto,
+      user: usuarioDoToken(user),
       roles,
       profiles,
     });

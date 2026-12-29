@@ -1,87 +1,31 @@
-import {
-  IsBoolean,
-  IsDateString,
-  IsEnum,
-  IsNotEmpty,
-  IsString,
-} from 'class-validator';
 import { AfinidadeDto } from 'src/modules/prepCourse/collaborator/dtos/collaborator-frentes.dto.output';
 import { DadosPessoaisDoColaborador } from 'src/modules/prepCourse/collaborator/dados-pessoais';
-import { Gender } from '../enum/gender';
+import { User } from '../user.entity';
 
-export class UserDtoOutput {
-  @IsString()
-  id: string = '';
+/**
+ * tickets/073 08: o que o token de login leva do usuário. ⚠️ Fica no
+ * localStorage de quem entra: nada de dado pessoal aqui.
+ */
+export type UsuarioDoToken = Pick<User, 'id' | 'email' | 'nickname'>;
 
-  /** tickets/073 05a. */
-  @IsString()
-  nickname: string = '';
+/** Campo a campo, e não por cópia: coluna nova na conta não vaza no token. */
+export function usuarioDoToken({ id, email, nickname }: User): UsuarioDoToken {
+  return { id, email, nickname };
+}
 
-  @IsNotEmpty()
-  firstName: string = '';
+/** `GET /user/me`: a conta e, se houver, o vínculo de colaborador. */
+export interface UserDtoOutput extends UsuarioDoToken {
+  /** Também `true` para o inativo: ver `dadosDoColaborador.ativo`. */
+  collaborator: boolean;
+  collaboratorDescription?: string;
+  collaboratorPhoto?: string;
+  collaboratorFrentes?: string[];
+  afinidades?: AfinidadeDto[];
+  profiles?: string[];
 
-  @IsNotEmpty()
-  lastName: string = '';
+  /** tickets/074 02: nome e telefone do colaborador. */
+  dadosDoColaborador?: DadosPessoaisDoColaborador & { ativo: boolean };
 
-  @IsNotEmpty()
-  email: string = '';
-
-  @IsNotEmpty()
-  socialName: string = '';
-
-  @IsNotEmpty()
-  phone: string = '';
-
-  @IsEnum(Gender)
-  gender: Gender = Gender.Other;
-
-  @IsDateString()
-  birthday: Date = new Date();
-
-  @IsNotEmpty()
-  street: string = '';
-
-  @IsNotEmpty()
-  number: number = 0;
-
-  @IsNotEmpty()
-  postalCode: string = '';
-
-  @IsNotEmpty()
-  complement: string = '';
-
-  @IsNotEmpty()
-  neighborhood: string = '';
-
-  @IsNotEmpty()
-  state: string = '';
-
-  @IsNotEmpty()
-  city: string = '';
-
-  @IsNotEmpty()
-  about?: string = '';
-
-  @IsBoolean()
-  collaborator: boolean = false;
-
-  @IsString()
-  collaboratorDescription?: string = undefined;
-
-  @IsString()
-  collaboratorPhoto?: string = undefined;
-
-  @IsBoolean()
-  useSocialName: boolean = false;
-
-  collaboratorFrentes?: string[] = undefined;
-  afinidades?: AfinidadeDto[] = undefined;
-  profiles?: string[] = undefined;
-
-  /** tickets/074 02: nome e telefone do colaborador; só em `GET /user/me`. */
-  dadosDoColaborador?: DadosPessoaisDoColaborador & { ativo: boolean } =
-    undefined;
-
-  /** tickets/068 07: com matrícula ativa, "Meu perfil" não edita o cadastro. */
-  cadastroBloqueado?: boolean = undefined;
+  /** tickets/068 07: com matrícula ativa, os dados são do cursinho. */
+  cadastroBloqueado?: boolean;
 }

@@ -18,11 +18,7 @@ import { SendMessageDto } from './dtos/send-message.dto';
 import { TokenResponseDto } from './dtos/token-response.dto';
 import { ChatRateLimitGuard } from './guards/chat-rate-limit.guard';
 
-type AuthenticatedReqUser = {
-  id: string;
-  name?: string;
-  socialName?: string | null;
-};
+type AuthenticatedReqUser = { id: string };
 
 function getReqUser(req: Request): AuthenticatedReqUser | undefined {
   return req.user as AuthenticatedReqUser | undefined;
