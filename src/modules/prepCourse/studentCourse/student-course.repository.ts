@@ -449,21 +449,22 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
 
   /**
    * O maior número de matrícula entre `primeiro` e `ultimo`, ou `null` se a
-   * faixa está vazia (tickets/085). Compara como número: um código fora do
-   * padrão ("SEED-013") vale 0 e fica de fora da faixa.
+   * faixa está vazia (tickets/085).
    */
   async getLastEnrollmentNumber(
     primeiro: number,
     ultimo: number,
   ): Promise<number | null> {
-    const numero = 'CAST(student_course.cod_enrolled AS UNSIGNED)';
     const { maior } = await this.repository
       .createQueryBuilder('student_course')
-      .select(`MAX(${numero})`, 'maior')
-      .where(`${numero} BETWEEN :primeiro AND :ultimo`, { primeiro, ultimo })
-      .getRawOne<{ maior: string | null }>();
+      .select('MAX(student_course.cod_enrolled)', 'maior')
+      .where('student_course.cod_enrolled BETWEEN :primeiro AND :ultimo', {
+        primeiro,
+        ultimo,
+      })
+      .getRawOne<{ maior: number | null }>();
 
-    return maior === null ? null : Number(maior);
+    return maior;
   }
 
   async findAllCompletedBy(where: object): Promise<StudentCourse[]> {

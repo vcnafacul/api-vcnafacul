@@ -103,7 +103,7 @@ describe('StudentCourseService — uma matrícula ativa por usuário', () => {
     deps[17] = cache;
     const service = new (StudentCourseService as any)(...deps);
     jest.spyOn(service, 'updateClass').mockResolvedValue(undefined);
-    return { service, repository, logStudentRepository };
+    return { service, repository, logStudentRepository, classRepository };
   };
 
   describe('confirmEnrolled', () => {
@@ -161,6 +161,23 @@ describe('StudentCourseService — uma matrícula ativa por usuário', () => {
         'sc1',
         '20270001',
       );
+    });
+
+    it('⚠️ turma sem período letivo → 400 e nada é gravado', async () => {
+      const { service, repository, logStudentRepository, classRepository } =
+        montar(declarouInteresse, null);
+      classRepository.findOneById.mockResolvedValue({ id: 't1' });
+
+      const erro = await service
+        .confirmEnrolled('sc1', 't1')
+        .catch((e: unknown) => e);
+
+      expect((erro as HttpException).getStatus()).toBe(400);
+      expect((erro as HttpException).message).toContain(
+        'não tem período letivo',
+      );
+      expect(repository.matricularComNumero).not.toHaveBeenCalled();
+      expect(logStudentRepository.create).not.toHaveBeenCalled();
     });
 
     // tickets/085 03: outra confirmação gravou o número entre a leitura e a

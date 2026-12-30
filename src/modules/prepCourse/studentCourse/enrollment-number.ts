@@ -7,9 +7,8 @@ export const enrollmentNumberToText = <T extends null | undefined>(
   valor === null || valor === undefined ? (valor as T) : String(valor);
 
 /**
- * `student_course.cod_enrolled` lido sempre como texto, com a coluna em texto
- * ou em número (tickets/085). A gravação não converte: o banco aceita os dígitos
- * em texto nos dois casos, e um código antigo fora do padrão não vira `NaN`.
+ * `student_course.cod_enrolled` é número no banco e texto na api
+ * (tickets/085). A gravação não converte: o banco aceita os dígitos em texto.
  */
 export const enrollmentNumberTransformer: ValueTransformer = {
   from: enrollmentNumberToText,

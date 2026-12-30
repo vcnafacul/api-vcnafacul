@@ -141,6 +141,8 @@ export class StudentCourse extends NodeEntity {
   public applicationStatus: StatusApplication;
 
   @Column({
+    type: 'int',
+    unsigned: true,
     nullable: true,
     unique: true,
     transformer: enrollmentNumberTransformer,

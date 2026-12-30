@@ -30,6 +30,7 @@ describe('Chamada com risco de evasão (e2e)', () => {
     attendance_record: [],
     student_course: [],
     classes: [],
+    course_periods: [],
     collaborators: [],
     partner_prep_course: [],
     geolocations: [],
@@ -115,10 +116,16 @@ describe('Chamada com risco de evasão (e2e)', () => {
   };
 
   const turma = async (cursinhoId: string) => {
+    const periodo = guarda('course_periods', randomUUID());
+    await db.query(
+      `INSERT INTO course_periods (id, name, year, startDate, endDate, partner_prep_course_id)
+       VALUES (?, 'Período 054', 2026, '2026-01-01', '2026-12-31', ?)`,
+      [periodo, cursinhoId],
+    );
     const id = guarda('classes', randomUUID());
     await db.query(
-      `INSERT INTO classes (id, name, partner_prep_course_id) VALUES (?, 'Turma 054', ?)`,
-      [id, cursinhoId],
+      `INSERT INTO classes (id, name, partner_prep_course_id, course_period_id) VALUES (?, 'Turma 054', ?, ?)`,
+      [id, cursinhoId, periodo],
     );
     return id;
   };
