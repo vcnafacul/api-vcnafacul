@@ -658,10 +658,15 @@ export class StudentCourseService extends BaseService<StudentCourse> {
       );
     }
 
-    if (
-      class_.coursePeriod?.endDate &&
-      class_.coursePeriod.endDate < new Date()
-    ) {
+    // O número de matrícula leva o ano do período letivo (tickets/085). Antes de
+    // gravar: sem período, o updateClass quebrava com o estudante já matriculado.
+    if (!class_.coursePeriod) {
+      throw new HttpException(
+        'Esta turma não tem período letivo. Defina o período antes de matricular.',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+    if (class_.coursePeriod.endDate < new Date()) {
       throw new HttpException(
         'Essa turma já encerrou as atividades letivas',
         HttpStatus.BAD_REQUEST,
@@ -677,7 +682,9 @@ export class StudentCourseService extends BaseService<StudentCourse> {
       // queimaria um código.
       await this.garantirSemOutraMatriculaAtiva(student, 'matricular');
       student.applicationStatus = StatusApplication.Enrolled;
-      student.cod_enrolled = await this.generateEnrolledCode();
+      student.cod_enrolled = await this.generateEnrolledCode(
+        class_.coursePeriod.year,
+      );
       await this.repository.update(student);
       await this.updateClass(id, classId);
 
@@ -1869,21 +1876,25 @@ export class StudentCourseService extends BaseService<StudentCourse> {
     );
   }
 
-  private async generateEnrolledCode() {
-    const year = new Date().getFullYear();
-    const lastCode = await this.repository.getLastEnrollmentCode();
-    if (!lastCode) {
-      return `${year}0001`;
+  /**
+   * Ano do período letivo + 4 dígitos: 20270001, 20270002... A sequência é uma
+   * por ano, somando todos os cursinhos (tickets/085). Olhar só a faixa do ano
+   * é o que deixa matricular em 2026 e 2027 ao mesmo tempo.
+   */
+  private async generateEnrolledCode(ano: number): Promise<string> {
+    const primeiro = ano * 10000 + 1;
+    const ultimo = ano * 10000 + 9999;
+    const maior = await this.repository.getLastEnrollmentNumber(
+      primeiro,
+      ultimo,
+    );
+    if (maior === ultimo) {
+      throw new HttpException(
+        `O limite de matrículas de ${ano} foi atingido. Fale com a administração do projeto.`,
+        HttpStatus.BAD_REQUEST,
+      );
     }
-
-    const lastYear = parseInt(lastCode.slice(0, 4)); // Extrai os 4 primeiros caracteres como ano
-
-    if (lastYear !== year) {
-      return `${year}0001`; // Se mudou o ano, reinicia do 0001
-    }
-
-    const code = parseInt(lastCode.slice(4)) + 1;
-    return `${year}${code.toString().padStart(4, '0')}`;
+    return String(maior === null ? primeiro : maior + 1);
   }
 
   private ensureStudentNotAlreadySubscribe(

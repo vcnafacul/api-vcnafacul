@@ -76,7 +76,7 @@ describe('StudentCourseService — uma matrícula ativa por usuário', () => {
       findOneBy: jest.fn().mockResolvedValue({ ...estudante }),
       buscarOutraMatriculaAtiva: jest.fn().mockResolvedValue(outra),
       update: jest.fn().mockResolvedValue(undefined),
-      getLastEnrollmentCode: jest.fn().mockResolvedValue(null),
+      getLastEnrollmentNumber: jest.fn().mockResolvedValue(null),
     };
     const inscriptionCourseService = {
       getById: jest.fn().mockResolvedValue({ isTest: false }),
@@ -84,7 +84,10 @@ describe('StudentCourseService — uma matrícula ativa por usuário', () => {
     const classRepository = {
       findOneById: jest.fn().mockResolvedValue({
         id: 't1',
-        coursePeriod: { endDate: new Date(Date.now() + 86_400_000) },
+        coursePeriod: {
+          year: 2027,
+          endDate: new Date(Date.now() + 86_400_000),
+        },
       }),
     };
     const logStudentRepository = { create: jest.fn() };
@@ -132,7 +135,7 @@ describe('StudentCourseService — uma matrícula ativa por usuário', () => {
 
       await service.confirmEnrolled('sc1', 't1').catch(() => undefined);
 
-      expect(repository.getLastEnrollmentCode).not.toHaveBeenCalled();
+      expect(repository.getLastEnrollmentNumber).not.toHaveBeenCalled();
       expect(repository.update).not.toHaveBeenCalled();
       expect(logStudentRepository.create).not.toHaveBeenCalled();
     });
@@ -156,7 +159,7 @@ describe('StudentCourseService — uma matrícula ativa por usuário', () => {
       expect(repository.update).toHaveBeenCalledWith(
         expect.objectContaining({
           applicationStatus: StatusApplication.Enrolled,
-          cod_enrolled: expect.any(String),
+          cod_enrolled: '20270001',
         }),
       );
     });

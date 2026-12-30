@@ -424,16 +424,23 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
       .execute();
   }
 
-  async getLastEnrollmentCode(): Promise<string | null> {
-    const lastCode = await this.repository
+  /**
+   * O maior número de matrícula entre `primeiro` e `ultimo`, ou `null` se a
+   * faixa está vazia (tickets/085). Compara como número: um código fora do
+   * padrão ("SEED-013") vale 0 e fica de fora da faixa.
+   */
+  async getLastEnrollmentNumber(
+    primeiro: number,
+    ultimo: number,
+  ): Promise<number | null> {
+    const numero = 'CAST(student_course.cod_enrolled AS UNSIGNED)';
+    const { maior } = await this.repository
       .createQueryBuilder('student_course')
-      .select('student_course.cod_enrolled')
-      .where('student_course.cod_enrolled IS NOT NULL') // Certifique-se de buscar apenas códigos existentes
-      .orderBy('student_course.cod_enrolled', 'DESC') // Ordena decrescente
-      .limit(1) // Apenas o último registro
-      .getOne();
+      .select(`MAX(${numero})`, 'maior')
+      .where(`${numero} BETWEEN :primeiro AND :ultimo`, { primeiro, ultimo })
+      .getRawOne<{ maior: string | null }>();
 
-    return lastCode ? lastCode.cod_enrolled : null;
+    return maior === null ? null : Number(maior);
   }
 
   async findAllCompletedBy(where: object): Promise<StudentCourse[]> {

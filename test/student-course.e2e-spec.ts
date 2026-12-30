@@ -906,6 +906,136 @@ describe('StudentCourse (e2e)', () => {
     expect(updated.applicationStatus).toBe(StatusApplication.Enrolled);
   });
 
+  // tickets/085 — o número é o ano do período letivo da turma + a sequência
+  // daquele ano, compartilhada por todos os cursinhos.
+  describe('número de matrícula', () => {
+    const ANO = new Date().getFullYear();
+
+    /** Turma de um período que começa em `ano` e ainda não terminou. */
+    async function turmaDoAno(representativeId: string, ano: number) {
+      const periodo = await coursePeriodService.create(
+        {
+          ...CreateCoursePeriodDtoInputFaker(),
+          startDate: new Date(Date.UTC(ano, 5, 15, 12)),
+          endDate: new Date(Date.UTC(Math.max(ano, ANO) + 1, 5, 15, 12)),
+        },
+        representativeId,
+      );
+      const dto = CreateClassDtoInputFaker();
+      dto.coursePeriodId = periodo.id;
+      return await classService.create(dto, representativeId);
+    }
+
+    async function cursinho() {
+      const { inscription, token, representative } =
+        await createPartnerPrepCourse();
+      return { inscription, token, representative };
+    }
+    type Cursinho = Awaited<ReturnType<typeof cursinho>>;
+
+    async function candidato({ inscription }: Cursinho) {
+      const { id } = await createStudent(inscription.id);
+      const student = await studentCourseService.findOneBy({ id });
+      student.applicationStatus = StatusApplication.DeclaredInterest;
+      await studentCourseRepository.update(student);
+      return id;
+    }
+
+    const confirmar = (c: Cursinho, id: string, turmaId: string) =>
+      request(app.getHttpServer())
+        .patch(`/student-course/confirm-enrolled/${id}/class/${turmaId}`)
+        .set({ Authorization: `Bearer ${c.token}` });
+
+    const buscar = (id: string) => studentCourseService.findOneBy({ id });
+
+    async function matricular(c: Cursinho, turmaId: string) {
+      const id = await candidato(c);
+      await confirmar(c, id, turmaId).expect(200);
+      return { id, numero: Number((await buscar(id)).cod_enrolled) };
+    }
+
+    const gravarCodigo = (id: string, codigo: string | null) =>
+      dataSource.query(
+        'UPDATE student_course SET cod_enrolled = ? WHERE id = ?',
+        [codigo, id],
+      );
+
+    it('⚠️ uma sequência por ano do período, somando os cursinhos', async () => {
+      const [a, b] = [await cursinho(), await cursinho()];
+      const a26 = await turmaDoAno(a.representative.id, ANO);
+      const a27 = await turmaDoAno(a.representative.id, 2090);
+      const b27 = await turmaDoAno(b.representative.id, 2090);
+
+      // o ano 2090 não existe no banco: começa do 0001
+      expect((await matricular(a, a27.id)).numero).toBe(20900001);
+      const atual = (await matricular(a, a26.id)).numero;
+      expect(Math.floor(atual / 10000)).toBe(ANO);
+      expect((await matricular(b, b27.id)).numero).toBe(20900002);
+      // 2090 é o maior do banco, e não interfere no ano atual
+      expect((await matricular(a, a26.id)).numero).toBe(atual + 1);
+      expect((await matricular(a, a27.id)).numero).toBe(20900003);
+    }, 60000);
+
+    // Em homol, códigos "SEED-013" ficavam como "o último" e toda matrícula
+    // recomeçava em AAAA0001, que já existia: 500 em todos os cursinhos.
+    it('⚠️ código fora do padrão no banco não trava nem muda a sequência', async () => {
+      const c = await cursinho();
+      const turma = await turmaDoAno(c.representative.id, ANO);
+      let { numero } = await matricular(c, turma.id);
+      const intruso = await candidato(c);
+      const sufixo = faker.string.alphanumeric(8);
+
+      for (const codigo of [`SEED-${sufixo}`, `${ANO}X${sufixo}`]) {
+        await gravarCodigo(intruso, codigo);
+        numero += 1;
+        expect((await matricular(c, turma.id)).numero).toBe(numero);
+      }
+      await gravarCodigo(intruso, null);
+    }, 60000);
+
+    it('trocar para uma turma de outro ano não muda o número', async () => {
+      const c = await cursinho();
+      const turma = await turmaDoAno(c.representative.id, ANO);
+      const outra = await turmaDoAno(c.representative.id, 2090);
+      const { id, numero } = await matricular(c, turma.id);
+
+      await studentCourseService.updateClass(id, outra.id);
+
+      const depois = await buscar(id);
+      expect(depois.class.id).toBe(outra.id);
+      expect(Number(depois.cod_enrolled)).toBe(numero);
+    }, 60000);
+
+    it('⚠️ turma sem período letivo → 400 e nada é gravado', async () => {
+      const c = await cursinho();
+      const turma = await turmaDoAno(c.representative.id, ANO);
+      await dataSource.query(
+        'UPDATE classes SET course_period_id = NULL WHERE id = ?',
+        [turma.id],
+      );
+      const id = await candidato(c);
+
+      const res = await confirmar(c, id, turma.id).expect(400);
+
+      expect(res.body.message).toContain('não tem período letivo');
+      const depois = await buscar(id);
+      expect(depois.applicationStatus).toBe(StatusApplication.DeclaredInterest);
+      expect(depois.cod_enrolled).toBeNull();
+    }, 60000);
+
+    it('⚠️ ano com 9999 matrículas → 400, sem invadir o ano seguinte', async () => {
+      const c = await cursinho();
+      const turma = await turmaDoAno(c.representative.id, 2091);
+      await gravarCodigo(await candidato(c), '20919999');
+      const id = await candidato(c);
+
+      const res = await confirmar(c, id, turma.id).expect(400);
+
+      expect(res.body.message).toContain('limite de matrículas de 2091');
+      expect((await buscar(id)).cod_enrolled).toBeNull();
+    }, 60000);
+  });
+
   it('should upload profile photo student', async () => {
     const { inscription, token } = await createPartnerPrepCourse();
 
