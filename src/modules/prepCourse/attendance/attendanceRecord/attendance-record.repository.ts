@@ -4,6 +4,7 @@ import { BaseRepository } from 'src/shared/modules/base/base.repository';
 import { GetAllWhereInput } from 'src/shared/modules/base/interfaces/get-all.input';
 import { GetAllOutput } from 'src/shared/modules/base/interfaces/get-all.output';
 import { EntityManager } from 'typeorm';
+import { enrollmentNumberToText } from '../../studentCourse/enrollment-number';
 import { StudentCourse } from '../../studentCourse/student-course.entity';
 import { AttendanceRecord } from './attendance-record.entity';
 import { AttendanceRecordItem } from './dtos/attendance-record-by-class.dto.output';
@@ -319,7 +320,8 @@ export class AttendanceRecordRepository extends BaseRepository<AttendanceRecord>
       lastName: item.lastName,
       socialName: item.socialName,
       useSocialName: item.useSocialName,
-      codEnrolled: item.codEnrolled,
+      // consulta crua: não passa pelo conversor da entidade
+      codEnrolled: enrollmentNumberToText(item.codEnrolled),
       whatsapp: item.whatsapp,
       urgencyPhone: item.urgencyPhone,
       totalClassRecords: item.totalClassRecords,

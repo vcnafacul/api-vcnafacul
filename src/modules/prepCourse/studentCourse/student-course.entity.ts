@@ -14,6 +14,7 @@ import { Class } from '../class/class.entity';
 import { InscriptionCourse } from '../InscriptionCourse/inscription-course.entity';
 import { PartnerPrepCourse } from '../partnerPrepCourse/partner-prep-course.entity';
 import { DocumentStudent } from './documents/document-students.entity';
+import { enrollmentNumberTransformer } from './enrollment-number';
 import { StatusApplication } from './enums/stastusApplication';
 import { LegalGuardian } from './legal-guardian/legal-guardian.entity';
 import { LogStudent } from './log-student/log-student.entity';
@@ -139,7 +140,11 @@ export class StudentCourse extends NodeEntity {
   @Column({ default: StatusApplication.UnderReview })
   public applicationStatus: StatusApplication;
 
-  @Column({ nullable: true, unique: true })
+  @Column({
+    nullable: true,
+    unique: true,
+    transformer: enrollmentNumberTransformer,
+  })
   public cod_enrolled: string;
 
   @OneToMany(() => LogStudent, (logStudent) => logStudent.student)

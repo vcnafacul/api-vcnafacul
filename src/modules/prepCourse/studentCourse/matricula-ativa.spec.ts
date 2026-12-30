@@ -76,7 +76,8 @@ describe('StudentCourseService — uma matrícula ativa por usuário', () => {
       findOneBy: jest.fn().mockResolvedValue({ ...estudante }),
       buscarOutraMatriculaAtiva: jest.fn().mockResolvedValue(outra),
       update: jest.fn().mockResolvedValue(undefined),
-      getLastEnrollmentCode: jest.fn().mockResolvedValue(null),
+      getLastEnrollmentNumber: jest.fn().mockResolvedValue(null),
+      matricularComNumero: jest.fn().mockResolvedValue(true),
     };
     const inscriptionCourseService = {
       getById: jest.fn().mockResolvedValue({ isTest: false }),
@@ -84,7 +85,10 @@ describe('StudentCourseService — uma matrícula ativa por usuário', () => {
     const classRepository = {
       findOneById: jest.fn().mockResolvedValue({
         id: 't1',
-        coursePeriod: { endDate: new Date(Date.now() + 86_400_000) },
+        coursePeriod: {
+          year: 2027,
+          endDate: new Date(Date.now() + 86_400_000),
+        },
       }),
     };
     const logStudentRepository = { create: jest.fn() };
@@ -132,8 +136,8 @@ describe('StudentCourseService — uma matrícula ativa por usuário', () => {
 
       await service.confirmEnrolled('sc1', 't1').catch(() => undefined);
 
-      expect(repository.getLastEnrollmentCode).not.toHaveBeenCalled();
-      expect(repository.update).not.toHaveBeenCalled();
+      expect(repository.getLastEnrollmentNumber).not.toHaveBeenCalled();
+      expect(repository.matricularComNumero).not.toHaveBeenCalled();
       expect(logStudentRepository.create).not.toHaveBeenCalled();
     });
 
@@ -153,12 +157,102 @@ describe('StudentCourseService — uma matrícula ativa por usuário', () => {
 
       await service.confirmEnrolled('sc1', 't1');
 
-      expect(repository.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          applicationStatus: StatusApplication.Enrolled,
-          cod_enrolled: expect.any(String),
-        }),
+      expect(repository.matricularComNumero).toHaveBeenCalledWith(
+        'sc1',
+        '20270001',
       );
+    });
+
+    // tickets/085 03: outra confirmação gravou o número entre a leitura e a
+    // gravação desta.
+    describe('número já usado por outra confirmação', () => {
+      const repetido = (numero: string) => ({
+        code: 'ER_DUP_ENTRY',
+        sqlMessage: `Duplicate entry '${numero}' for key 'IDX_x'`,
+      });
+
+      it('gera o próximo e grava', async () => {
+        const { service, repository, logStudentRepository } = montar(
+          declarouInteresse,
+          null,
+        );
+        repository.getLastEnrollmentNumber
+          .mockResolvedValueOnce(20270004)
+          .mockResolvedValueOnce(20270005);
+        repository.matricularComNumero.mockRejectedValueOnce(
+          repetido('20270005'),
+        );
+
+        await service.confirmEnrolled('sc1', 't1');
+
+        expect(repository.matricularComNumero).toHaveBeenCalledTimes(2);
+        expect(logStudentRepository.create).toHaveBeenCalledTimes(1);
+        expect(logStudentRepository.create).toHaveBeenCalledWith(
+          expect.objectContaining({
+            description: 'Numero de Matrícula: 20270006',
+          }),
+        );
+      });
+
+      it('⚠️ não consegue em 5 tentativas → 409, sem log nem turma', async () => {
+        const { service, repository, logStudentRepository } = montar(
+          declarouInteresse,
+          null,
+        );
+        repository.matricularComNumero.mockRejectedValue(repetido('20270001'));
+
+        const erro = await service
+          .confirmEnrolled('sc1', 't1')
+          .catch((e: unknown) => e);
+
+        expect((erro as HttpException).getStatus()).toBe(409);
+        expect(repository.matricularComNumero).toHaveBeenCalledTimes(5);
+        expect(service.updateClass).not.toHaveBeenCalled();
+        expect(logStudentRepository.create).not.toHaveBeenCalled();
+      });
+
+      it('⚠️ quem ficou com o número é a mesma pessoa → 400, não matricula', async () => {
+        const { service, repository } = montar(declarouInteresse, null);
+        repository.buscarOutraMatriculaAtiva
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce(OUTRA);
+        repository.matricularComNumero.mockRejectedValueOnce(
+          repetido('20270001'),
+        );
+
+        const erro = await service
+          .confirmEnrolled('sc1', 't1')
+          .catch((e: unknown) => e);
+
+        expect((erro as HttpException).getStatus()).toBe(400);
+        expect(repository.matricularComNumero).toHaveBeenCalledTimes(1);
+      });
+
+      it('⚠️ o estudante já foi matriculado por outra confirmação → 400', async () => {
+        const { service, repository, logStudentRepository } = montar(
+          declarouInteresse,
+          null,
+        );
+        repository.matricularComNumero.mockResolvedValue(false);
+
+        await expect(service.confirmEnrolled('sc1', 't1')).rejects.toThrow(
+          'já foi matriculado',
+        );
+        expect(repository.matricularComNumero).toHaveBeenCalledTimes(1);
+        expect(service.updateClass).not.toHaveBeenCalled();
+        expect(logStudentRepository.create).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['outro erro do banco', { code: 'ER_LOCK_WAIT_TIMEOUT' }],
+        ['repetição que não é do número', repetido('outro-valor')],
+      ])('%s: não tenta de novo', async (_caso, falha) => {
+        const { service, repository } = montar(declarouInteresse, null);
+        repository.matricularComNumero.mockRejectedValue(falha);
+
+        await expect(service.confirmEnrolled('sc1', 't1')).rejects.toBe(falha);
+        expect(repository.matricularComNumero).toHaveBeenCalledTimes(1);
+      });
     });
   });
 

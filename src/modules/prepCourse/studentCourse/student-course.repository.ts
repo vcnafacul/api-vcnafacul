@@ -15,6 +15,7 @@ import {
   ObjectLiteral,
   SelectQueryBuilder,
 } from 'typeorm';
+import { parseEnrollmentNumber } from './enrollment-number';
 import { StatusApplication } from './enums/stastusApplication';
 import { StudentCourse } from './student-course.entity';
 import { Period } from 'src/modules/user/enum/period';
@@ -424,16 +425,45 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
       .execute();
   }
 
-  async getLastEnrollmentCode(): Promise<string | null> {
-    const lastCode = await this.repository
-      .createQueryBuilder('student_course')
-      .select('student_course.cod_enrolled')
-      .where('student_course.cod_enrolled IS NOT NULL') // Certifique-se de buscar apenas códigos existentes
-      .orderBy('student_course.cod_enrolled', 'DESC') // Ordena decrescente
-      .limit(1) // Apenas o último registro
-      .getOne();
+  /**
+   * Matricula com o número dado, só se o estudante ainda espera a confirmação.
+   * `false`: outra confirmação chegou antes, e o número dela não pode ser
+   * trocado (tickets/085).
+   */
+  async matricularComNumero(id: string, numero: string): Promise<boolean> {
+    const { affected } = await this.repository
+      .createQueryBuilder()
+      .update()
+      .set({
+        applicationStatus: StatusApplication.Enrolled,
+        cod_enrolled: numero,
+        updatedAt: new Date(),
+      })
+      .where('id = :id', { id })
+      .andWhere('applicationStatus = :status', {
+        status: StatusApplication.DeclaredInterest,
+      })
+      .execute();
+    return affected > 0;
+  }
 
-    return lastCode ? lastCode.cod_enrolled : null;
+  /**
+   * O maior número de matrícula entre `primeiro` e `ultimo`, ou `null` se a
+   * faixa está vazia (tickets/085). Compara como número: um código fora do
+   * padrão ("SEED-013") vale 0 e fica de fora da faixa.
+   */
+  async getLastEnrollmentNumber(
+    primeiro: number,
+    ultimo: number,
+  ): Promise<number | null> {
+    const numero = 'CAST(student_course.cod_enrolled AS UNSIGNED)';
+    const { maior } = await this.repository
+      .createQueryBuilder('student_course')
+      .select(`MAX(${numero})`, 'maior')
+      .where(`${numero} BETWEEN :primeiro AND :ultimo`, { primeiro, ultimo })
+      .getRawOne<{ maior: string | null }>();
+
+    return maior === null ? null : Number(maior);
   }
 
   async findAllCompletedBy(where: object): Promise<StudentCourse[]> {
@@ -612,10 +642,13 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
     cpf: string,
     enrollmentCode: string,
   ): Promise<StudentCourse> {
+    const numero = parseEnrollmentNumber(enrollmentCode);
+    if (!numero) return null;
+
     return await this.repository
       .createQueryBuilder('entity')
       .where('entity.cpf = :cpf', { cpf })
-      .andWhere('entity.cod_enrolled = :enrollmentCode', { enrollmentCode })
+      .andWhere('entity.cod_enrolled = :numero', { numero })
       .innerJoinAndSelect('entity.user', 'user')
       .innerJoinAndSelect('entity.partnerPrepCourse', 'partnerPrepCourse')
       .innerJoinAndSelect('partnerPrepCourse.geo', 'geo')
@@ -628,9 +661,12 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
     enrollmentCode: string,
     prepCourseId: string,
   ): Promise<StudentCourse> {
+    const numero = parseEnrollmentNumber(enrollmentCode);
+    if (!numero) return null;
+
     return await this.repository
       .createQueryBuilder('entity')
-      .where('entity.cod_enrolled = :enrollmentCode', { enrollmentCode })
+      .where('entity.cod_enrolled = :numero', { numero })
       .innerJoinAndSelect('entity.user', 'user')
       .innerJoinAndSelect('entity.partnerPrepCourse', 'partnerPrepCourse')
       .andWhere('partnerPrepCourse.id = :prepCourseId', { prepCourseId })
