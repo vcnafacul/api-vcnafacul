@@ -30,7 +30,7 @@ export class Class extends BaseEntity {
   partnerPrepCourse: PartnerPrepCourse;
 
   @ManyToOne(() => CoursePeriod, (coursePeriod) => coursePeriod.classes, {
-    nullable: true,
+    nullable: false,
   })
   @JoinColumn({ name: 'course_period_id' })
   coursePeriod: CoursePeriod;

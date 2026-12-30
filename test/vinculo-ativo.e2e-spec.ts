@@ -121,10 +121,19 @@ describe('O cursinho vem do vínculo ativo (e2e)', () => {
     );
     const geo = await geoService.create(CreateGeoDTOInputFaker());
     const { id } = await criarCursinhoComRepresentante(app, geo.id, dono.id);
-    const [turma, processo] = [randomUUID(), randomUUID()];
+    const [turma, processo, periodo] = [
+      randomUUID(),
+      randomUUID(),
+      randomUUID(),
+    ];
     await dataSource.query(
-      'INSERT INTO classes (id, name, partner_prep_course_id) VALUES (?, ?, ?)',
-      [turma, 'Turma', id],
+      `INSERT INTO course_periods (id, name, year, startDate, endDate, partner_prep_course_id)
+       VALUES (?, 'Período', 2026, '2026-01-01', '2026-12-31', ?)`,
+      [periodo, id],
+    );
+    await dataSource.query(
+      'INSERT INTO classes (id, name, partner_prep_course_id, course_period_id) VALUES (?, ?, ?, ?)',
+      [turma, 'Turma', id, periodo],
     );
     await dataSource.query(
       `INSERT INTO inscription_course

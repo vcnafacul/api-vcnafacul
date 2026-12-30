@@ -281,16 +281,11 @@ describe('Indicadores do cursinho (e2e)', () => {
         .expect(200);
     });
 
-    it('lista só os períodos do cursinho, do mais recente, com "em andamento" e turmas sem período', async () => {
+    it('lista só os períodos do cursinho, do mais recente, com "em andamento"', async () => {
       const c = await novoCursinho();
-      const antigo = await novoPeriodo(c, dia(-400), dia(-200), 'Antigo');
+      await novoPeriodo(c, dia(-400), dia(-200), 'Antigo');
       const atual = await novoPeriodo(c, dia(-10), dia(30), 'Atual');
       await novaTurma(c, atual.id);
-      const semPeriodo = await novaTurma(c, antigo.id, 'Sem período');
-      await db.query(
-        'UPDATE classes SET course_period_id = NULL WHERE id = ?',
-        [semPeriodo],
-      );
       const outro = await novoCursinho();
       await novoPeriodo(outro, dia(-5), dia(5), 'De outro');
 
@@ -307,7 +302,8 @@ describe('Indicadores do cursinho (e2e)', () => {
         emAndamento: true,
       });
       expect(body.periodos[1].emAndamento).toBe(false);
-      expect(body.turmasSemPeriodo).toBe(1);
+      // o banco não aceita mais turma sem período (tickets/085 06)
+      expect(body.turmasSemPeriodo).toBe(0);
     });
 
     it('⚠️ período de outro cursinho → 404; id inválido → 400', async () => {

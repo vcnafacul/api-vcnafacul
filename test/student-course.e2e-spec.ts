@@ -1073,21 +1073,16 @@ describe('StudentCourse (e2e)', () => {
       expect(Number(depois.cod_enrolled)).toBe(numero);
     }, 60000);
 
-    it('⚠️ turma sem período letivo → 400 e nada é gravado', async () => {
+    it('⚠️ o banco não aceita turma sem período letivo', async () => {
       const c = await cursinho();
       const turma = await turmaDoAno(c.representative.id, ANO);
-      await dataSource.query(
-        'UPDATE classes SET course_period_id = NULL WHERE id = ?',
-        [turma.id],
-      );
-      const id = await candidato(c);
 
-      const res = await confirmar(c, id, turma.id).expect(400);
-
-      expect(res.body.message).toContain('não tem período letivo');
-      const depois = await buscar(id);
-      expect(depois.applicationStatus).toBe(StatusApplication.DeclaredInterest);
-      expect(depois.cod_enrolled).toBeNull();
+      await expect(
+        dataSource.query(
+          'UPDATE classes SET course_period_id = NULL WHERE id = ?',
+          [turma.id],
+        ),
+      ).rejects.toMatchObject({ code: 'ER_BAD_NULL_ERROR' });
     }, 60000);
 
     it('⚠️ ano com 9999 matrículas → 400, sem invadir o ano seguinte', async () => {
