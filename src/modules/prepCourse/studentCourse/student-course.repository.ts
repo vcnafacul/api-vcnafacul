@@ -425,9 +425,9 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
   }
 
   /**
-   * Matricula com o número dado, só se o estudante ainda espera a confirmação
-   * e não tem número. `false`: outra confirmação chegou antes (tickets/085 —
-   * depois de criado, o número nunca muda).
+   * Matricula com o número dado, só se o estudante ainda espera a confirmação.
+   * `false`: outra confirmação chegou antes, e o número dela não pode ser
+   * trocado (tickets/085).
    */
   async matricularComNumero(id: string, numero: string): Promise<boolean> {
     const { affected } = await this.repository
@@ -438,7 +438,7 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
         cod_enrolled: numero,
         updatedAt: new Date(),
       })
-      .where('id = :id AND cod_enrolled IS NULL', { id })
+      .where('id = :id', { id })
       .andWhere('applicationStatus = :status', {
         status: StatusApplication.DeclaredInterest,
       })

@@ -1047,6 +1047,20 @@ describe('StudentCourse (e2e)', () => {
       expect(logs).toHaveLength(1);
     }, 60000);
 
+    it('⚠️ quem já tem número é matriculado com o mesmo', async () => {
+      const c = await cursinho();
+      const turma = await turmaDoAno(c.representative.id, ANO);
+      const id = await candidato(c);
+      await gravarCodigo(id, '20900042');
+
+      const resposta = await confirmar(c, id, turma.id);
+
+      expect(resposta.status).toBe(200);
+      const depois = await buscar(id);
+      expect(depois.cod_enrolled).toBe('20900042');
+      expect(depois.applicationStatus).toBe(StatusApplication.Enrolled);
+    }, 60000);
+
     it('trocar para uma turma de outro ano não muda o número', async () => {
       const c = await cursinho();
       const turma = await turmaDoAno(c.representative.id, ANO);

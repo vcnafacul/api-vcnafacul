@@ -684,7 +684,7 @@ export class StudentCourseService extends BaseService<StudentCourse> {
       // tickets/035: ANTES de gerar o número de matrícula — bloquear depois
       // queimaria um código.
       await this.garantirSemOutraMatriculaAtiva(student, 'matricular');
-      const numero = await this.matricularComNumeroNovo(
+      const numero = await this.gravarMatricula(
         student,
         class_.coursePeriod.year,
       );
@@ -1879,17 +1879,18 @@ export class StudentCourseService extends BaseService<StudentCourse> {
   }
 
   /**
-   * Matricula com o próximo número do ano e o devolve. Duas confirmações ao
-   * mesmo tempo leem o mesmo "maior" e o índice único recusa a segunda: ela
-   * pega o número seguinte e tenta de novo (tickets/085). Qualquer outro erro
-   * sobe.
+   * Matricula com o próximo número do ano e o devolve. Quem já tem número (foi
+   * matriculado antes) continua com o mesmo. Duas confirmações ao mesmo tempo
+   * leem o mesmo "maior" e o índice único recusa a segunda: ela pega o número
+   * seguinte e tenta de novo (tickets/085). Qualquer outro erro sobe.
    */
-  private async matricularComNumeroNovo(
+  private async gravarMatricula(
     student: StudentCourse,
     ano: number,
   ): Promise<string> {
     for (let i = 0; i < TENTATIVAS_DO_NUMERO; i++) {
-      const numero = await this.generateEnrolledCode(ano);
+      const numero =
+        student.cod_enrolled || (await this.generateEnrolledCode(ano));
       try {
         if (await this.repository.matricularComNumero(student.id, numero)) {
           return numero;
