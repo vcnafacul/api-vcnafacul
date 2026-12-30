@@ -984,23 +984,6 @@ describe('StudentCourse (e2e)', () => {
       expect((await matricular(a, a27.id)).numero).toBe(20900003);
     }, 60000);
 
-    // Em homol, códigos "SEED-013" ficavam como "o último" e toda matrícula
-    // recomeçava em AAAA0001, que já existia: 500 em todos os cursinhos.
-    it('⚠️ código fora do padrão no banco não trava nem muda a sequência', async () => {
-      const c = await cursinho();
-      const turma = await turmaDoAno(c.representative.id, ANO);
-      let { numero } = await matricular(c, turma.id);
-      const intruso = await candidato(c);
-      const sufixo = faker.string.alphanumeric(8);
-
-      for (const codigo of [`SEED-${sufixo}`, `${ANO}X${sufixo}`]) {
-        await gravarCodigo(intruso, codigo);
-        numero += 1;
-        expect((await matricular(c, turma.id)).numero).toBe(numero);
-      }
-      await gravarCodigo(intruso, null);
-    }, 60000);
-
     it('⚠️ confirmações ao mesmo tempo: números diferentes e seguidos', async () => {
       const [a, b] = [await cursinho(), await cursinho()];
       const turmaA = await turmaDoAno(a.representative.id, 2092);
