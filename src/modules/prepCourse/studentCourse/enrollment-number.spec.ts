@@ -1,9 +1,18 @@
+import { getMetadataArgsStorage } from 'typeorm';
 import {
   enrollmentNumberTransformer as transformer,
   parseEnrollmentNumber,
 } from './enrollment-number';
+import { StudentCourse } from './student-course.entity';
 
 describe('número de matrícula (tickets/085)', () => {
+  it('a coluna da entidade usa o conversor', () => {
+    const coluna = getMetadataArgsStorage().columns.find(
+      (c) => c.target === StudentCourse && c.propertyName === 'cod_enrolled',
+    );
+    expect(coluna.options.transformer).toBe(transformer);
+  });
+
   it.each([
     [20260001, '20260001'],
     ['20260001', '20260001'],

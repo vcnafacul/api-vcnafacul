@@ -28,6 +28,18 @@ it('findByEnrollmentCodeAndPrepCourse filtra por cod_enrolled + prepCourse', asy
   expect(qb.getOne).not.toHaveBeenCalled();
 });
 
+// Rota pública: com a coluna em número, o banco leria "20260001abc" como 20260001.
+it('⚠️ findOneByCpfAndEnrollmentCode nem consulta fora do formato', async () => {
+  const createQueryBuilder = jest.fn();
+  const entityManager: any = { getRepository: () => ({ createQueryBuilder }) };
+  const repo = new StudentCourseRepository(entityManager);
+
+  expect(
+    await repo.findOneByCpfAndEnrollmentCode('111.111.111-11', '20260001abc'),
+  ).toBeNull();
+  expect(createQueryBuilder).not.toHaveBeenCalled();
+});
+
 describe('StudentCourseRepository.findByUserIdAndPrepCourse', () => {
   const montar = () => {
     const qb: any = {};
