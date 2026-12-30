@@ -10,18 +10,22 @@ it('findByEnrollmentCodeAndPrepCourse filtra por cod_enrolled + prepCourse', asy
     getRepository: () => ({ createQueryBuilder: () => qb }),
   };
   const repo = new StudentCourseRepository(entityManager);
-  const r = await repo.findByEnrollmentCodeAndPrepCourse('MAT1', 'prep1');
+  const r = await repo.findByEnrollmentCodeAndPrepCourse('20260001', 'prep1');
   expect(r).toEqual({ id: 'sc1' });
-  expect(qb.where).toHaveBeenCalledWith(
-    'entity.cod_enrolled = :enrollmentCode',
-    {
-      enrollmentCode: 'MAT1',
-    },
-  );
+  expect(qb.where).toHaveBeenCalledWith('entity.cod_enrolled = :numero', {
+    numero: '20260001',
+  });
   expect(qb.andWhere).toHaveBeenCalledWith(
     'partnerPrepCourse.id = :prepCourseId',
     { prepCourseId: 'prep1' },
   );
+
+  // fora do formato, nem consulta
+  qb.getOne.mockClear();
+  expect(
+    await repo.findByEnrollmentCodeAndPrepCourse('20260001abc', 'prep1'),
+  ).toBeNull();
+  expect(qb.getOne).not.toHaveBeenCalled();
 });
 
 describe('StudentCourseRepository.findByUserIdAndPrepCourse', () => {

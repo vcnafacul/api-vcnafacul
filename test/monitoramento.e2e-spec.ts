@@ -2,7 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
-import { randomUUID } from 'crypto';
+import { randomInt, randomUUID } from 'crypto';
 import { AppModule } from 'src/app.module';
 import { DiscordWebhook } from 'src/shared/services/webhooks/discord';
 import { HttpServiceAxiosFactory } from 'src/shared/services/axios/http-service-axios.factory';
@@ -181,7 +181,7 @@ describe('Monitoramento por cursinho (e2e)', () => {
         uid,
         cursinhoId,
         processoId,
-        matricula ? `M${id.slice(0, 6)}` : null,
+        matricula ? String(randomInt(3e7, 1e8)) : null,
         excluida ? new Date() : null,
         criadaEm ?? new Date(),
       ],

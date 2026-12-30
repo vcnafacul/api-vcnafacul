@@ -2,7 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Test, TestingModule } from '@nestjs/testing';
 import { ThrottlerGuard } from '@nestjs/throttler';
-import { randomUUID } from 'crypto';
+import { randomInt, randomUUID } from 'crypto';
 import { AppModule } from 'src/app.module';
 import { DiscordWebhook } from 'src/shared/services/webhooks/discord';
 import * as request from 'supertest';
@@ -129,7 +129,7 @@ describe('Chamada com risco de evasão (e2e)', () => {
     await db.query(
       `INSERT INTO student_course (id, first_name, last_name, birthday, cpf, email, user_id, partner_prep_course_id, applicationStatus, classId, cod_enrolled)
        VALUES (?, 'Aluno', 'Teste', '2000-01-01', '000', 'a@a', ?, ?, 'Matriculado', ?, ?)`,
-      [id, userId, cursinhoId, classId, id.slice(0, 8)],
+      [id, userId, cursinhoId, classId, String(randomInt(3e7, 1e8))],
     );
     return id;
   };

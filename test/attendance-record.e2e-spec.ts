@@ -339,6 +339,8 @@ describe('AttendanceRecord (e2e)', () => {
     expect(response.body.report).toHaveLength(1);
     expect(response.body.report[0].whatsapp).toBe('11999998888');
     expect(response.body.report[0].urgencyPhone).toBe('11977776666');
+    // texto, mesmo com a coluna em número (tickets/085)
+    expect(response.body.report[0].codEnrolled).toMatch(/^\d{8}$/);
   }, 100000);
 
   it('⚠️ a lista de chamadas não expõe o telefone de quem registrou (074/01)', async () => {

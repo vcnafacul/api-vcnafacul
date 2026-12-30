@@ -1061,6 +1061,22 @@ describe('StudentCourse (e2e)', () => {
       expect(depois.applicationStatus).toBe(StatusApplication.Enrolled);
     }, 60000);
 
+    // Com a coluna em número, o banco leria "20260001abc" como 20260001.
+    it('⚠️ verificação de matrícula só aceita o número exato', async () => {
+      const c = await cursinho();
+      const turma = await turmaDoAno(c.representative.id, ANO);
+      const { id, numero } = await matricular(c, turma.id);
+      const { cpf } = await buscar(id);
+      const verificar = async (enrollmentCode: string) =>
+        (await studentCourseService.verifyEnrollmentStatus(cpf, enrollmentCode))
+          .message;
+
+      const naoAchou = 'Não foi encontrado estudante';
+      expect(await verificar(String(numero))).not.toContain(naoAchou);
+      expect(await verificar(`${numero}abc`)).toContain(naoAchou);
+      expect(await verificar(`${numero}.0`)).toContain(naoAchou);
+    }, 60000);
+
     it('trocar para uma turma de outro ano não muda o número', async () => {
       const c = await cursinho();
       const turma = await turmaDoAno(c.representative.id, ANO);

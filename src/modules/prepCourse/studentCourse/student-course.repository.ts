@@ -15,6 +15,7 @@ import {
   ObjectLiteral,
   SelectQueryBuilder,
 } from 'typeorm';
+import { parseEnrollmentNumber } from './enrollment-number';
 import { StatusApplication } from './enums/stastusApplication';
 import { StudentCourse } from './student-course.entity';
 import { Period } from 'src/modules/user/enum/period';
@@ -641,10 +642,13 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
     cpf: string,
     enrollmentCode: string,
   ): Promise<StudentCourse> {
+    const numero = parseEnrollmentNumber(enrollmentCode);
+    if (!numero) return null;
+
     return await this.repository
       .createQueryBuilder('entity')
       .where('entity.cpf = :cpf', { cpf })
-      .andWhere('entity.cod_enrolled = :enrollmentCode', { enrollmentCode })
+      .andWhere('entity.cod_enrolled = :numero', { numero })
       .innerJoinAndSelect('entity.user', 'user')
       .innerJoinAndSelect('entity.partnerPrepCourse', 'partnerPrepCourse')
       .innerJoinAndSelect('partnerPrepCourse.geo', 'geo')
@@ -657,9 +661,12 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
     enrollmentCode: string,
     prepCourseId: string,
   ): Promise<StudentCourse> {
+    const numero = parseEnrollmentNumber(enrollmentCode);
+    if (!numero) return null;
+
     return await this.repository
       .createQueryBuilder('entity')
-      .where('entity.cod_enrolled = :enrollmentCode', { enrollmentCode })
+      .where('entity.cod_enrolled = :numero', { numero })
       .innerJoinAndSelect('entity.user', 'user')
       .innerJoinAndSelect('entity.partnerPrepCourse', 'partnerPrepCourse')
       .andWhere('partnerPrepCourse.id = :prepCourseId', { prepCourseId })
