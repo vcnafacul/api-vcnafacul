@@ -163,6 +163,64 @@ describe('StudentCourseService — uma matrícula ativa por usuário', () => {
         }),
       );
     });
+
+    // tickets/085 03: outra confirmação gravou o número entre a leitura e a
+    // gravação desta.
+    describe('número já usado por outra confirmação', () => {
+      const repetido = (numero: string) => ({
+        code: 'ER_DUP_ENTRY',
+        sqlMessage: `Duplicate entry '${numero}' for key 'IDX_x'`,
+      });
+
+      it('gera o próximo e grava', async () => {
+        const { service, repository, logStudentRepository } = montar(
+          declarouInteresse,
+          null,
+        );
+        repository.getLastEnrollmentNumber
+          .mockResolvedValueOnce(20270004)
+          .mockResolvedValueOnce(20270005);
+        repository.update.mockRejectedValueOnce(repetido('20270005'));
+
+        await service.confirmEnrolled('sc1', 't1');
+
+        expect(repository.update).toHaveBeenCalledTimes(2);
+        expect(logStudentRepository.create).toHaveBeenCalledTimes(1);
+        expect(logStudentRepository.create).toHaveBeenCalledWith(
+          expect.objectContaining({
+            description: 'Numero de Matrícula: 20270006',
+          }),
+        );
+      });
+
+      it('⚠️ não consegue em 5 tentativas → 409, sem log nem turma', async () => {
+        const { service, repository, logStudentRepository } = montar(
+          declarouInteresse,
+          null,
+        );
+        repository.update.mockRejectedValue(repetido('20270001'));
+
+        const erro = await service
+          .confirmEnrolled('sc1', 't1')
+          .catch((e: unknown) => e);
+
+        expect((erro as HttpException).getStatus()).toBe(409);
+        expect(repository.update).toHaveBeenCalledTimes(5);
+        expect(service.updateClass).not.toHaveBeenCalled();
+        expect(logStudentRepository.create).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['outro erro do banco', { code: 'ER_LOCK_WAIT_TIMEOUT' }],
+        ['repetição que não é do número', repetido('outro-valor')],
+      ])('%s: não tenta de novo', async (_caso, falha) => {
+        const { service, repository } = montar(declarouInteresse, null);
+        repository.update.mockRejectedValue(falha);
+
+        await expect(service.confirmEnrolled('sc1', 't1')).rejects.toBe(falha);
+        expect(repository.update).toHaveBeenCalledTimes(1);
+      });
+    });
   });
 
   describe('activeEnrolled', () => {

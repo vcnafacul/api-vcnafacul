@@ -911,6 +911,14 @@ describe('StudentCourse (e2e)', () => {
   describe('número de matrícula', () => {
     const ANO = new Date().getFullYear();
 
+    // Os anos 2090 a 2092 são só destes testes: começam vazios mesmo num banco
+    // reaproveitado.
+    beforeAll(() =>
+      dataSource.query(
+        "UPDATE student_course SET cod_enrolled = NULL WHERE cod_enrolled REGEXP '^209[0-2]'",
+      ),
+    );
+
     /** Turma de um período que começa em `ano` e ainda não terminou. */
     async function turmaDoAno(representativeId: string, ano: number) {
       const periodo = await coursePeriodService.create(
@@ -991,6 +999,27 @@ describe('StudentCourse (e2e)', () => {
         expect((await matricular(c, turma.id)).numero).toBe(numero);
       }
       await gravarCodigo(intruso, null);
+    }, 60000);
+
+    it('⚠️ confirmações ao mesmo tempo: números diferentes e seguidos', async () => {
+      const [a, b] = [await cursinho(), await cursinho()];
+      const turmaA = await turmaDoAno(a.representative.id, 2092);
+      const turmaB = await turmaDoAno(b.representative.id, 2092);
+      const pedidos = [
+        { c: a, id: await candidato(a), turma: turmaA },
+        { c: b, id: await candidato(b), turma: turmaB },
+        { c: a, id: await candidato(a), turma: turmaA },
+      ];
+
+      const respostas = await Promise.all(
+        pedidos.map(({ c, id, turma }) => confirmar(c, id, turma.id)),
+      );
+
+      expect(respostas.map((r) => r.status)).toEqual([200, 200, 200]);
+      const gravados = await Promise.all(pedidos.map(({ id }) => buscar(id)));
+      expect(gravados.map((s) => Number(s.cod_enrolled)).sort()).toEqual([
+        20920001, 20920002, 20920003,
+      ]);
     }, 60000);
 
     it('trocar para uma turma de outro ano não muda o número', async () => {

@@ -103,6 +103,9 @@ import { PropositoDoToken } from 'src/shared/auth/token-de-email';
 import { tem } from 'src/modules/role/permissoes-efetivas';
 import { isMinor } from 'src/utils/age';
 
+/** Quantas vezes tentar outro número de matrícula se o gerado já foi usado. */
+const TENTATIVAS_DO_NUMERO = 5;
+
 @Injectable()
 export class StudentCourseService extends BaseService<StudentCourse> {
   private readonly logger = new Logger(StudentCourseService.name);
@@ -682,10 +685,7 @@ export class StudentCourseService extends BaseService<StudentCourse> {
       // queimaria um código.
       await this.garantirSemOutraMatriculaAtiva(student, 'matricular');
       student.applicationStatus = StatusApplication.Enrolled;
-      student.cod_enrolled = await this.generateEnrolledCode(
-        class_.coursePeriod.year,
-      );
-      await this.repository.update(student);
+      await this.gravarComNumeroNovo(student, class_.coursePeriod.year);
       await this.updateClass(id, classId);
 
       const log = new LogStudent();
@@ -1873,6 +1873,33 @@ export class StudentCourseService extends BaseService<StudentCourse> {
         this.cache.del(presenceByClassIdKey(id)),
         this.cache.del(cancelledStudentsByClassIdKey(id)),
       ]),
+    );
+  }
+
+  /**
+   * Grava a matrícula com o próximo número do ano. Duas confirmações ao mesmo
+   * tempo leem o mesmo "maior" e o índice único recusa a segunda: ela pega o
+   * número seguinte e tenta de novo (tickets/085). Qualquer outro erro sobe.
+   */
+  private async gravarComNumeroNovo(student: StudentCourse, ano: number) {
+    for (let i = 0; i < TENTATIVAS_DO_NUMERO; i++) {
+      student.cod_enrolled = await this.generateEnrolledCode(ano);
+      try {
+        return await this.repository.update(student);
+      } catch (erro) {
+        const { code, sqlMessage } = erro as {
+          code?: string;
+          sqlMessage?: string;
+        };
+        const numeroRepetido =
+          code === 'ER_DUP_ENTRY' &&
+          sqlMessage?.includes(`'${student.cod_enrolled}'`);
+        if (!numeroRepetido) throw erro;
+      }
+    }
+    throw new HttpException(
+      'Não foi possível gerar o número de matrícula. Tente novamente.',
+      HttpStatus.CONFLICT,
     );
   }
 
