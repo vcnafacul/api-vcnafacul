@@ -425,6 +425,28 @@ export class StudentCourseRepository extends NodeRepository<StudentCourse> {
   }
 
   /**
+   * Matricula com o número dado, só se o estudante ainda espera a confirmação
+   * e não tem número. `false`: outra confirmação chegou antes (tickets/085 —
+   * depois de criado, o número nunca muda).
+   */
+  async matricularComNumero(id: string, numero: string): Promise<boolean> {
+    const { affected } = await this.repository
+      .createQueryBuilder()
+      .update()
+      .set({
+        applicationStatus: StatusApplication.Enrolled,
+        cod_enrolled: numero,
+        updatedAt: new Date(),
+      })
+      .where('id = :id AND cod_enrolled IS NULL', { id })
+      .andWhere('applicationStatus = :status', {
+        status: StatusApplication.DeclaredInterest,
+      })
+      .execute();
+    return affected > 0;
+  }
+
+  /**
    * O maior número de matrícula entre `primeiro` e `ultimo`, ou `null` se a
    * faixa está vazia (tickets/085). Compara como número: um código fora do
    * padrão ("SEED-013") vale 0 e fica de fora da faixa.

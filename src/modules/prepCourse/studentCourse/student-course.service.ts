@@ -684,14 +684,16 @@ export class StudentCourseService extends BaseService<StudentCourse> {
       // tickets/035: ANTES de gerar o número de matrícula — bloquear depois
       // queimaria um código.
       await this.garantirSemOutraMatriculaAtiva(student, 'matricular');
-      student.applicationStatus = StatusApplication.Enrolled;
-      await this.gravarComNumeroNovo(student, class_.coursePeriod.year);
+      const numero = await this.matricularComNumeroNovo(
+        student,
+        class_.coursePeriod.year,
+      );
       await this.updateClass(id, classId);
 
       const log = new LogStudent();
       log.studentId = student.id;
       log.applicationStatus = StatusApplication.Enrolled;
-      log.description = `Numero de Matrícula: ${student.cod_enrolled}`;
+      log.description = `Numero de Matrícula: ${numero}`;
       await this.logStudentRepository.create(log);
     }
   }
@@ -1877,25 +1879,37 @@ export class StudentCourseService extends BaseService<StudentCourse> {
   }
 
   /**
-   * Grava a matrícula com o próximo número do ano. Duas confirmações ao mesmo
-   * tempo leem o mesmo "maior" e o índice único recusa a segunda: ela pega o
-   * número seguinte e tenta de novo (tickets/085). Qualquer outro erro sobe.
+   * Matricula com o próximo número do ano e o devolve. Duas confirmações ao
+   * mesmo tempo leem o mesmo "maior" e o índice único recusa a segunda: ela
+   * pega o número seguinte e tenta de novo (tickets/085). Qualquer outro erro
+   * sobe.
    */
-  private async gravarComNumeroNovo(student: StudentCourse, ano: number) {
+  private async matricularComNumeroNovo(
+    student: StudentCourse,
+    ano: number,
+  ): Promise<string> {
     for (let i = 0; i < TENTATIVAS_DO_NUMERO; i++) {
-      student.cod_enrolled = await this.generateEnrolledCode(ano);
+      const numero = await this.generateEnrolledCode(ano);
       try {
-        return await this.repository.update(student);
+        if (await this.repository.matricularComNumero(student.id, numero)) {
+          return numero;
+        }
       } catch (erro) {
         const { code, sqlMessage } = erro as {
           code?: string;
           sqlMessage?: string;
         };
         const numeroRepetido =
-          code === 'ER_DUP_ENTRY' &&
-          sqlMessage?.includes(`'${student.cod_enrolled}'`);
+          code === 'ER_DUP_ENTRY' && sqlMessage?.includes(`'${numero}'`);
         if (!numeroRepetido) throw erro;
+        // Quem ficou com o número pode ser esta mesma pessoa, em outro cursinho.
+        await this.garantirSemOutraMatriculaAtiva(student, 'matricular');
+        continue;
       }
+      throw new HttpException(
+        'Este estudante já foi matriculado. Atualize a página.',
+        HttpStatus.BAD_REQUEST,
+      );
     }
     throw new HttpException(
       'Não foi possível gerar o número de matrícula. Tente novamente.',

@@ -77,6 +77,7 @@ describe('StudentCourseService — uma matrícula ativa por usuário', () => {
       buscarOutraMatriculaAtiva: jest.fn().mockResolvedValue(outra),
       update: jest.fn().mockResolvedValue(undefined),
       getLastEnrollmentNumber: jest.fn().mockResolvedValue(null),
+      matricularComNumero: jest.fn().mockResolvedValue(true),
     };
     const inscriptionCourseService = {
       getById: jest.fn().mockResolvedValue({ isTest: false }),
@@ -136,7 +137,7 @@ describe('StudentCourseService — uma matrícula ativa por usuário', () => {
       await service.confirmEnrolled('sc1', 't1').catch(() => undefined);
 
       expect(repository.getLastEnrollmentNumber).not.toHaveBeenCalled();
-      expect(repository.update).not.toHaveBeenCalled();
+      expect(repository.matricularComNumero).not.toHaveBeenCalled();
       expect(logStudentRepository.create).not.toHaveBeenCalled();
     });
 
@@ -156,11 +157,9 @@ describe('StudentCourseService — uma matrícula ativa por usuário', () => {
 
       await service.confirmEnrolled('sc1', 't1');
 
-      expect(repository.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          applicationStatus: StatusApplication.Enrolled,
-          cod_enrolled: '20270001',
-        }),
+      expect(repository.matricularComNumero).toHaveBeenCalledWith(
+        'sc1',
+        '20270001',
       );
     });
 
@@ -180,11 +179,13 @@ describe('StudentCourseService — uma matrícula ativa por usuário', () => {
         repository.getLastEnrollmentNumber
           .mockResolvedValueOnce(20270004)
           .mockResolvedValueOnce(20270005);
-        repository.update.mockRejectedValueOnce(repetido('20270005'));
+        repository.matricularComNumero.mockRejectedValueOnce(
+          repetido('20270005'),
+        );
 
         await service.confirmEnrolled('sc1', 't1');
 
-        expect(repository.update).toHaveBeenCalledTimes(2);
+        expect(repository.matricularComNumero).toHaveBeenCalledTimes(2);
         expect(logStudentRepository.create).toHaveBeenCalledTimes(1);
         expect(logStudentRepository.create).toHaveBeenCalledWith(
           expect.objectContaining({
@@ -198,14 +199,46 @@ describe('StudentCourseService — uma matrícula ativa por usuário', () => {
           declarouInteresse,
           null,
         );
-        repository.update.mockRejectedValue(repetido('20270001'));
+        repository.matricularComNumero.mockRejectedValue(repetido('20270001'));
 
         const erro = await service
           .confirmEnrolled('sc1', 't1')
           .catch((e: unknown) => e);
 
         expect((erro as HttpException).getStatus()).toBe(409);
-        expect(repository.update).toHaveBeenCalledTimes(5);
+        expect(repository.matricularComNumero).toHaveBeenCalledTimes(5);
+        expect(service.updateClass).not.toHaveBeenCalled();
+        expect(logStudentRepository.create).not.toHaveBeenCalled();
+      });
+
+      it('⚠️ quem ficou com o número é a mesma pessoa → 400, não matricula', async () => {
+        const { service, repository } = montar(declarouInteresse, null);
+        repository.buscarOutraMatriculaAtiva
+          .mockResolvedValueOnce(null)
+          .mockResolvedValueOnce(OUTRA);
+        repository.matricularComNumero.mockRejectedValueOnce(
+          repetido('20270001'),
+        );
+
+        const erro = await service
+          .confirmEnrolled('sc1', 't1')
+          .catch((e: unknown) => e);
+
+        expect((erro as HttpException).getStatus()).toBe(400);
+        expect(repository.matricularComNumero).toHaveBeenCalledTimes(1);
+      });
+
+      it('⚠️ o estudante já foi matriculado por outra confirmação → 400', async () => {
+        const { service, repository, logStudentRepository } = montar(
+          declarouInteresse,
+          null,
+        );
+        repository.matricularComNumero.mockResolvedValue(false);
+
+        await expect(service.confirmEnrolled('sc1', 't1')).rejects.toThrow(
+          'já foi matriculado',
+        );
+        expect(repository.matricularComNumero).toHaveBeenCalledTimes(1);
         expect(service.updateClass).not.toHaveBeenCalled();
         expect(logStudentRepository.create).not.toHaveBeenCalled();
       });
@@ -215,10 +248,10 @@ describe('StudentCourseService — uma matrícula ativa por usuário', () => {
         ['repetição que não é do número', repetido('outro-valor')],
       ])('%s: não tenta de novo', async (_caso, falha) => {
         const { service, repository } = montar(declarouInteresse, null);
-        repository.update.mockRejectedValue(falha);
+        repository.matricularComNumero.mockRejectedValue(falha);
 
         await expect(service.confirmEnrolled('sc1', 't1')).rejects.toBe(falha);
-        expect(repository.update).toHaveBeenCalledTimes(1);
+        expect(repository.matricularComNumero).toHaveBeenCalledTimes(1);
       });
     });
   });

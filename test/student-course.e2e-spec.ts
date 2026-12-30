@@ -1022,6 +1022,31 @@ describe('StudentCourse (e2e)', () => {
       ]);
     }, 60000);
 
+    it('⚠️ mesmo estudante confirmado duas vezes: um número e um registro só', async () => {
+      const c = await cursinho();
+      const turma = await turmaDoAno(c.representative.id, ANO);
+      const id = await candidato(c);
+      const semNumero = await buscar(id);
+      await studentCourseService.confirmEnrolled(id, turma.id);
+      const primeiro = (await buscar(id)).cod_enrolled;
+
+      // a segunda leu o estudante antes de a primeira gravar (na instância que o
+      // service usa: o módulo tem a dele)
+      jest
+        .spyOn(studentCourseService['repository'], 'findOneBy')
+        .mockResolvedValueOnce(semNumero);
+      await expect(
+        studentCourseService.confirmEnrolled(id, turma.id),
+      ).rejects.toThrow('já foi matriculado');
+
+      expect((await buscar(id)).cod_enrolled).toBe(primeiro);
+      const logs = await dataSource.query(
+        "SELECT id FROM log_student WHERE student_id = ? AND description LIKE 'Numero de Matrícula%'",
+        [id],
+      );
+      expect(logs).toHaveLength(1);
+    }, 60000);
+
     it('trocar para uma turma de outro ano não muda o número', async () => {
       const c = await cursinho();
       const turma = await turmaDoAno(c.representative.id, ANO);
