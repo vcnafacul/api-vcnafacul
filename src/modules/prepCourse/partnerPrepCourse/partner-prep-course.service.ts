@@ -23,7 +23,7 @@ import { EnvService } from 'src/shared/modules/env/env.service';
 import { BlobService } from 'src/shared/services/blob/blob-service';
 import { EmailService } from 'src/shared/services/email/email.service';
 import { FormService } from 'src/modules/vcnafacul-form/form/form.service';
-import { createThumbnail } from 'src/utils/createThumbnail';
+import { createThumbnail, logoToPng } from 'src/utils/createThumbnail';
 import { DataSource } from 'typeorm';
 import { nomeDoColaborador } from '../collaborator/dados-pessoais';
 import { CollaboratorRepository } from '../collaborator/collaborator.repository';
@@ -53,6 +53,9 @@ import {
 } from './permissoes-do-cursinho';
 import { tem } from 'src/modules/role/permissoes-efetivas';
 import { Permissions } from 'src/modules/role/permissions/permissions';
+
+const CHAVE_DAS_LOGOS = 'partner:logos';
+const chaveDaLogo = (cursinhoId: string) => `partner:logo:${cursinhoId}`;
 
 @Injectable()
 export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
@@ -191,18 +194,26 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
   }
 
   async updateLogo(id: string, file: Express.Multer.File) {
+    if (!file?.buffer?.length) {
+      throw new HttpException('Envie uma imagem', HttpStatus.BAD_REQUEST);
+    }
     const partnerPrepCourse = await this.repository.findOneBy({ id });
     if (!partnerPrepCourse) {
       throw new HttpException('Cursinho não encontrado', HttpStatus.NOT_FOUND);
     }
+    // Antes do envio: arquivo recusado não pode ficar guardado no bucket.
+    const { png, thumbnail } = await this.lerLogo(file.buffer);
     const logoKey = await this.blobService.uploadFile(
-      file,
+      { buffer: png, originalname: 'logo.png', mimetype: 'image/png' },
       this.envService.get('BUCKET_PARTNERSHIP_DOC'),
     );
     partnerPrepCourse.logo = logoKey;
-    const thumbnail = await createThumbnail(file.buffer);
     partnerPrepCourse.thumbnail = thumbnail;
     await this.repository.update(partnerPrepCourse);
+    await Promise.all([
+      this.cache.del(chaveDaLogo(id)),
+      this.cache.del(CHAVE_DAS_LOGOS),
+    ]);
 
     const logPartner = new LogPartner();
     logPartner.partnerId = id;
@@ -210,6 +221,23 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
     await this.logPartnerRepository.create(logPartner);
 
     return `data:image/webp;base64,${thumbnail.toString('base64')}`;
+  }
+
+  private async lerLogo(
+    imagem: Buffer,
+  ): Promise<{ png: Buffer; thumbnail: Buffer }> {
+    try {
+      return {
+        png: await logoToPng(imagem),
+        thumbnail: await createThumbnail(imagem),
+      };
+    } catch (error) {
+      this.logger.warn(`Logo recusada: ${error.message}`);
+      throw new HttpException(
+        'Não foi possível ler a imagem. Envie um arquivo PNG, JPG ou WebP.',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
   }
 
   async getLogo(id: string) {
@@ -222,7 +250,7 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
       buffer: string;
       contentType: string;
     }>(
-      `partner:logo:${id}`,
+      chaveDaLogo(id),
       async () =>
         await this.blobService.getFile(
           partnerPrepCourse.logo,
@@ -631,7 +659,7 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
     return await this.cache.wrap<
       { id: string; name: string; logoUrl: string; siteUrl: string }[]
     >(
-      'partner:logos',
+      CHAVE_DAS_LOGOS,
       async () => {
         const courses = await this.repository.findAllLogos();
         const bucket = this.envService.get('BUCKET_PARTNERSHIP_DOC');

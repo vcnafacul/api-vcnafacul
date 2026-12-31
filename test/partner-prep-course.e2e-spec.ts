@@ -37,6 +37,9 @@ import { createNestAppTest } from './utils/createNestAppTest';
 import { atualizarComPerfil } from './utils/gravacao-dupla';
 import { criarCursinhoComRepresentante } from './utils/cursinho';
 
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const sharp = require('sharp');
+
 // Mock the EmailService globally
 jest.mock('src/shared/services/email/email.service');
 jest.mock('src/shared/services/blob/blob-service.ts');
@@ -299,6 +302,154 @@ describe('PartnerPrepCourse (e2e)', () => {
       ),
     ).toEqual([]);
   }, 30000);
+
+  describe('logomarca (tickets/086)', () => {
+    const imagem = (cor: string, formato = 'png'): Promise<Buffer> =>
+      sharp({
+        create: { width: 300, height: 300, channels: 3, background: cor },
+      })
+        .toFormat(formato)
+        .toBuffer();
+
+    const enviar = (id: string, token: string) =>
+      request(app.getHttpServer())
+        .post(`/partner-prep-course/logo/${id}`)
+        .set({ Authorization: `Bearer ${token}` });
+
+    const gravado = async (id: string) =>
+      (
+        await dataSource.query(
+          'SELECT logo, thumbnail FROM partner_prep_course WHERE id = ?',
+          [id],
+        )
+      )[0];
+
+    it('⚠️ imagem de verdade → 201 com a miniatura, e grava as duas', async () => {
+      const { partnerPrepCourse, token } = await createPartnerPrepCourse();
+      const { text } = await enviar(partnerPrepCourse.id, token)
+        .attach('logo', await imagem('red'), 'logo.png')
+        .expect(201);
+
+      const { logo, thumbnail } = await gravado(partnerPrepCourse.id);
+      expect(logo).toBe('hashKeyFile');
+      expect(text).toBe(
+        `data:image/webp;base64,${thumbnail.toString('base64')}`,
+      );
+      expect((await sharp(thumbnail).metadata()).format).toBe('webp');
+    }, 30000);
+
+    it('⚠️ WebP é guardado como PNG: a declaração de matrícula não lê WebP', async () => {
+      const { partnerPrepCourse, token } = await createPartnerPrepCourse();
+      const uploadFile = jest.spyOn(blobService, 'uploadFile');
+      uploadFile.mockClear();
+
+      await enviar(partnerPrepCourse.id, token)
+        .attach('logo', await imagem('red', 'webp'), 'logo.webp')
+        .expect(201);
+
+      expect(uploadFile).toHaveBeenCalledTimes(1);
+      const [arquivo] = uploadFile.mock.calls[0];
+      expect(arquivo).toMatchObject({
+        originalname: 'logo.png',
+        mimetype: 'image/png',
+      });
+      expect((await sharp(arquivo.buffer).metadata()).format).toBe('png');
+    }, 30000);
+
+    it('⚠️ a logo nova aparece na hora, sem esperar o cache (1 dia no cursinho, 7 semanas na home)', async () => {
+      const { partnerPrepCourse, token } = await createPartnerPrepCourse();
+      const { id } = partnerPrepCourse;
+      const trocar = async (cor: string) =>
+        enviar(id, token)
+          .attach('logo', await imagem(cor), 'logo.png')
+          .expect(201);
+      // A rota manda JSON com o Content-Type da imagem: o supertest dá um Buffer.
+      const daRota = async () => {
+        const { body } = await request(app.getHttpServer())
+          .get(`/partner-prep-course/logo/${id}`)
+          .set({ Authorization: `Bearer ${token}` })
+          .expect(200);
+        return JSON.parse(body.toString()).buffer;
+      };
+      const daHome = async () => {
+        const { text } = await request(app.getHttpServer())
+          .get('/partner-prep-course/logos')
+          .expect(200);
+        return ['antiga', 'nova'].filter((l) => text.includes(`base64,${l}`));
+      };
+
+      let conteudo = 'antiga';
+      const getFile = jest.spyOn(blobService, 'getFile');
+      const original = getFile.getMockImplementation();
+      getFile.mockImplementation(async (chave, bucket) =>
+        chave === 'termo_template.docx'
+          ? original(chave, bucket)
+          : { buffer: conteudo, contentType: 'image/png' },
+      );
+      try {
+        await trocar('red');
+        expect([await daRota(), await daHome()]).toEqual([
+          'antiga',
+          ['antiga'],
+        ]);
+        conteudo = 'nova';
+        expect([await daRota(), await daHome()]).toEqual([
+          'antiga',
+          ['antiga'],
+        ]);
+
+        await trocar('blue');
+        expect([await daRota(), await daHome()]).toEqual(['nova', ['nova']]);
+      } finally {
+        getFile.mockImplementation(original);
+      }
+    }, 30000);
+
+    it('⚠️ sem permissão → 403; cursinho inexistente → 404; nada é guardado', async () => {
+      const { partnerPrepCourse, token } = await createPartnerPrepCourse();
+      const dto = CreateUserDtoInputFaker();
+      await userService.create(dto);
+      const comum = await userRepository.findOneBy({ email: dto.email });
+      const tokenComum = await jwtService.signAsync(
+        { user: { id: comum.id } },
+        { expiresIn: '2h' },
+      );
+      const uploadFile = jest.spyOn(blobService, 'uploadFile');
+      uploadFile.mockClear();
+
+      await enviar(partnerPrepCourse.id, tokenComum)
+        .attach('logo', await imagem('red'), 'logo.png')
+        .expect(403);
+      await enviar('00000000-0000-4000-8000-000000000000', token)
+        .attach('logo', await imagem('red'), 'logo.png')
+        .expect(404);
+
+      expect(uploadFile).not.toHaveBeenCalled();
+    }, 30000);
+
+    it.each([
+      ['arquivo que não é imagem', Buffer.from('não é imagem'), 'ler a imagem'],
+      ['arquivo vazio', Buffer.alloc(0), 'Envie uma imagem'],
+      ['sem arquivo', null, 'Envie uma imagem'],
+    ])(
+      '%s → 400, sem guardar nada',
+      async (_caso, conteudo, mensagem) => {
+        const { partnerPrepCourse, token } = await createPartnerPrepCourse();
+        const antes = await gravado(partnerPrepCourse.id);
+        const uploadFile = jest.spyOn(blobService, 'uploadFile');
+        uploadFile.mockClear();
+
+        const envio = enviar(partnerPrepCourse.id, token);
+        if (conteudo) envio.attach('logo', conteudo, 'logo.png');
+        const { body } = await envio.expect(400);
+
+        expect(body.message).toContain(mensagem);
+        expect(uploadFile).not.toHaveBeenCalled();
+        expect(await gravado(partnerPrepCourse.id)).toEqual(antes);
+      },
+      30000,
+    );
+  });
 
   describe('contagem de estudantes e membros', () => {
     async function criarEstudante(
