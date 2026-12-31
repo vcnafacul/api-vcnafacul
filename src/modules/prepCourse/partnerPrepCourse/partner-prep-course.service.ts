@@ -54,6 +54,8 @@ import {
 import { tem } from 'src/modules/role/permissoes-efetivas';
 import { Permissions } from 'src/modules/role/permissions/permissions';
 
+const chaveDaLogo = (cursinhoId: string) => `partner:logo:${cursinhoId}`;
+
 @Injectable()
 export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
   constructor(
@@ -191,18 +193,23 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
   }
 
   async updateLogo(id: string, file: Express.Multer.File) {
+    if (!file?.buffer?.length) {
+      throw new HttpException('Envie uma imagem', HttpStatus.BAD_REQUEST);
+    }
     const partnerPrepCourse = await this.repository.findOneBy({ id });
     if (!partnerPrepCourse) {
       throw new HttpException('Cursinho não encontrado', HttpStatus.NOT_FOUND);
     }
+    // Antes do envio: arquivo recusado não pode ficar guardado no bucket.
+    const thumbnail = await this.miniaturaDaLogo(file.buffer);
     const logoKey = await this.blobService.uploadFile(
       file,
       this.envService.get('BUCKET_PARTNERSHIP_DOC'),
     );
     partnerPrepCourse.logo = logoKey;
-    const thumbnail = await createThumbnail(file.buffer);
     partnerPrepCourse.thumbnail = thumbnail;
     await this.repository.update(partnerPrepCourse);
+    await this.cache.del(chaveDaLogo(id));
 
     const logPartner = new LogPartner();
     logPartner.partnerId = id;
@@ -210,6 +217,18 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
     await this.logPartnerRepository.create(logPartner);
 
     return `data:image/webp;base64,${thumbnail.toString('base64')}`;
+  }
+
+  private async miniaturaDaLogo(imagem: Buffer): Promise<Buffer> {
+    try {
+      return await createThumbnail(imagem);
+    } catch (error) {
+      this.logger.warn(`Logo recusada: ${error.message}`);
+      throw new HttpException(
+        'Não foi possível ler a imagem. Envie um arquivo PNG, JPG ou WebP.',
+        HttpStatus.BAD_REQUEST,
+      );
+    }
   }
 
   async getLogo(id: string) {
@@ -222,7 +241,7 @@ export class PartnerPrepCourseService extends BaseService<PartnerPrepCourse> {
       buffer: string;
       contentType: string;
     }>(
-      `partner:logo:${id}`,
+      chaveDaLogo(id),
       async () =>
         await this.blobService.getFile(
           partnerPrepCourse.logo,

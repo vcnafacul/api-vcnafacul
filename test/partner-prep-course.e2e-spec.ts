@@ -37,6 +37,9 @@ import { createNestAppTest } from './utils/createNestAppTest';
 import { atualizarComPerfil } from './utils/gravacao-dupla';
 import { criarCursinhoComRepresentante } from './utils/cursinho';
 
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const sharp = require('sharp');
+
 // Mock the EmailService globally
 jest.mock('src/shared/services/email/email.service');
 jest.mock('src/shared/services/blob/blob-service.ts');
@@ -299,6 +302,99 @@ describe('PartnerPrepCourse (e2e)', () => {
       ),
     ).toEqual([]);
   }, 30000);
+
+  describe('logomarca (tickets/086)', () => {
+    const imagem = (cor: string): Promise<Buffer> =>
+      sharp({
+        create: { width: 300, height: 300, channels: 3, background: cor },
+      })
+        .png()
+        .toBuffer();
+
+    const enviar = (id: string, token: string) =>
+      request(app.getHttpServer())
+        .post(`/partner-prep-course/logo/${id}`)
+        .set({ Authorization: `Bearer ${token}` });
+
+    const gravado = async (id: string) =>
+      (
+        await dataSource.query(
+          'SELECT logo, thumbnail FROM partner_prep_course WHERE id = ?',
+          [id],
+        )
+      )[0];
+
+    it('⚠️ imagem de verdade → 201 com a miniatura, e grava as duas', async () => {
+      const { partnerPrepCourse, token } = await createPartnerPrepCourse();
+      const { text } = await enviar(partnerPrepCourse.id, token)
+        .attach('logo', await imagem('red'), 'logo.png')
+        .expect(201);
+
+      const { logo, thumbnail } = await gravado(partnerPrepCourse.id);
+      expect(logo).toBe('hashKeyFile');
+      expect(text).toBe(
+        `data:image/webp;base64,${thumbnail.toString('base64')}`,
+      );
+      expect((await sharp(thumbnail).metadata()).format).toBe('webp');
+    }, 30000);
+
+    it('⚠️ a logo nova aparece na hora, sem esperar o cache de um dia', async () => {
+      const { partnerPrepCourse, token } = await createPartnerPrepCourse();
+      // A rota manda JSON com o Content-Type da imagem: o supertest dá um Buffer.
+      const ler = async () => {
+        const { body } = await request(app.getHttpServer())
+          .get(`/partner-prep-course/logo/${partnerPrepCourse.id}`)
+          .set({ Authorization: `Bearer ${token}` })
+          .expect(200);
+        return JSON.parse(body.toString()).buffer;
+      };
+
+      // Por chave: a criação do cursinho também lê o modelo do termo.
+      let conteudo = 'antiga';
+      const getFile = jest.spyOn(blobService, 'getFile');
+      const original = getFile.getMockImplementation();
+      getFile.mockImplementation(async (chave, bucket) =>
+        chave === 'termo_template.docx'
+          ? original(chave, bucket)
+          : { buffer: conteudo, contentType: 'image/png' },
+      );
+      try {
+        expect(await ler()).toBe('antiga');
+        conteudo = 'nova';
+        expect(await ler()).toBe('antiga');
+
+        await enviar(partnerPrepCourse.id, token)
+          .attach('logo', await imagem('blue'), 'logo.png')
+          .expect(201);
+        expect(await ler()).toBe('nova');
+      } finally {
+        getFile.mockImplementation(original);
+      }
+    }, 30000);
+
+    it.each([
+      ['arquivo que não é imagem', Buffer.from('não é imagem'), 'ler a imagem'],
+      ['arquivo vazio', Buffer.alloc(0), 'Envie uma imagem'],
+      ['sem arquivo', null, 'Envie uma imagem'],
+    ])(
+      '%s → 400, sem guardar nada',
+      async (_caso, conteudo, mensagem) => {
+        const { partnerPrepCourse, token } = await createPartnerPrepCourse();
+        const antes = await gravado(partnerPrepCourse.id);
+        const uploadFile = jest.spyOn(blobService, 'uploadFile');
+        uploadFile.mockClear();
+
+        const envio = enviar(partnerPrepCourse.id, token);
+        if (conteudo) envio.attach('logo', conteudo, 'logo.png');
+        const { body } = await envio.expect(400);
+
+        expect(body.message).toContain(mensagem);
+        expect(uploadFile).not.toHaveBeenCalled();
+        expect(await gravado(partnerPrepCourse.id)).toEqual(antes);
+      },
+      30000,
+    );
+  });
 
   describe('contagem de estudantes e membros', () => {
     async function criarEstudante(
