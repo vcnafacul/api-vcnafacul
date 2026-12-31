@@ -232,7 +232,8 @@ describe('ClassEssayAnalyticsService', () => {
       classService.findOneById.mockResolvedValue(
         makeClass({
           coursePeriodStartDate: new Date('2026-01-01'),
-          coursePeriodEndDate: new Date('2026-12-31'),
+          // Longe de propósito: com o período encerrado, o refresh responde 400.
+          coursePeriodEndDate: new Date('2099-12-31'),
         }),
       );
 
